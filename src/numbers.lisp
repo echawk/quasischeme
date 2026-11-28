@@ -287,7 +287,7 @@ compute an exact one in single floats."
 	 (inexact (r)
 	   ;; past the flonums: an infinity of its sign
 	   (if (> (integer-length r) 1024)
-	       (if (minusp r) sb-ext:double-float-negative-infinity sb-ext:double-float-positive-infinity)
+	       (if (minusp r) -inf+ +inf+)
 	       (coerce r 'double-float))))
     (if (or (and (typep a '(and integer (not fixnum))) (floatp b))
 	    (and (typep b '(and integer (not fixnum))) (floatp a)))

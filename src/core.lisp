@@ -289,7 +289,8 @@ made of annotated parts) replaced by their stripped data."
 ;;; name, made when first asked for; #{pretty unique} reads as the
 ;;; gensym of that unique name, the same one each time.
 
-(defvar *gensyms-by-unique-name* (make-hash-table :test 'equal :weakness :value :synchronized t))
+(defvar *gensyms-by-unique-name*
+  (trivial-garbage:make-weak-hash-table :test 'equal :weakness :value))
 
 (defun make-gensym-with-unique-name (pretty unique)
   "For the reader's #{pretty unique}: the gensym whose unique name is
