@@ -47,6 +47,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.11 | Ratchet counters: warnings, lint, coverage | QSM-0.3 | todo | Verify sblint, Mallet, sb-cover |
 | QSM-0.12 | Differential and generative testing | QSM-0.3 | todo | Verify check-it; oracles skip when absent |
 | QSM-0.13 | SBCL arm64 CLOSURE-INIT: prepare the upstream report | — | todo | Can start at once. Copy, never move, the note in `tmp/`. The human files it |
+| QSM-0.14 | Portable runtime load on installed hosts | — | in-progress | ticket/QSM-0.14-host-loads; ECL, ABCL, CCL smoke |
 | GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.13 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
