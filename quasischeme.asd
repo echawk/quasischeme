@@ -8,6 +8,15 @@
 
 (cl:in-package :quasischeme-system)
 
+;; Check optional SBCL internals before ASDF reads src/core.lisp, where a
+;; missing exported symbol would otherwise signal an opaque reader error.
+#+sbcl
+(unless (and (uiop:version<= "2.6.10" (lisp-implementation-version))
+             (let ((symbol (find-symbol "FDEFN-MAKUNBOUND" "SB-KERNEL")))
+               (and symbol (fboundp symbol))))
+  (error "QuasiScheme requires SBCL 2.6.10 or newer with SB-KERNEL:FDEFN-MAKUNBOUND (found ~A)."
+         (lisp-implementation-version)))
+
 (defclass pso-file (cl-source-file) ())
 
 (defmethod source-file-type ((component pso-file) system)
