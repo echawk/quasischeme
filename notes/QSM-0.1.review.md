@@ -45,3 +45,27 @@ None.
 
 The host integration section now gives the SBCL 2.6.10 CI pin. GitHub
 Actions status for the merged commit awaits the human push.
+
+## Round 2
+
+- **Verdict:** approve the fix for the reproduced Linux setup failure
+- **Commit reviewed:** `d0f1da6`
+
+Both jobs in [GitHub run 46749204238](https://github.com/echawk/quasischeme/actions/runs/46749204238)
+installed SBCL 2.6.10 and then failed in the ASDF guard. The exact
+pinned x86-64 archive reproduced the failure in Ubuntu 24.04. It lacked
+the function-cell export despite having the same release number as
+the arm64 macOS build.
+
+QuasiScheme now selects its function-cell operations at macro expansion.
+A host with all the fdefn operations keeps the fast path. Other hosts
+use Common Lisp function-cell operations. The unexpected missing
+export no longer blocks ASDF from loading.
+
+The pinned Linux archive loaded the corrected ASDF definition, exercised
+the fallback through procedure replacement, clearing, and rebinding,
+and passed 3 of 3 SBCL tests. The native arm64 runner passed 4 of 4,
+including an explicit fallback test with the export temporarily hidden.
+Native syntax-case 17 of 17, R7RS 978 of 978, and the ECL runtime smoke
+also passed. The cold emulated full Quicklisp API load reached its
+300-second cap. The hosted rerun remains the end-to-end CI check.
