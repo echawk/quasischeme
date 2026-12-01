@@ -7,7 +7,7 @@ description: >
 runs:
   using: composite
   steps:
-    # SBCL 2.6.10 exports FDEFN-MAKUNBOUND, required by QuasiScheme.
+    # Pin the SBCL release used for development and CI.
     - name: Cache SBCL
       id: sbcl-cache
       uses: actions/cache@v4

@@ -541,20 +541,33 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
   (set-function-cell CL-sym value)
   unspecific)
 
-(defun set-function-cell (CL-sym value)
-  "CL-SYM's function: VALUE if it's a procedure, else none.  By its fdefn,
-not SETF of SYMBOL-FUNCTION or FMAKUNBOUND, which also update SBCL's
-information on the name: a SET! of a program's global took more of the
-compiler benchmark than SBCL's CLEAR-INFO-VALUES."
-  #+sbcl (let ((fdefn (sb-kernel:find-or-create-fdefn CL-sym)))
-	   (if (procedurep value)
-	       (unless (eq (sb-kernel:fdefn-fun fdefn) value)
-		 (setf (sb-kernel:fdefn-fun fdefn) value))
-	       (when (sb-kernel:fdefn-fun fdefn)
-		 (sb-kernel:fdefn-makunbound fdefn))))
-  #-sbcl (if (procedurep value)
-	     (setf (symbol-function CL-sym) value)
-	     (fmakunbound CL-sym)))
+(defmacro set-function-cell-form (cl-sym value)
+  ;; The fdefn operations avoid updating compiler metadata on every
+  ;; Scheme global assignment. Some SBCL builds omit these operations.
+  #+sbcl
+  (flet ((exported-function (name)
+           (multiple-value-bind (symbol status) (find-symbol name "SB-KERNEL")
+             (and (eq status :external) (fboundp symbol) symbol))))
+    (let ((find-fdefn (exported-function "FIND-OR-CREATE-FDEFN"))
+          (fdefn-fun (exported-function "FDEFN-FUN"))
+          (unbind-fdefn (exported-function "FDEFN-MAKUNBOUND"))
+          (cell (gensym "FDEFN")))
+      (when (and find-fdefn fdefn-fun unbind-fdefn
+                 (fboundp (list 'setf fdefn-fun)))
+        (return-from set-function-cell-form
+          `(let ((,cell (,find-fdefn ,cl-sym)))
+             (if (procedurep ,value)
+                 (unless (eq (,fdefn-fun ,cell) ,value)
+                   (setf (,fdefn-fun ,cell) ,value))
+                 (when (,fdefn-fun ,cell)
+                   (,unbind-fdefn ,cell))))))))
+  `(if (procedurep ,value)
+       (setf (symbol-function ,cl-sym) ,value)
+       (fmakunbound ,cl-sym)))
+
+(defun set-function-cell (cl-sym value)
+  "Set CL-SYM's function to VALUE if it is a procedure, otherwise unbind it."
+  (set-function-cell-form cl-sym value))
 
 (defun set!-check (name CL-sym)
   "SET!-AUX's check that CL-SYM may be assigned, when it isn't defined."
