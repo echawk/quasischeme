@@ -37,25 +37,39 @@
 	      (incf *passed*)
 	      (format t "~&FAIL ~A~%" ,name))))
 
-#+sbcl
-(check "ASDF reports the minimum SBCL version if a required export is missing"
-       (let* ((definition (merge-pathnames "../quasischeme.asd" *load-truename*))
-              (package (find-package "SB-KERNEL"))
-              (symbol (find-symbol "FDEFN-MAKUNBOUND" package)))
-         (sb-ext:without-package-locks
-           (unwind-protect
-                (progn
-                  (unexport symbol package)
-                  (handler-case (progn (asdf:load-asd (truename definition)) nil)
-                    (error (condition)
-                      (search "requires SBCL 2.6.10 or newer with SB-KERNEL:FDEFN-MAKUNBOUND"
-                              (princ-to-string condition)))))
-             (export symbol package)))))
-
 (let ((*standard-output* (make-broadcast-stream))
       (*error-output* (make-broadcast-stream)))
   (handler-bind ((warning #'muffle-warning))
     (load-system :quasischeme/rts)))
+
+(defun function-cell-round-trip (setter)
+  (let ((symbol (gensym))
+        (first (lambda () :first))
+        (second (lambda () :second)))
+    (funcall setter symbol first)
+    (and (eq (funcall symbol) :first)
+         (progn (funcall setter symbol second)
+                (eq (funcall symbol) :second))
+         (progn (funcall setter symbol 3)
+                (not (fboundp symbol)))
+         (progn (funcall setter symbol first)
+                (eq (funcall symbol) :first)))))
+
+(check "a Scheme procedure assignment updates and clears the Lisp function cell"
+       (function-cell-round-trip #'qs::set-function-cell))
+
+#+sbcl
+(check "the portable function-cell operations work without the SBCL export"
+       (let ((package (find-package "SB-KERNEL")))
+         (multiple-value-bind (symbol status) (find-symbol "FDEFN-MAKUNBOUND" package)
+           (sb-ext:without-package-locks
+             (unwind-protect
+                  (progn
+                    (when (eq status :external) (unexport symbol package))
+                    (function-cell-round-trip
+                     (compile nil '(lambda (name value)
+                                     (qs::set-function-cell-form name value)))))
+               (when (eq status :external) (export symbol package)))))))
 
 ;;; A group of closures that hold each other and many variables, as
 ;;; %read's do: the delayed CLOSURE-INITs store younger siblings.
