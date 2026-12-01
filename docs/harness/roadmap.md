@@ -431,7 +431,7 @@ others:
 
 ### 6.1 Host Common Lisps
 - **SBCL** 2.6.10 was released 2026-10-29 (https://sbcl.org/news.html).
-  - The CI pin is 2.6.9 (QSM-0.1).
+  - The CI pin is 2.6.10 (QSM-0.1).
   - `src/sbcl-vops.lisp` and `src/sbcl-compiler.lisp` patch SBCL internals, written against `sbcl-2.6.9`; they switch on when the internals they use exist.
 - **ECL.** 26.5.5 is installed locally. 26.3.27 was released 2026-03-27
   (https://ecl.common-lisp.dev/posts/ECL-26327-release.html).
