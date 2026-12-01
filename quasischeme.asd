@@ -8,6 +8,14 @@
 
 (cl:in-package :quasischeme-system)
 
+;; Check the required export before ASDF reads src/core.lisp. Checking the
+;; capability also supports development builds with non-release version strings.
+#+sbcl
+(multiple-value-bind (symbol status) (find-symbol "FDEFN-MAKUNBOUND" "SB-KERNEL")
+  (unless (and (eq status :external) (fboundp symbol))
+    (error "QuasiScheme requires SBCL 2.6.10 or newer with SB-KERNEL:FDEFN-MAKUNBOUND (found ~A)."
+           (lisp-implementation-version))))
+
 (defclass pso-file (cl-source-file) ())
 
 (defmethod source-file-type ((component pso-file) system)

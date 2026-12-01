@@ -1,0 +1,15 @@
+Bootstrapping with chibi ... ok
+Bootstrapping with guile ... ok
+Bootstrapping with gauche ... ok
+Bootstrapping with chicken ... ok
+Bootstrapping with chez ... ok
+Bootstrapping with racket ... ok
+Bootstrapping with scheme48 ... ok
+guile's output is identical to chibi's
+gauche's output is identical to chibi's
+chicken's output is identical to chibi's
+chez's output is identical to chibi's
+racket's output is identical to chibi's
+scheme48's output is identical to chibi's
+Checking boot/build/chibi/ against Quasischeme's own translation
+  all 24 files match

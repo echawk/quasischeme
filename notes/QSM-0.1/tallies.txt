@@ -1,0 +1,16 @@
+syntax-case (psyntax): 17 of 17 tests passed.
+library layer / R7RS / R6RS: 73 of 73 tests passed.
+Interop: 116 of 116 tests passed.
+SRFI 18, 106, 170, 229: 62 of 62 tests passed.
+R5RS: 189 of 189 tests passed (0 harness-level errors).
+R7RS: 978 of 978 tests passed (0 forms raised errors, 0 unreadable).
+R6RS: 8902 tests passed, 0 failed (programs that crash count only what they reported).
+Continuations: 45 of 45 tests passed.
+R4RS: 235 of 235 tests passed
+IEEE: 240 of 240 tests passed
+R3RS: 248 of 248 tests passed
+R2RS: 192 of 192 tests passed
+RRS: 78 of 78 tests passed
+Reports: 993 of 993 tests passed.
+SBCL: 3 of 3 tests passed.
+Optimizer: 11 of 11 tests passed.

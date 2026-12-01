@@ -1,6 +1,6 @@
 ; -*- Mode: Lisp; Syntax: Common-Lisp; Package: CL-USER -*-
 
-;;;; Tests of the workarounds for SBCL in src/sbcl-compiler.lisp.
+;;;; Tests of the runtime's SBCL requirements and compiler workarounds.
 ;;;;
 ;;;; CLOSURE-INIT's card mark (arm64): a LABELS group's closures are made
 ;;;; one by one, a collection possibly between, and stored in each other
@@ -28,11 +28,6 @@
 			       here)))
   (pushnew (truename root) asdf:*central-registry* :test #'equal))
 
-(let ((*standard-output* (make-broadcast-stream))
-      (*error-output* (make-broadcast-stream)))
-  (handler-bind ((warning #'muffle-warning))
-    (load-system :quasischeme/rts)))
-
 (defvar *run* 0)
 (defvar *passed* 0)
 
@@ -41,6 +36,26 @@
 	  (if ,form
 	      (incf *passed*)
 	      (format t "~&FAIL ~A~%" ,name))))
+
+#+sbcl
+(check "ASDF reports the minimum SBCL version if a required export is missing"
+       (let* ((definition (merge-pathnames "../quasischeme.asd" *load-truename*))
+              (package (find-package "SB-KERNEL"))
+              (symbol (find-symbol "FDEFN-MAKUNBOUND" package)))
+         (sb-ext:without-package-locks
+           (unwind-protect
+                (progn
+                  (unexport symbol package)
+                  (handler-case (progn (asdf:load-asd (truename definition)) nil)
+                    (error (condition)
+                      (search "requires SBCL 2.6.10 or newer with SB-KERNEL:FDEFN-MAKUNBOUND"
+                              (princ-to-string condition)))))
+             (export symbol package)))))
+
+(let ((*standard-output* (make-broadcast-stream))
+      (*error-output* (make-broadcast-stream)))
+  (handler-bind ((warning #'muffle-warning))
+    (load-system :quasischeme/rts)))
 
 ;;; A group of closures that hold each other and many variables, as
 ;;; %read's do: the delayed CLOSURE-INITs store younger siblings.
