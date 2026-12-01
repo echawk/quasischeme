@@ -7,9 +7,7 @@ description: >
 runs:
   using: composite
   steps:
-    # SBCL 2.6.10, the release Quasischeme is developed on (and the one
-    # utils/container/ builds): the distribution's (2.2.9 on Ubuntu 24.04)
-    # lacks internals it uses, (setf sb-kernel:%instance-layout) among them.
+    # SBCL 2.6.10 exports FDEFN-MAKUNBOUND, required by QuasiScheme.
     - name: Cache SBCL
       id: sbcl-cache
       uses: actions/cache@v4

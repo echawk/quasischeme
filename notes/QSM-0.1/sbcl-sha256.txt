@@ -1,0 +1,1 @@
+96e26b0be3aa6ca2a3f03dfd5fc117647fffb96790a9c235e8dcf27df2eba726  sbcl-2.6.10-x86-64-linux-binary.tar.bz2
