@@ -5,6 +5,15 @@
 
 (in-package "QS")
 
+(defvar *installation-directory* nil
+  "The source tree selected at startup by the saved executable.")
+
+(defun installation-directory ()
+  (or *installation-directory* (asdf:system-source-directory :quasischeme)))
+
+(defun installed-file (relative-path)
+  (merge-pathnames relative-path (installation-directory)))
+
 ; The Scheme booleans
 ;   - must be self-evaluating
 ;   - must have invertible read/print syntax

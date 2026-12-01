@@ -108,6 +108,37 @@ check "-l loads a Lisp system" "#t" $PS -l uiop -p "(begin (import (quasischeme 
 check "-V: SRFI 176" '(command "quasischeme")' sh -c "$PS -V | head -1"
 check "(command-line) without a program: SRFI 193" '("")' $PS -p '(command-line)'
 
+root=$(cd "$(dirname "$PS")/.." && pwd -P) || exit 1
+relocated="$tmp/relocated tree"
+mkdir -p "$relocated/bin" "$relocated/vendor" &&
+  cp "$PS" "$relocated/bin/quasischeme" &&
+  cp -R "$root/src" "$relocated/src" &&
+  cp -R "$root/vendor/psyntax" "$relocated/vendor/psyntax" || exit 1
+relocated=$(cd "$relocated" && pwd -P) || exit 1
+cat > "$relocated/src/srfi/90001.sld" <<'S'
+(define-library (srfi 90001)
+  (export relocation-probe)
+  (import (scheme base))
+  (begin (define relocation-probe 3)))
+S
+relocation_expr='(begin (import (srfi 1) (srfi 90001)) (iota relocation-probe))'
+check "a relocated CLI loads the copied SRFIs" '(0 1 2)' \
+  env QUASISCHEME_HOME= "$relocated/bin/quasischeme" -p "$relocation_expr"
+check "QUASISCHEME_HOME overrides the executable location" '(0 1 2)' \
+  env QUASISCHEME_HOME="$relocated" "$PS" -p "$relocation_expr"
+check "QUASISCHEME_HOME reports missing sources" \
+  "quasischeme: QUASISCHEME_HOME has no src/srfi/ directory: $relocated/bin" \
+  env QUASISCHEME_HOME="$relocated/bin" "$PS" -V
+version_output=$(QUASISCHEME_HOME= "$relocated/bin/quasischeme" -V)
+check "-V reports the relocated install directory" "(install-dir \"$relocated/\")" \
+  printf '%s\n' "$(printf '%s\n' "$version_output" | grep '^[(]install-dir ')"
+check "-V reports a Git build revision or unknown" "yes" \
+  sh -c 'printf "%s\n" "$1" | grep -Eq "^[(]git-commit \"([0-9a-f]{40,64}|unknown)\"[)]$" && echo yes' \
+  sh "$version_output"
+ln "$relocated/bin/quasischeme" "$tmp/quasischeme" || exit 1
+check "an isolated CLI can fall back to its build tree" '(0 1 2)' \
+  env QUASISCHEME_HOME= "$tmp/quasischeme" -p '(begin (import (srfi 1)) (iota 3))'
+
 # SRFI 22: links named for the script interpreters run FILE's main
 mkdir -p $tmp/ib
 for i in scheme-r5rs scheme-r6rs scheme-r7rs; do ln -s "$(cd "$(dirname "$PS")" && pwd)/$(basename "$PS")" $tmp/ib/$i; done
@@ -156,6 +187,8 @@ Error: not a pair 5" 70 p5.scm --r3rs
 exe_check "--compile chez" '(a b c --help) 3' 5 pc.ss --chez
 if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then
   exe_check "--compile guile" '(a b c --help)' 6 pg.scm --guile
+  check "a relocated CLI uses the copied Guile modules" "$relocated/src/guile/modules/" \
+    env GUILE_LOAD_PATH= QUASISCHEME_HOME= "$relocated/bin/quasischeme" --guile -c '(display (car %load-path))'
 fi
 if $PS --racket -e '(+ 1 2)' >/dev/null 2>&1; then
   exe_check "--compile racket" '#("a" "b c" "--help")' 7 pr.rkt --racket

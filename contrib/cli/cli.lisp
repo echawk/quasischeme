@@ -23,6 +23,16 @@
   (let ((v (uiop:symbol-call "SCHEME-TRANSLATOR" "TRANSLATOR-VERSION")))
     (subseq v (1+ (position #\Space v :from-end t)))))
 
+(defparameter *build-git-commit*
+  (let ((root (qs::installation-directory)))
+    (or (and (probe-file (merge-pathnames ".git" root))
+             (ignore-errors
+               (string-right-trim '(#\Newline #\Return)
+                 (uiop:run-program '("git" "rev-parse" "--verify" "HEAD")
+                                   :directory root :output :string :error-output nil))))
+        "unknown"))
+  "Git revision of the checkout the executable was built from.")
+
 (defparameter *usage* "Usage: quasischeme [option ...] [file [argument ...]]
 
   --r7rs           R7RS-small (the default)
@@ -636,6 +646,7 @@ current-command-line-arguments are."
   (qs:disable-float-traps)
   (limit-thread-stacks)
   (set-nursery)
+  (configure-installation-directory)
   (set-program-arguments (car (uiop:raw-command-line-arguments)) (uiop:command-line-arguments))
   (handler-bind ((serious-condition
 		   (lambda (e) (if (interrupt-p e) (uiop:quit 130) (report-and-exit e)))))
@@ -678,6 +689,9 @@ asks when not all of it was written."
 	(dolist (property (qs-r7rs:version-alist))
 	  (funcall qs:*scheme-write* property *standard-output*)
 	  (terpri))
+	(funcall qs:*scheme-write* (list (qs-r7rs::sym "git-commit") *build-git-commit*)
+		 *standard-output*)
+	(terpri)
 	(finish-output))
     (stream-error () (uiop:quit 1 nil))))
 
@@ -685,6 +699,48 @@ asks when not all of it was written."
   (format *error-output* "~&quasischeme: ~?~%" control args)
   (finish-output *error-output*)
   (uiop:quit 64))
+
+(defun installation-root-p (directory)
+  (uiop:directory-exists-p (merge-pathnames "src/srfi/" directory)))
+
+(defun installation-next-to (executable)
+  (when executable
+    (let ((file (uiop:file-exists-p (merge-pathnames executable (uiop:getcwd)))))
+      (when file
+        (let ((directory (uiop:pathname-directory-pathname file)))
+          (find-if #'installation-root-p
+                   (list directory (uiop:pathname-parent-directory-pathname directory))))))))
+
+(defun invoked-executable ()
+  (let ((name (car (uiop:raw-command-line-arguments))))
+    (when name
+      (let ((path (uiop:parse-native-namestring name)))
+        (if (pathname-directory path)
+            path
+            (loop for entry in (uiop:split-native-pathnames-string (or (uiop:getenv "PATH") ""))
+                  for directory = (if entry (uiop:ensure-directory-pathname entry) (uiop:getcwd))
+                  for file = (uiop:file-exists-p (merge-pathnames path
+                                                       (merge-pathnames directory (uiop:getcwd))))
+                  when file return file))))))
+
+(defun resolve-installation-directory ()
+  "Find the directory from which this image should load its shipped sources."
+  (let ((home (uiop:getenvp "QUASISCHEME_HOME")))
+    (if home
+        (let ((directory (merge-pathnames
+                          (uiop:ensure-directory-pathname (uiop:parse-native-namestring home))
+                          (uiop:getcwd))))
+          (unless (installation-root-p directory)
+            (die "QUASISCHEME_HOME has no src/srfi/ directory: ~A" home))
+          (truename directory))
+        (or #+sbcl (installation-next-to sb-ext:*runtime-pathname*)
+            ;; A Racket cache image is re-executed with the original argv.
+            (installation-next-to (invoked-executable))
+            (qs::installation-directory)))))
+
+(defun configure-installation-directory ()
+  (setf qs::*installation-directory* (resolve-installation-directory))
+  (qsg::relocate-bundled-load-path))
 
 (defun add-library-path (dir)
   (let ((dir (namestring (uiop:ensure-directory-pathname (uiop:parse-native-namestring dir)))))
@@ -861,6 +917,7 @@ is reported, and the program runs anyway."
   (limit-thread-stacks)
   (set-nursery)
   (find-sbcl-contribs)
+  (configure-installation-directory)
   (dolist (dir (uiop:split-string (or (uiop:getenv "QUASISCHEME_LIBRARY_PATH") "") :separator ":"))
     (when (plusp (length dir)) (add-library-path dir)))
   (when (equal (file-namestring (car (uiop:raw-command-line-arguments))) "compile-r7rs")

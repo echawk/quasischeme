@@ -565,7 +565,21 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
 	(error "Guile's Scheme sources weren't found: set GUILE_SOURCE_DIR to the directory with ice-9/boot-9.scm"))))
 
 (defun our-modules-directory ()
-  (asdf:system-relative-pathname :quasischeme "src/guile/modules/"))
+  (qs::installed-file "src/guile/modules/"))
+
+(defvar *bundled-load-directory* nil
+  "The bundled modules directory installed in Guile's %load-path.")
+
+(defun relocate-bundled-load-path ()
+  (when *bundled-load-directory*
+    (let ((directory (namestring (our-modules-directory))))
+      (unless (equal directory *bundled-load-directory*)
+        (let ((variable (obarray-variable (ssym "%load-path"))))
+          (when (and variable (listp (gvariable-value variable)))
+            (setf (gvariable-value variable)
+                  (substitute directory *bundled-load-directory*
+                              (gvariable-value variable) :test #'equal))))
+        (setf *bundled-load-directory* directory)))))
 
 (declaim (ftype function vm-settings-from-environment)) ; vm-jit.lisp
 
@@ -957,7 +971,7 @@ holds Guile's version and its bytecode's."
 not with Guile's behaviour.")
 
 (defun root-primitive-names ()
-  (with-open-file (in (asdf:system-relative-pathname :quasischeme "src/guile/root-primitives.txt"))
+  (with-open-file (in (qs::installed-file "src/guile/root-primitives.txt"))
     (loop for line = (read-line in nil) while line
 	  unless (zerop (length line)) collect line)))
 
@@ -1064,8 +1078,8 @@ not with Guile's behaviour.")
     (def "most-negative-fixnum" (- -1 +guile-fixnum-max+))
     (def "*unspecified*" *unspecified*)
     (def "macroexpand" #'pre-expand)
-    (def "%load-path" (list (namestring (our-modules-directory))
-			    (namestring *guile-source-directory*)))
+    (setf *bundled-load-directory* (namestring (our-modules-directory)))
+    (def "%load-path" (list *bundled-load-directory* (namestring *guile-source-directory*)))
     (def "%load-extensions" (list ".scm" ""))
     (loop for (name . value) in *locale-categories* do (def name value))
     ;; open flags and errno values, the platform's (sb-posix knows them)

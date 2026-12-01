@@ -43,7 +43,7 @@
 
 (defun library-path ()
   (or (uiop:getenv "QUASISCHEME_LIBGUILE")
-      (namestring (asdf:system-relative-pathname :quasischeme "build/libguile/libguile-3.0.so.1"))))
+      (namestring (qs::installed-file "build/libguile/libguile-3.0.so.1"))))
 
 (defmacro c-call (name return &rest args)
   "Call our libguile's C function NAME; ARGS alternate types and values."

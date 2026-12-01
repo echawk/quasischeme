@@ -87,7 +87,7 @@ the (chezscheme) library's body (the $-names it doesn't export)?"
   "The names upstream Chez Scheme has (build/external/chezscheme/, as
 utils/chez/setup.sh fetches it): those s/primdata.ss declares, and those
 its s/*.ss files define; or NIL without the source."
-  (let ((dir (asdf:system-relative-pathname :quasischeme "build/external/chezscheme/s/")))
+  (let ((dir (qs::installed-file "build/external/chezscheme/s/")))
     (when (probe-file dir)
       (let ((names (make-hash-table :test 'equal)))
 	(dolist (file (directory (merge-pathnames "*.ss" dir)) names)

@@ -47,7 +47,7 @@
                          (only (srfi :13) string-null? string-join string-index string-contains
                                string-prefix? string-suffix? string-trim string-trim-right
                                string-trim-both))")
-	   (read-forms (asdf:system-relative-pathname :quasischeme "src/guile/guile.scm")))))
+	   (read-forms (qs::installed-file "src/guile/guile.scm")))))
 
 (defun load-guile-library (name)
   "A loader for psyntax (*LIBRARY-LOADERS*): make (guile) when it's asked

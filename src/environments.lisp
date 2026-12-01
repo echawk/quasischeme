@@ -161,13 +161,13 @@ pattern matcher SRFI 275 uses (src/srfi/262/match.sls)."
   (let ((numbers (append '(0 22 30 46 62 97 105 138 169)
 			 (loop for path in (directory (merge-pathnames
 						       (make-pathname :name :wild :type "sld")
-						       (asdf:system-relative-pathname :quasischeme "src/srfi/")))
+						       (qs::installed-file "src/srfi/")))
 			       for n = (ignore-errors (parse-integer (pathname-name path)))
 			       when n collect n)
 			 ;; SRFIs made only of sub-libraries: src/srfi/160/u8.sld
 			 (loop for dir in (directory (merge-pathnames
 						      (make-pathname :directory '(:relative :wild))
-						      (asdf:system-relative-pathname :quasischeme "src/srfi/")))
+						      (qs::installed-file "src/srfi/")))
 			       for n = (ignore-errors (parse-integer (car (last (pathname-directory dir)))))
 			       when n collect n))))
     (mapcar (lambda (n) (format nil "srfi-~D" n))

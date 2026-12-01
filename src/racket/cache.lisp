@@ -62,14 +62,13 @@ continuations mode, *EXPANSION-REVISION*, the compiler's and this file's dates, 
 primitive names lower (*HOST-SHARED*, *HOST-ALIASES*).  Not the natives
 themselves: compiled code calls every primitive by its name, a host
 global (native.lisp), whichever native is behind it."
-  (let ((root (asdf:system-source-directory :quasischeme)))
-    (format nil "~A ~A ~A~{ ~A~} ~36R" (qsx::build-signature) qsx::*full-continuations* *expansion-revision*
+  (format nil "~A ~A ~A~{ ~A~} ~36R" (qsx::build-signature) qsx::*full-continuations* *expansion-revision*
 	    ;; native.lisp too: which natives are primitives that call no
 	    ;; procedure changes what the continuation transformation makes
 	    (loop for file in '("src/racket/linklet/compiler.lisp" "src/racket/cache.lisp"
 				"src/racket/native/native.lisp")
-		  collect (file-write-date (merge-pathnames file root)))
-	    (qsx::fnv-1a (prin1-to-string (list *host-shared* *host-aliases* *wide-aliases*))))))
+		  collect (file-write-date (qs::installed-file file)))
+	    (qsx::fnv-1a (prin1-to-string (list *host-shared* *host-aliases* *wide-aliases*)))))
 
 (defun linklet-key (compiled)
   "The cache's key for COMPILED, if it has a source key."

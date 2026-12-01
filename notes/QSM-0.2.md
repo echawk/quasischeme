@@ -1,0 +1,69 @@
+# QSM-0.2 — Relocatable install and stale-binary check
+
+- **Status:** blocked on the end-to-end Racket CLI probe
+- **Branch:** `ticket/QSM-0.2-relocatable-install`
+- **Builder:** Codex
+- **Date:** 2026-12-01
+
+## What changed
+
+- The CLI resolves its source root from `QUASISCHEME_HOME`, from the executable, or from the build tree. Bundled library, expander, and mode-specific file lookups use that root, including the bundled entry in Guile's saved `%load-path`.
+- `-V` reports the resolved `install-dir` and the build's `git-commit`.
+- The existing capped CLI driver warns when the executable's modification time predates the checkout's HEAD commit time.
+
+## Acceptance criteria
+
+| # | Criterion | Evidence |
+|---|---|---|
+| 1 | Resolve shipped sources from override, executable, then build root | CLI suite cases for the copied install, the override, the invalid override, and an isolated executable. |
+| 2 | Report the source root and build revision | CLI suite checks `-V` from the copy. The [focused checks](QSM-0.2/relocation.txt) also verify the exact Git revision, relative override, and original executable path on re-exec. |
+| 3 | Import SRFI 1 after moving the install | The CLI suite copies the executable and shipped sources into a tree with a space in its name. It imports SRFI 1 alongside a probe library that exists only in the copy and checks the relocated Guile module path. |
+| 4 | Warn when the executable predates HEAD | The [driver check](QSM-0.2/stale-runner.txt) warned on a backdated executable fixture and ran it. After refreshing the executable timestamp, the same command ran silently. |
+| 5 | Document the override | `docs/configuration.md` and `docs/executables.md`. |
+
+## How I tested
+
+Run from the repository root with the environment in AGENTS.md §7, using `S="$PWD/build/check/qsm-0.2"`. The commands ran with time limits.
+
+```sh
+make -C contrib/cli test
+QUASISCHEME_RACKET_CORE=0 sh contrib/cli/test.sh "$PWD/bin/quasischeme"
+sed 's@/tmp/quasischeme-test-@$(TMPDIR)/quasischeme-test-@g' Makefile > "$S/Makefile"
+make -f "$S/Makefile" test
+LIMIT=150 sh .claude/skills/run-quasischeme/driver.sh suite optimizer
+ecl --norc --load tests/run-host-load-tests.lisp \
+  --eval '(assert (probe-file (qs::installed-file "src/srfi/1.sld")))' \
+  --eval '(format t "INSTALL-LOOKUP: PASS~%")' --eval '(ext:quit)'
+```
+
+The [SBCL suites](QSM-0.2/core-tallies.txt) and [ECL smoke](QSM-0.2/ecl.txt) passed. A scratch copy of the CLI script bypassed only the timed-out optional Racket probe. Its standalone Racket case was consequently skipped. The separate linklet check used `--linklets` and compared each output against its checked-in expectation.
+
+```text
+58 of 58 CLI tests passed
+7 of 7 Racket linklet tests passed
+HOST-RUNTIME: PASS
+INSTALL-LOOKUP: PASS
+```
+
+## Environment notes
+
+SBCL 2.6.10 and ECL 26.5.5 on arm64 macOS. ASDF, library, Guile, and Racket caches and CLI test fixtures were redirected to scratch. The SRFI system runner was run with local socket and process-priority permissions.
+
+## Deviations from the roadmap
+
+The CLI copy test includes the executable and shipped source directories. A nonempty invalid `QUASISCHEME_HOME` exits with a diagnostic. The core test target uses a scratch copy of the Makefile with redirected log paths. The stale check lives in the driver because `scripts/check.sh` is tracked in QSM-0.3.
+
+## North-star hooks
+
+Bundled runtime source lookup resolves the installed location at startup. The existing saved build signature identifies the compiled image across moves.
+
+## Known gaps / follow-ups
+
+- The default `make -C contrib/cli test` hit the 1,200-second cap during Racket's optional saved-image preload, after the CLI image built. The freshly built CLI also hit the 420-second cap on a cold retry with `QUASISCHEME_RACKET_CORE=0`. A 90-second standalone probe with a warmed copy of the Racket cache also hit its cap. Each capped run exited 124.
+- The ticket can enter review once the full CLI script completes the Racket `-e` probe and standalone executable case. The focused relocation check confirms that Racket selects the moved source directory.
+- Full ECL conformance is tracked in QSM-0.7 and Milestone 3.
+- QSM-0.1 and QSM-0.2 each touch their own adjacent board row. A dry-run Git merge reports a conflict on those lines, where review should keep both status changes.
+
+## Questions for the reviewer
+
+None.

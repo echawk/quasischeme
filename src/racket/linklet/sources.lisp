@@ -43,7 +43,7 @@
 				 (write-char d out))))))))
 
 (defun derived-expander-file ()
-  (asdf:system-relative-pathname :quasischeme "build/external/racket-derived/expander.rktl"))
+  (qs::installed-file "build/external/racket-derived/expander.rktl"))
 
 (defun expander-linklet-text ()
   "The expander linklet's source: extracted (DERIVED-EXPANDER-FILE), or

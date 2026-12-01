@@ -36,7 +36,7 @@
   "The built librktio under build/external/rktio/ (utils/racket/rktio.sh),
 or NIL."
   (let ((dir (or (uiop:getenv "QUASISCHEME_RKTIO_DIRECTORY")
-		 (namestring (asdf:system-relative-pathname :quasischeme "build/external/rktio/")))))
+		 (namestring (qs::installed-file "build/external/rktio/")))))
     (loop for type in '("dylib" "so")
 	  for path = (probe-file (merge-pathnames (format nil "librktio.~A" type)
 						  (uiop:ensure-directory-pathname dir)))
