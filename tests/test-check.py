@@ -1,0 +1,154 @@
+"""Exercise the process cap and the check runner with small fixture suites."""
+
+import json
+import os
+import runpy
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CAP = ROOT / "scripts/cap"
+SCRATCH_ROOT = ROOT / "build/check"
+SCRATCH_ROOT.mkdir(parents=True, exist_ok=True)
+
+
+class CapTests(unittest.TestCase):
+    def test_status_in_each_shell(self):
+        for shell in ("sh", "bash", "zsh"):
+            if not shutil.which(shell):
+                continue
+            with self.subTest(shell=shell):
+                result = subprocess.run(
+                    [shell, "-c", 'exec "$@"', shell, CAP, "2", "sh", "-c", "exit 23"],
+                    timeout=5,
+                )
+                self.assertEqual(result.returncode, 23)
+
+    def test_kills_child_processes(self):
+        with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
+            heartbeat = Path(scratch) / "heartbeat"
+            writer = ("import sys,time\nwith open(sys.argv[1],'wb',buffering=0) as heartbeat:"
+                      "\n for i in range(60): heartbeat.write(b'.'); time.sleep(.05)")
+            result = subprocess.run(
+                [CAP, "1", "sh", "-c", '"$@" & wait', "cap-test",
+                 sys.executable, "-c", writer, heartbeat],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 124)
+            self.assertIn("timed out after 1 seconds", result.stderr)
+            before = heartbeat.stat().st_size
+            time.sleep(0.2)
+            self.assertGreater(before, 0)
+            self.assertEqual(heartbeat.stat().st_size, before)
+
+    def test_invalid_limit(self):
+        result = subprocess.run([CAP, "NaN", "true"], capture_output=True, timeout=3)
+        self.assertEqual(result.returncode, 2)
+
+
+class DifferentialTests(unittest.TestCase):
+    def test_matching_errors_and_timeouts_fail(self):
+        compare = runpy.run_path(str(ROOT / "tests/fuzz/difftest.py"))["comparison_failed"]
+        self.assertFalse(compare({"default": "42\n", "O0": "42\n"}))
+        for error in ("[timeout]", "prefix\n[exit 70] error"):
+            self.assertTrue(compare({"default": error, "O0": error}))
+
+
+class CheckTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(dir=SCRATCH_ROOT)
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        for folder in ("scripts", "tests", "docs/harness", "bin"):
+            (self.root / folder).mkdir(parents=True)
+        for filename in ("cap", "check.sh", "check.py"):
+            shutil.copy2(ROOT / "scripts" / filename, self.root / "scripts")
+        (self.root / "docs/harness/baseline.md").write_text(
+            '# Baseline\n\n' + '```json\n{"sbcl": {"syntax-case": 17}}\n```\n'
+        )
+        for name in ("syntax-case", "r7rs", "r5rs", "continuation", "interop", "optimizer"):
+            self.runner(name).write_text(f"{name}: 17 of 17 tests passed.\n")
+        host = self.root / "bin/sbcl"
+        host.write_text(
+            '#!/bin/sh\n'
+            'for dir in "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" '
+            '"$QUASISCHEME_LIBRARY_CACHE_DIRECTORY" "$QUASISCHEME_GUILE_CACHE_DIRECTORY"; do\n'
+            '  case $dir in "$PWD"/build/check/*) ;; *) exit 97 ;; esac\n'
+            'done\n'
+            'for arg; do case $arg in *-tests.lisp) cat "$arg"; exit ;; esac; done\n'
+            'exit 98\n'
+        )
+        host.chmod(0o755)
+        for name in ("ecl", "ccl"):
+            (self.root / "bin" / name).symlink_to("sbcl")
+        self.env = dict(os.environ, PATH=f"{host.parent}:{os.environ['PATH']}")
+
+    def runner(self, name):
+        return self.root / f"tests/run-{name}-tests.lisp"
+
+    def check(self, *args):
+        result = subprocess.run([self.root / "scripts/check.sh", *args],
+                                cwd=self.root, env=self.env, capture_output=True,
+                                text=True, timeout=12)
+        tallies = [json.loads(line.removeprefix("TALLY ")) for line in result.stdout.splitlines()
+                   if line.startswith("TALLY ")]
+        return result, tallies
+
+    def test_quick_hosts_and_cache_isolation(self):
+        for host in ("sbcl", "ecl", "ccl"):
+            with self.subTest(host=host):
+                result, tallies = self.check("--quick", "--lisp", host)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(tallies), 5)
+                self.assertTrue(all(t["status"] == "pass" and t["host"] == host for t in tallies))
+
+    def test_short_success_fails_baseline(self):
+        self.runner("syntax-case").write_text("syntax-case: 16 of 16 tests passed.\n")
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("below baseline 17", tallies[0]["reason"])
+
+    def test_missing_tally_and_hidden_failures(self):
+        self.runner("r5rs").write_text("")
+        self.runner("r7rs").write_text("R7RS: 978 of 978 tests passed (1 forms raised errors, 0 unreadable).\n")
+        self.runner("interop").write_text("Interop: 16 of 17 tests passed.\n")
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 1)
+        failed = {t["suite"]: t["reason"] for t in tallies if t["status"] == "fail"}
+        self.assertIn("reader or evaluator errors", failed["r7rs"])
+        self.assertIn("missing suite tally", failed["r5rs"])
+        self.assertIn("1 failures", failed["interop"])
+
+    def test_work_directory_cannot_escape_checkout(self):
+        (self.root / "build").symlink_to(SCRATCH_ROOT, target_is_directory=True)
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("must resolve inside the checkout", result.stderr)
+        self.assertEqual(tallies, [])
+
+    def test_full_adds_cli_srfi_and_differential_suites(self):
+        (self.root / "contrib/cli").mkdir(parents=True)
+        make = self.root / "bin/make"
+        make.write_text('#!/bin/sh\n[ "$#" = 2 ] && [ "$1" = -C ] && [ "$2" = contrib/cli ]\n')
+        make.chmod(0o755)
+        (self.root / "contrib/cli/test.sh").write_text('echo "51 of 51 CLI tests passed"\n')
+        (self.root / "tests/run-srfi-tests.sh").write_text('echo "SRFIs: all 130 test programs passed"\n')
+        (self.root / "tests/fuzz").mkdir()
+        (self.root / "tests/fuzz/difftest.py").write_text('print("0 of 8 programs differed")\n')
+        result, tallies = self.check("--full")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        passed = {t["suite"]: t["passed"] for t in tallies}
+        self.assertEqual(passed["optimizer"], 17)
+        self.assertEqual(passed["cli"], 51)
+        self.assertEqual(passed["srfi-programs"], 130)
+        self.assertEqual(passed["difftest"], 8)
+
+
+if __name__ == "__main__":
+    unittest.main()

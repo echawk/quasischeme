@@ -243,8 +243,11 @@ def outputs(forms, configs, timeout, tmpdir):
     return {c: run(c, path, timeout) for c in configs}
 
 
-def differs(outs):
-    return len(set(outs.values())) > 1
+def comparison_failed(outs):
+    # Since these programs are terminating and well typed, unanimous
+    # errors or timeouts must fail the harness as well.
+    results = set(outs.values())
+    return len(results) > 1 or any(out == "[timeout]" or "\n[exit " in out for out in results)
 
 
 def shrink(forms, configs, timeout, tmpdir):
@@ -254,7 +257,7 @@ def shrink(forms, configs, timeout, tmpdir):
         changed = False
         for i in range(len(forms)):
             trial = forms[:i] + forms[i + 1:]
-            if trial and differs(outputs(trial, configs, timeout, tmpdir)):
+            if trial and comparison_failed(outputs(trial, configs, timeout, tmpdir)):
                 forms = trial
                 changed = True
                 break
@@ -280,7 +283,7 @@ def main():
             s = seed + n
             forms = Gen(random.Random(s)).program(a.forms, a.depth, reentry="escape" not in configs)
             outs = outputs(forms, configs, a.timeout, tmpdir)
-            if not differs(outs):
+            if not comparison_failed(outs):
                 print("seed %d: ok (%d configurations agree)" % (s, len(configs)), flush=True)
                 continue
             failures += 1

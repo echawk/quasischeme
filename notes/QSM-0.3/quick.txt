@@ -1,0 +1,9 @@
+Logs in build/check/sbcl-v3o15ujh
+TALLY {"host": "sbcl", "passed": 17, "status": "pass", "suite": "syntax-case", "total": 17}
+TALLY {"host": "sbcl", "passed": 978, "status": "pass", "suite": "r7rs", "total": 978}
+TALLY {"host": "sbcl", "passed": 189, "status": "pass", "suite": "r5rs", "total": 189}
+TALLY {"host": "sbcl", "passed": 45, "status": "pass", "suite": "continuation", "total": 45}
+TALLY {"host": "sbcl", "passed": 116, "status": "pass", "suite": "interop", "total": 116}
+real 166.84
+user 59.11
+sys 6.06

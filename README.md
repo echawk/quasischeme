@@ -422,6 +422,13 @@ what's checked in. See boot/README.md.
 
 ## Tests
 
+`scripts/check.sh --quick` checks the five core suites against the
+recorded baseline. `scripts/check.sh --full` also runs the remaining
+Lisp suites and, on SBCL, builds the CLI and runs CLI, SRFI, and
+differential tests. Select a host with `--lisp sbcl|ecl|ccl`. Each run
+writes its logs and caches under `build/check/` and prints one
+machine-readable `TALLY` line per suite. [Conformance baseline](docs/harness/baseline.md)
+
 ```sh
 sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-r5rs-tests.lisp [--classic | --continuations=escape]
 sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-continuation-tests.lisp
