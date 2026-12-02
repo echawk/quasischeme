@@ -12,6 +12,8 @@ as an oracle.  Every configuration must print the same thing.  A program
 whose outputs differ is shrunk (whole top-level forms, then the printed
 expressions, removed while the difference stays) and kept in --keep
 (default tests/fuzz/failures/), with each configuration's output.
+With --keep outside the checkout, temporary programs and child caches
+also stay outside it.
 
 The programs lean on what has broken before: groups of closures that
 refer to each other, made in loops while the collector runs (arm64's
@@ -22,6 +24,7 @@ strings and exact arithmetic past the fixnums.
 
 import argparse
 import os
+from pathlib import Path
 import random
 import subprocess
 import sys
@@ -218,13 +221,13 @@ PRELUDE = """(import (scheme base) (scheme write))
 """
 
 
-def run(config, path, timeout):
+def run(config, path, timeout, env):
     if config == "guile":
-        cmd, env = ["guile", "--r7rs", "--no-auto-compile", path], dict(os.environ)
+        cmd = ["guile", "--r7rs", "--no-auto-compile", path]
     else:
         args, extra = CONFIGS[config]
         cmd = [QS] + args + [path]
-        env = dict(os.environ, **extra)
+        env = dict(env, **extra)
     try:
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=timeout, env=env)
@@ -236,11 +239,11 @@ def run(config, path, timeout):
         return "[timeout]"
 
 
-def outputs(forms, configs, timeout, tmpdir):
+def outputs(forms, configs, timeout, tmpdir, env):
     path = os.path.join(tmpdir, "p.scm")
     with open(path, "w") as f:
         f.write(PRELUDE + "\n".join(forms) + "\n")
-    return {c: run(c, path, timeout) for c in configs}
+    return {c: run(c, path, timeout, env) for c in configs}
 
 
 def comparison_failed(outs):
@@ -250,14 +253,14 @@ def comparison_failed(outs):
     return len(results) > 1 or any(out == "[timeout]" or "\n[exit " in out for out in results)
 
 
-def shrink(forms, configs, timeout, tmpdir):
+def shrink(forms, configs, timeout, tmpdir, env):
     """Remove forms one at a time while the outputs still differ."""
     changed = True
     while changed:
         changed = False
         for i in range(len(forms)):
             trial = forms[:i] + forms[i + 1:]
-            if trial and comparison_failed(outputs(trial, configs, timeout, tmpdir)):
+            if trial and comparison_failed(outputs(trial, configs, timeout, tmpdir, env)):
                 forms = trial
                 changed = True
                 break
@@ -278,17 +281,30 @@ def main():
     configs = a.configs.split(",") + (["guile"] if a.guile else [])
     seed = a.seed if a.seed is not None else random.randrange(1 << 30)
     failures = 0
-    with tempfile.TemporaryDirectory() as tmpdir:
+    keep = Path(a.keep).resolve()
+    external = not keep.is_relative_to(Path(ROOT).resolve())
+    # Use the nearest existing directory so a passing run leaves no artifacts.
+    scratch = next(path for path in (keep, *keep.parents) if path.is_dir()) if external else None
+    env = dict(os.environ)
+    with tempfile.TemporaryDirectory(dir=scratch) as tmpdir:
+        if external:
+            env.update(
+                TMPDIR=tmpdir, TMP=tmpdir, TEMP=tmpdir,
+                XDG_CACHE_HOME=os.path.join(tmpdir, "cache"),
+                XDG_STATE_HOME=os.path.join(tmpdir, "state"),
+                QUASISCHEME_LIBRARY_CACHE_DIRECTORY=os.path.join(tmpdir, "libraries"),
+                QUASISCHEME_GUILE_CACHE_DIRECTORY=os.path.join(tmpdir, "guile"),
+            )
         for n in range(a.count):
             s = seed + n
             forms = Gen(random.Random(s)).program(a.forms, a.depth, reentry="escape" not in configs)
-            outs = outputs(forms, configs, a.timeout, tmpdir)
+            outs = outputs(forms, configs, a.timeout, tmpdir, env)
             if not comparison_failed(outs):
                 print("seed %d: ok (%d configurations agree)" % (s, len(configs)), flush=True)
                 continue
             failures += 1
-            small = shrink(forms, configs, a.timeout, tmpdir)
-            outs = outputs(small, configs, a.timeout, tmpdir)
+            small = shrink(forms, configs, a.timeout, tmpdir, env)
+            outs = outputs(small, configs, a.timeout, tmpdir, env)
             os.makedirs(a.keep, exist_ok=True)
             base = os.path.join(a.keep, "seed-%d" % s)
             with open(base + ".scm", "w") as f:
