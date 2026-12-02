@@ -298,7 +298,7 @@ chez-srfi derives its platform features (posix, darwin, ...) from it."
   (unless (qs:box-p b) (r6rs-assertion-violation "unbox" "not a box" b))
   (qs:box-contents b))
 ;;; Immutable boxes (box-immutable): recorded here, as a box has no flag
-(defvar *immutable-boxes* (make-hash-table :test 'eq :weakness :key :synchronized t))
+(defvar *immutable-boxes* (qs::make-shared-hash-table :test 'eq :weakness :key))
 (defprim "chez:box-immutable" (x)
   (let ((b (qs:make-box x))) (setf (gethash b *immutable-boxes*) t) b))
 (defprim "chez:immutable-box?" (x) (bool (and (qs:box-p x) (gethash x *immutable-boxes*))))
@@ -462,7 +462,7 @@ chez-srfi derives its platform features (posix, darwin, ...) from it."
 (defprim "chez:bytes-consed" () #+sbcl (sb-ext:get-bytes-consed) #-sbcl 0)
 (defprim "chez:bytes-allocated" () #+sbcl (sb-kernel:dynamic-usage) #-sbcl 0)
 ;;; Chez's virtual registers: 16 per thread
-(defvar *virtual-registers* (make-hash-table :test 'eq :weakness :key :synchronized t))
+(defvar *virtual-registers* (qs::make-shared-hash-table :test 'eq :weakness :key))
 (defun virtual-registers ()
   (or (gethash (bt:current-thread) *virtual-registers*)
       (setf (gethash (bt:current-thread) *virtual-registers*) (make-array 16 :initial-element 0))))
@@ -475,7 +475,7 @@ chez-srfi derives its platform features (posix, darwin, ...) from it."
 
 ;;; Guardians (src/r6rs/guardians.lisp): a guardian is a procedure
 
-(defvar *guardian-procedures* (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq :synchronized t))
+(defvar *guardian-procedures* (qs::make-shared-hash-table :weakness :key :test 'eq))
 
 (defprim "chez:make-guardian" (&optional (ordered qs:false))
   (let* ((g (qs-r6rs::new-guardian (qs:true? ordered)))
@@ -731,17 +731,31 @@ chez-srfi derives its platform features (posix, darwin, ...) from it."
 ;;; data and an arity mask of its own; an arity wrapper checks its
 ;;; arguments' count against the mask.
 
-(defclass wrapper-procedure (#+sbcl sb-mop:funcallable-standard-object #+ecl clos:funcallable-standard-object)
+(defclass wrapper-procedure (#+sbcl sb-mop:funcallable-standard-object
+                             #+ecl clos:funcallable-standard-object
+                             #+ccl ccl:funcallable-standard-object
+                             #+abcl mop:funcallable-standard-object)
   ((proc :initarg :proc :accessor wrapper-proc)
    (mask :initarg :mask :reader wrapper-mask)
    (data :initarg :data :accessor wrapper-data))
-  (:metaclass #+sbcl sb-mop:funcallable-standard-class #+ecl clos:funcallable-standard-class))
+  #+(or sbcl ecl ccl abcl)
+  (:metaclass #+sbcl sb-mop:funcallable-standard-class
+              #+ecl clos:funcallable-standard-class
+              #+ccl ccl:funcallable-standard-class
+              #+abcl mop:funcallable-standard-class))
 
 (defun make-wrapper (who proc mask data check-arity)
+  #-(or sbcl ecl ccl abcl) (declare (ignore data check-arity))
   (unless (functionp proc) (r6rs-assertion-violation who "not a procedure" proc))
   (unless (integerp mask) (r6rs-assertion-violation who "not an exact integer" mask))
+  #-(or sbcl ecl ccl abcl)
+  (r6rs-assertion-violation who "wrapper procedures are unavailable on this Lisp")
+  #+(or sbcl ecl ccl abcl)
   (let ((w (make-instance 'wrapper-procedure :proc proc :mask mask :data data)))
-    (#+sbcl sb-mop:set-funcallable-instance-function #+ecl clos:set-funcallable-instance-function
+    (#+sbcl sb-mop:set-funcallable-instance-function
+     #+ecl clos:set-funcallable-instance-function
+     #+ccl ccl:set-funcallable-instance-function
+     #+abcl mop:set-funcallable-instance-function
      w (if check-arity
 	   (lambda (&rest args)
 	     (unless (logbitp (length args) mask)
@@ -1043,7 +1057,7 @@ significand * 2^exponent * sign."
 ;;; field procedures, which name a field or number it among all of a
 ;;; type's fields, its ancestors' first.
 
-(defvar *record-field-types* (make-hash-table :test 'eq :weakness :key)
+(defvar *record-field-types* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "Record-type descriptor -> its own fields' types: names (strings), or
 NIL for any value.")
 
@@ -1206,8 +1220,8 @@ the field, (mutable-p name type)."
 ;;; that has one, if that is the same type for both; else by the
 ;;; default-record-equal-procedure parameter's, else by eq?.
 
-(defvar *record-equal-procedures* (make-hash-table :test 'eq :weakness :key))
-(defvar *record-hash-procedures* (make-hash-table :test 'eq :weakness :key))
+(defvar *record-equal-procedures* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
+(defvar *record-hash-procedures* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
 (defvar *record-procedure-defaults* nil
   "(default-record-equal-procedure . default-record-hash-procedure),
 the parameters of src/chez/records.scm.")
@@ -1288,9 +1302,9 @@ the parameters of src/chez/records.scm.")
 
 (defvar *record-readers* (make-hash-table :test 'eq)
   "Name -> record-type descriptor, for #[name field ...].")
-(defvar *record-reader-names* (make-hash-table :test 'eq :weakness :key)
+(defvar *record-reader-names* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "Record-type descriptor -> its name in *RECORD-READERS*.")
-(defvar *record-writers* (make-hash-table :test 'eq :weakness :key))
+(defvar *record-writers* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
 
 (defun record-reader-name-p (x) (and (qs:scheme-symbol-p x) (not (eq x qs:false))))
 
@@ -1589,7 +1603,7 @@ and a count."
 	((mark-set-p set) (mark-set-marks set))
 	(t (r6rs-assertion-violation (qs:intern-scheme-symbol who) "~s is not a continuation-marks object" set))))
 
-(defvar *continuation-marks* (make-hash-table :test 'eq :weakness :key :synchronized t)
+(defvar *continuation-marks* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "A continuation procedure -> the marks of its continuation.")
 
 (defprim "chez:call-with-mark" (key value thunk) (call-with-mark key value thunk))
@@ -1874,7 +1888,7 @@ reaches it goes to the invoker.")
   (check-rtd "$sealed-record?" rtd)
   (bool (and (record-p x) (eq (record-rtd x) rtd))))
 
-(defvar *act-sealed* (make-hash-table :test 'eq :weakness :key :synchronized t))
+(defvar *act-sealed* (qs::make-shared-hash-table :test 'eq :weakness :key))
 
 (defprim "chez:sys-record-type-act-sealed?" (rtd)
   (check-rtd "$record-type-act-sealed?" rtd)
@@ -1997,7 +2011,7 @@ reaches it goes to the invoker.")
 
 (defvar *attachment-key* (make-symbol "attachment"))
 (defvar *fake-frame* 0)
-(defvar *attachment-lists* (make-hash-table :test 'eq :weakness :key :synchronized t))
+(defvar *attachment-lists* (qs::make-shared-hash-table :test 'eq :weakness :key))
 
 (defun attachment-list (marks)
   "The attachments among MARKS, innermost first; the same list for the
@@ -2394,7 +2408,7 @@ as part of it are \\x<hex>;."
 			      (escape c)))
 			 (t (write-char c s))))))))
 
-(defvar *chez-gensym-unique-names* (make-hash-table :test 'eq :weakness :key :synchronized t))
+(defvar *chez-gensym-unique-names* (qs::make-shared-hash-table :test 'eq :weakness :key))
 (defvar *chez-gensym-prefix* nil)
 (defvar *chez-gensym-count* 0)
 
@@ -2729,7 +2743,7 @@ writer of that kind, for what this doesn't know."
       (write-string string port :end count))
   qs:unspecific)
 
-(defvar *chez-port-names* (make-hash-table :test 'eq :weakness :key :synchronized t))
+(defvar *chez-port-names* (qs::make-shared-hash-table :test 'eq :weakness :key))
 (defprim "chez:port-name" (port)
   (cond ((nth-value 1 (gethash port *chez-port-names*)) (gethash port *chez-port-names*))
 	((typep port 'chez-generic-port) (generic-message port "port-name" port))
@@ -2928,10 +2942,10 @@ writer of that kind, for what this doesn't know."
 ;;; Reference bytevectors: a slot holds an object's reference address,
 ;;; here a handle (an object doesn't stay at one address in SBCL), and
 ;;; the bytevector keeps the objects it refers to, as Chez's collector does
-(defvar *reference-bytevectors* (make-hash-table :test 'eq :weakness :key :synchronized t)
+(defvar *reference-bytevectors* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "A reference bytevector -> its objects, by offset.")
-(defvar *reference-handles* (make-hash-table :test 'eq :weakness :key :synchronized t))
-(defvar *reference-objects* (make-hash-table :test 'eql :weakness :value :synchronized t))
+(defvar *reference-handles* (qs::make-shared-hash-table :test 'eq :weakness :key))
+(defvar *reference-objects* (qs::make-shared-hash-table :test 'eql :weakness :value))
 (defvar *reference-next* (list 0))
 
 (defun reference-address (x)

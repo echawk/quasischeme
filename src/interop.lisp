@@ -81,15 +81,15 @@ and #t); conses and vectors are copied recursively."
 ;;; ------------------------------------------------------------------
 ;;; Crossing the boundary
 
-(defvar *originals* (make-hash-table :test 'eq :weakness :key)
+(defvar *originals* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "Wrapper function -> the function it wraps, so a wrapper crossing back
 is unwrapped rather than wrapped again.")
 
-(defvar *verbatim* (make-hash-table :test 'eq :weakness :key)
+(defvar *verbatim* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "Functions that cross the boundary unwrapped (see VERBATIM).")
 
-(defvar *lisp-facing* (make-hash-table :test 'eq :weakness :key))
-(defvar *scheme-facing* (make-hash-table :test 'eq :weakness :key))
+(defvar *lisp-facing* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
+(defvar *scheme-facing* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
 
 (defun verbatim (function)
   "Mark FUNCTION to be passed between Scheme and Lisp as it is, with no
@@ -236,7 +236,7 @@ joined with /, as package-inferred systems name packages."
   "The host global holding SYMBOL's wrapper in the Nth (cl ...) library."
   (format nil "%cl~D:~A:~A" n (package-name (symbol-package symbol)) (symbol-name symbol)))
 
-(defvar *function-symbols* (make-hash-table :test 'eq :weakness :key)
+(defvar *function-symbols* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "Wrapper exported by a (cl ...) library -> its Lisp symbol, for
 lisp-set!.")
 
@@ -353,7 +353,7 @@ is its Lisp symbol."
 ;;; variables and procedures visible.  The compiled function is the
 ;;; expansion: ((quote #<function>) xs even? f).
 
-(defvar *lisp-macro-transformers* (make-hash-table :test 'eq :weakness :key)
+(defvar *lisp-macro-transformers* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "Transformer procedure of a (cl ...) library's macro -> the Lisp
 macro's symbol, so a nested use (cl:when inside cl:loop) is recognized.")
 
@@ -486,7 +486,7 @@ its value.  FORM's compile-time effects happen first, as in a file
 ;;; src/racket/linklet/interop.lisp): the call, as data, compiled as a
 ;;; Lisp function of the language's lexical variables it mentions.
 
-(defvar *lisp-macro-functions* (make-hash-table :test 'equal :synchronized t)
+(defvar *lisp-macro-functions* (qs::make-shared-hash-table :test 'equal)
   "(form names package macro) -> LISP-MACRO-FUNCTION's function, for the
 Racket calls that compile when first run.")
 

@@ -1383,7 +1383,7 @@ continuation (see FIND-SAFE-PROCEDURES); or NIL.")
 ;;; record constructors so, and with every such call a site their code
 ;;; was ten times bigger.
 
-(defvar *safe-functions* (make-hash-table :test 'eq :weakness :key :synchronized t)
+(defvar *safe-functions* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "Procedures a top-level definition made of a lambda that can't capture.")
 
 (defvar *safe-operator-hook* nil
@@ -1810,7 +1810,7 @@ CLONES*), whose Ws read the marks."
       (values t (if (cdddr body) (cons (car body) (cddr body)) (caddr body)))
       (values nil body)))
 
-(defvar *safe-codes* (make-hash-table :test 'eq :weakness :key :synchronized t)
+(defvar *safe-codes* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "The code of lambdas that can't capture (closures' functions), as
 their closures are first made (%note-safe-code).")
 
@@ -1998,7 +1998,7 @@ escape, until none changes.  Second value: *DOWNWARD-PARAMETER-USES*'s."
 ;;; A redefinition during the call/cc's extent that keeps its K makes a
 ;;; re-entry of it an error.
 
-(defvar *downward-functions* (make-hash-table :test 'eq :weakness :key :synchronized t)
+(defvar *downward-functions* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "Procedures a top-level definition made -> (flags . uses): for each
 parameter, whether it is downward, and if so the parameters of other
 top-level procedures it is passed to, (datum . position) with datum
@@ -2523,7 +2523,7 @@ end, which the condition handlers have no stack left for).  Bound while
 Guile's code is translated (src/guile/boot.lisp, cache.lisp): other
 modes have no stack limits, and the check cost fib a fifth of its time.")
 
-(defvar *guarded-frameless* (make-hash-table :test 'eq :weakness :key :synchronized t)
+(defvar *guarded-frameless* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "The F variables of GUARD-DEFINITION: they check no stack limit, their
 W running M instead while one is in force.")
 
@@ -3134,7 +3134,7 @@ procedure's F if it is a guarded W (%note-frameless), else the
 procedure.  W's tests hold then (its guards are what made it safe), and
 no stack limit can be in force in a frameless extent.")
 
-(defvar *frameless-entries* (make-hash-table :test (quote eq) :weakness :key :synchronized t)
+(defvar *frameless-entries* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "A guarded definition's W -> (F . its argument count) (%note-frameless).")
 
 (defvar *parametric-check-hook* nil

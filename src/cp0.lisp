@@ -101,7 +101,7 @@ and how much, the optimizer ran in a mode."
 				    do (setf (gethash (sym name) h) key))
 			      h))))))
 
-(defvar *cp-variable-cache* (make-hash-table :test 'eq :weakness :key))
+(defvar *cp-variable-cache* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
 
 (defun host-variable-name-p (x)
   "Whether X, a symbol of SCHEME, names a variable of *HOST* rather than a

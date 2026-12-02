@@ -193,7 +193,7 @@ an identifier, or the identifier in its car."
 			 (funcall (prim "make-message-condition") message))))
    nil))
 
-(defvar *foreign-originals* (make-hash-table :test 'eq :weakness :key)
+(defvar *foreign-originals* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "R6RS condition made by FOREIGN-CONDITION -> the Lisp condition it
 stands for, which it is again when passed back to Lisp (src/interop.lisp).")
 
@@ -254,6 +254,11 @@ type), so there only a compound type is asked about."
 type contains it.")
 
 (defun type-error-message (expected)
+  ;; ECL's APPLY reports this recursive type. Asking SUBTYPEP about it
+  ;; can overflow while converting the error for a Scheme handler.
+  #+ecl
+  (when (eq expected 'si::proper-list)
+    (return-from type-error-message "not a proper list"))
   (cdr (assoc-if (lambda (type) (ignore-errors (subtypep expected type))) *type-error-messages*)))
 
 (defun condition-text (c)

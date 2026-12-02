@@ -290,6 +290,15 @@ made of annotated parts) replaced by their stripped data."
 (defstruct (box (:constructor make-box (contents)))
   contents)
 
+(defun make-shared-hash-table (&key (test 'eql) weakness)
+  ;; ABCL synchronizes mutations internally. CCL's shared tables do the
+  ;; same. SBCL and threaded ECL need the synchronization option.
+  (trivial-garbage:make-weak-hash-table
+   :test test :weakness weakness
+   #+(or sbcl (and ecl threads)) :synchronized
+   #+(or sbcl (and ecl threads)) t
+   #+ccl :shared #+ccl t))
+
 (defun make-gensym-from-name (name)
   "For the reader's #{name}: an uninterned symbol."
   (make-symbol (invert-case name)))
