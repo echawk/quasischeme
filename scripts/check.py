@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -110,6 +111,23 @@ def run_logged(scratch, name, command, timeout, env):
     return result.returncode, log
 
 
+def home_paths():
+    # Source distributions have no Git index. A linked worktree has a .git file.
+    if not (ROOT / ".git").exists():
+        return ""
+    result = subprocess.run(
+        ["git", "grep", "-nIoE", "-e", r"/(Users|home)/[[:alnum:]_.-]+/", "--", ".",
+         # Upstream scripts and test fixtures retain their literal paths.
+         ":(exclude,literal)bench/r7rs-benchmarks/bench",
+         ":(exclude,literal)src/srfi/reference/srfi-275/tests/test-relative.scm",
+         ":(exclude,literal)vendor/guile-test-suite/tests/srfi-119.test"],
+        cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=30,
+    )
+    if result.returncode not in (0, 1):
+        raise ValueError(f"git grep failed: {result.stderr.strip()}")
+    return result.stdout
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -121,8 +139,13 @@ def main():
         parser.error(f"{args.lisp} is not installed")
     try:
         floors = baseline(args.lisp)
-    except (OSError, ValueError, AttributeError) as error:
+        paths = home_paths()
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as error:
         parser.error(str(error))
+    if paths:
+        print("Tracked files contain absolute home-directory paths:", file=sys.stderr)
+        print(paths, end="", file=sys.stderr)
+        return 1
 
     work = ROOT / "build/check"
     destinations = (work, ROOT / "bin") if args.full and args.lisp == "sbcl" else (work,)

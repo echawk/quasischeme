@@ -81,6 +81,43 @@ class DifferentialTests(unittest.TestCase):
         for error in ("[timeout]", "prefix\n[exit 70] error"):
             self.assertTrue(compare({"default": error, "O0": error}))
 
+    def test_external_keep_isolates_programs_and_caches(self):
+        with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
+            parent = Path(scratch)
+            checkout = parent / "checkout"
+            script = checkout / "tests/fuzz/difftest.py"
+            script.parent.mkdir(parents=True)
+            shutil.copy2(ROOT / "tests/fuzz/difftest.py", script)
+            binary = checkout / "bin/quasischeme"
+            binary.parent.mkdir()
+            binary.write_text(
+                '#!/bin/sh\n'
+                'for path in "$1" "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" '
+                '"$QUASISCHEME_LIBRARY_CACHE_DIRECTORY" "$QUASISCHEME_GUILE_CACHE_DIRECTORY"; do\n'
+                '  case "$path" in "$PWD"/*) echo "wrote inside checkout" >&2; exit 97;; esac\n'
+                'done\n'
+                'test -f "$1" || exit 98\n'
+                'echo "${QUASISCHEME_OPTIMIZE:-2}"\n'
+            )
+            binary.chmod(0o755)
+            env = dict(os.environ, TMPDIR=str(checkout), XDG_CACHE_HOME=str(checkout),
+                       XDG_STATE_HOME=str(checkout), QUASISCHEME_OPTIMIZE="2",
+                       QUASISCHEME_LIBRARY_CACHE_DIRECTORY=str(checkout),
+                       QUASISCHEME_GUILE_CACHE_DIRECTORY=str(checkout))
+            keep = parent / "results" / "failing"
+            command = [sys.executable, script, "--keep", keep, "--count", "1", "--seed", "42"]
+            result = subprocess.run([*command, "--configs", "default"], cwd=checkout,
+                                    env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertFalse(keep.exists())
+            result = subprocess.run([*command, "--configs", "default,O0"], cwd=checkout,
+                                    env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertTrue((keep / "seed-42.scm").is_file())
+            self.assertEqual((keep / "seed-42.out").read_text(), ";;; default\n2\n\n;;; O0\n0\n\n")
+            self.assertEqual(set(checkout.iterdir()), {checkout / "bin", checkout / "tests"})
+            self.assertEqual(set(parent.iterdir()), {checkout, keep.parent})
+
 
 class CheckTests(unittest.TestCase):
     def setUp(self):
@@ -135,6 +172,24 @@ class CheckTests(unittest.TestCase):
         result, tallies = self.check("--quick")
         self.assertEqual(result.returncode, 1)
         self.assertIn("below baseline 17", tallies[0]["reason"])
+
+    def test_rejects_tracked_home_paths(self):
+        subprocess.run(["git", "init", "--quiet", self.root], check=True, timeout=5)
+        tracked = self.root / "portable.md"
+        untracked = self.root / "personal.md"
+        tracked.write_text("relative to the working directory\n")
+        untracked.write_text("/".join(("", "Users", "someone", "notes")) + "\n")
+        subprocess.run(["git", "-C", self.root, "add", tracked.name], check=True, timeout=5)
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(tallies), 5)
+        absolute = "/".join(("", "home", "someone", ""))
+        tracked.write_text(absolute + "project\n")
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"{tracked.name}:1:{absolute}", result.stderr)
+        self.assertNotIn(untracked.name, result.stderr)
+        self.assertEqual(tallies, [])
 
     def test_missing_tally_and_hidden_failures(self):
         self.runner("r5rs").write_text("")

@@ -1,6 +1,7 @@
 *.fasl
 *.fas
 *.abcl
+__pycache__/
 *~
 .DS_Store
 bin/
