@@ -36,6 +36,9 @@ setting lacks `src/srfi/`, the command exits with a diagnostic.
 `git-commit` of the build. Source distributions without Git metadata
 report `"unknown"` for the commit.
 
+If a compiled library cannot be loaded, QuasiScheme expands it from
+source and replaces the cache file after a successful build.
+
 ## Speed
 
 | variable | values | default | effect |

@@ -555,5 +555,16 @@ program after them, through psyntax; return the program's last value."
     (pop qsx:*library-path*)
     (uiop:delete-directory-tree dir :validate t)))
 
+(uiop:with-temporary-file (:stream out :pathname source :type "lisp")
+  (write-line "(qsx::register-compiled-library \"cache-fixture\" :incomplete)" out)
+  :close-stream
+  (let ((fasl (compile-file source :verbose nil :print nil)))
+    (unwind-protect
+         (check "malformed compiled library registration is a cache miss"
+                (lambda ()
+                  (if (qsx::install-cached-library fasl "cache-fixture") qs:true qs:false))
+                "#f")
+      (delete-file fasl))))
+
 (format t "~&library layer / R7RS / R6RS: ~A of ~A tests passed.~%" *passed* *run*)
 (uiop:quit (if (= *passed* *run*) 0 1))
