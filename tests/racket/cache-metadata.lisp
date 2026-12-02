@@ -24,7 +24,10 @@
            (dolist (broken '("(NIL . 1)"
                              "(NIL NIL"
                              "#1=(NIL . #1#)"
-                             "(NIL NIL NIL NIL (:WHOLE)) extra"))
+                             "(NIL NIL NIL NIL (:WHOLE)) extra"
+                             "(CL:NIL CL:NIL CL:NIL CL:NIL (:SPLIT 2 -1))"
+                             "(#1=(CL:NIL . #1#) CL:NIL CL:NIL CL:NIL (:WHOLE))"
+                             "(CL:NIL (EXPORT) CL:NIL CL:NIL (:WHOLE))"))
              (with-open-file (out file :direction :output :if-exists :supersede)
                (write-line broken out))
              (assert (null (linklet-from-meta compiled)))

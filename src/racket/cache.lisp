@@ -197,6 +197,27 @@ runs it in SBCL's interpreter instead (sb-fasteval, if SBCL has it)."
     :close-stream
     (uiop:rename-file-overwriting-target temp file)))
 
+(defun linklet-meta-p (meta)
+  "Whether META has all the lists and counts used to instantiate a linklet."
+  (labels ((names-p (names)
+             (and (list-length names) (every #'symbolp names)))
+           (count-p (n)
+             (and (typep n 'fixnum) (not (minusp n))))
+           (safe-export-p (entry)
+             (or (symbolp entry)
+                 (and (consp entry) (symbolp (car entry)) (list-length entry)
+                      (if (eq (second entry) :host)
+                          (and (= (length entry) 3) (stringp (third entry)))
+                          (every #'count-p (cdr entry)))))))
+    (when (eql (list-length meta) 5)
+      (destructuring-bind (imports exports internals safe shape) meta
+        (and (list-length imports) (every #'names-p imports)
+             (names-p exports) (names-p internals) (= (length exports) (length internals))
+             (list-length safe) (every #'safe-export-p safe)
+             (or (equal shape '(:whole))
+                 (and (eql (list-length shape) 3) (eq (first shape) :split)
+                      (count-p (second shape)) (count-p (third shape)))))))))
+
 (defun read-linklet-meta (file)
   "Read a complete metadata record from FILE, or return NIL on a miss."
   (ignore-errors
@@ -205,7 +226,7 @@ runs it in SBCL's interpreter instead (sb-fasteval, if SBCL has it)."
         (with-standard-io-syntax
           (let* ((*package* (find-package "SCHEME")) (*read-eval* nil)
                  (meta (read in)))
-            (when (and (eql (list-length meta) 5) (eq (read in nil :eof) :eof))
+            (when (and (linklet-meta-p meta) (eq (read in nil :eof) :eof))
               meta)))))))
 
 (defun write-linklet-meta (compiled)
