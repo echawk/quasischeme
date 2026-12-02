@@ -57,3 +57,25 @@ None.
 ## Roadmap amendments
 
 None.
+
+## Round 2
+
+- **Verdict:** approve
+- **Date:** 2026-12-01
+
+The bracketed installation path, explicit home override, bare-argv PATH
+relaunch, and unique Guile module were exercised in a freshly built CLI
+with optional Racket support absent. That run passed 60/60. ECL 26.5.5
+passed the host and installation lookup smoke checks.
+
+The next scratch build reproduced the missing Racket runtime primitive
+on the command's standalone build path. Booting the strategy before
+module preparation fixed it. After moving the source aside, the generated
+executable printed `#("a" "b c" "--help")` and exited 7 with an empty
+home. The saved Racket core was disabled during the CLI tests. A fresh
+scratch integration with main passed all five SBCL quick suites.
+
+The board was the sole merge conflict. The resolution retained the
+existing QSM-0.1 and QSM-0.3 results and advanced QSM-0.2.
+
+The full CLI suite passed all 61 cases with Racket enabled and the saved core disabled.

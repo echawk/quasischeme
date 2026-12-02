@@ -35,7 +35,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | ID | Title | Depends on | Status | Branch / notes |
 |---|---|---|---|---|
 | QSM-0.1 | Fix CI: SBCL 2.6.10 | — | done | Linux fallback verified with the pinned archive. Hosted CI rerun pending |
-| QSM-0.2 | Relocatable install and stale-binary check | — | review | ticket/QSM-0.2-relocatable-install; 61 CLI tests passed |
+| QSM-0.2 | Relocatable install and stale-binary check | — | done | Merged; 61 CLI tests passed including the standalone Racket case |
 | QSM-0.3 | Portable process-group cap and `scripts/check.sh` | — | done | Merged; 11 harness tests and the SBCL quick check passed |
 | QSM-0.4 | Record the baseline | QSM-0.2, QSM-0.3 | todo | Long runs; use `scripts/cap`. Corrects stale doc numbers |
 | QSM-0.5 | Crash-safe Racket and library caches | — | todo | Can start at once. Needs `build/external/racket` (`sh utils/racket/setup.sh`) |
