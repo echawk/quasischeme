@@ -453,7 +453,7 @@ RAISE-CONTINUABLE, if CONTINUABLE) of OBJ."
 (defstruct (parameter-state (:constructor make-parameter-state (global converter)))
   global converter)
 
-(defvar *parameter-states* (make-hash-table :test 'eq :weakness :key :synchronized t)
+(defvar *parameter-states* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "parameter procedure -> parameter-state")
 
 ;;; A thread can have its parameters' values to itself, as Chez's threads
@@ -495,7 +495,7 @@ or NIL.")
 
 (defun thread-parameters-snapshot ()
   "A table of every parameter's current value, for a new thread."
-  (let ((table (make-hash-table :test 'eq :weakness :key)))
+  (let ((table (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)))
     (maphash (lambda (param state)
 	       (declare (ignore param))
 	       (setf (gethash state table) (parameter-state-value state)))

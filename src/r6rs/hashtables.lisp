@@ -264,7 +264,7 @@ for the few primitives that hand back other standard procedures.")
 ;;; which SBCL makes ephemeral.
 
 (defun make-ephemeron-table (key datum)
-  (let ((table (make-hash-table :test 'eq :weakness :key)))
+  (let ((table (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)))
     (setf (gethash key table) datum)
     table))
 

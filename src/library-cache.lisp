@@ -124,7 +124,7 @@ functions)."
 (defvar *pruned-generations* '()
   "The cache directories this process has pruned.")
 
-(defvar *generations* (make-hash-table :test 'equal :synchronized t)
+(defvar *generations* (qs::make-shared-hash-table :test 'equal)
   "(parent . signature) -> the generation directory, once made.")
 
 (defun cache-generation (parent signature)

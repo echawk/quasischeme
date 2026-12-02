@@ -256,7 +256,8 @@ contrib/emacs/       -- quasischeme.el, sly-quasischeme.el,
 - `quasischeme/r7rs` -- R7RS-small on psyntax.
 - `quasischeme/api` -- the `R5RS`/`R6RS`/`R7RS` packages and the
   Scheme/Lisp bridge. The systems `r5rs`, `r6rs` and `r7rs` are
-  shorthands for it.
+  shorthands for it. See the [report API host checks](docs/harness/baseline.md#report-api-host-checks)
+  for the smoke test and measured Lisp versions.
 - `quasischeme/asdf` -- ASDF component types for Scheme sources.
 - `quasischeme/fast` -- the optional VOP layer (src/sbcl-vops.lisp),
   loaded last by `bin/quasischeme`'s build.
