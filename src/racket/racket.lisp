@@ -121,7 +121,7 @@ exceptions are written; a Lisp condition until then)."
   "Racket's source tree: build/external/racket/ as utils/racket/setup.sh
 fetches it, or QUASISCHEME_RACKET_SOURCE."
   (let ((dir (or (uiop:getenv "QUASISCHEME_RACKET_SOURCE")
-		 (namestring (asdf:system-relative-pathname :quasischeme "build/external/racket/")))))
+		 (namestring (qs::installed-file "build/external/racket/")))))
     (or (probe-file (uiop:ensure-directory-pathname dir))
 	(error "--racket: Racket's source isn't at ~A: run sh utils/racket/setup.sh" dir))))
 

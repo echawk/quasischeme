@@ -35,7 +35,20 @@ capped() {
 
 mode_flag() { [ "$1" = r7rs ] && echo "" || echo "--$1"; }
 
+warn_if_stale() {
+  [ -f "$PS" ] || return 0
+  stamp=$(git -C "$ROOT" log -1 --format=%ct HEAD 2>/dev/null) || return 0
+  if python3 -B -c '
+import os, sys
+older = os.path.getmtime(sys.argv[1]) < int(sys.argv[2])
+sys.exit(0 if older else 1)
+' "$PS" "$stamp"; then
+    echo "driver: bin/quasischeme is older than HEAD; run the driver build command" >&2
+  fi
+}
+
 cmd=${1:-help}; [ $# -gt 0 ] && shift
+case $cmd in eval|run|repl|smoke) warn_if_stale ;; esac
 case $cmd in
   build)
     LIMIT=${LIMIT_BUILD:-900} capped make -C "$ROOT/contrib/cli" >"${TMPDIR:-/tmp}/quasischeme-build.log" 2>&1 \

@@ -14,7 +14,7 @@
 (defvar *schemify-instance* nil "The schemify layer's instance, once instantiated.")
 
 (defun derived-schemify-file ()
-  (asdf:system-relative-pathname :quasischeme "build/external/racket-derived/schemify.rktl"))
+  (qs::installed-file "build/external/racket-derived/schemify.rktl"))
 
 (defun instantiate-schemify-layer ()
   "Compile and instantiate the schemify layer: its instance, or NIL if it

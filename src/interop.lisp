@@ -752,7 +752,7 @@ symbol case rule: \"equal\" and 'equal both name EQUAL."
       (prim "verbatim" (f) (verbatim f)))
     (qs-r7rs::install-host-library '("quasischeme" "lisp" "primitives") (nreverse prims))
     (dolist (form (qs-r7rs::read-forms
-		   (asdf:system-relative-pathname :quasischeme "src/interop/lisp.sls")))
+		   (qs::installed-file "src/interop/lisp.sls")))
       (qsx:eval-library form))))
 
 ;;; ------------------------------------------------------------------
@@ -838,7 +838,7 @@ next-method-p as procedures, then the arguments."
       (prim "keyword-name" (x) (if (keywordp x) (string-downcase (symbol-name x)) qs:false)))
     (qs-r7rs::install-host-library '("quasischeme" "clos" "primitives") (nreverse prims))
     (dolist (form (qs-r7rs::read-forms
-		   (asdf:system-relative-pathname :quasischeme "src/interop/clos.sls")))
+		   (qs::installed-file "src/interop/clos.sls")))
       (qsx:eval-library form))))
 
 ;;; ------------------------------------------------------------------

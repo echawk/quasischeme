@@ -488,7 +488,7 @@ cond-expand.")
 (defun install-standard-libraries ()
   (install-host-library '("quasischeme" "host") (host-library-exports))
   (dolist (file '("src/r7rs/syntax.sls" "src/control.sls"))
-    (dolist (form (read-forms (asdf:system-relative-pathname :quasischeme file)))
+    (dolist (form (read-forms (qs::installed-file file)))
       (qsx:eval-library form)))
   (loop for (name export-string) in *standard-libraries*
 	do (qsx:eval-library (standard-library-form name (split-names export-string))))
@@ -545,7 +545,7 @@ cond-expand.")
 		   (list* (ssym "only") (list (ssym "chezscheme")) (mapcar #'ssym *ikarus-from-chezscheme*))
 		   (read-scheme "((rnrs) (rnrs mutable-pairs) (rnrs mutable-strings) (rnrs r5rs) (rnrs eval)
                                   (prefix (quasischeme host) %))"))
-	    (read-forms (asdf:system-relative-pathname :quasischeme "src/compat/ikarus.scm"))))))
+	    (read-forms (qs::installed-file "src/compat/ikarus.scm"))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Host procedures the libraries above need
@@ -763,7 +763,7 @@ sources kept for provenance, src/srfi/reference/)."
 						 directory)))
 	  #'string< :key #'key)))
 
-(defun precompile-libraries (&key (directory (asdf:system-relative-pathname :quasischeme "src/srfi/"))
+(defun precompile-libraries (&key (directory (qs::installed-file "src/srfi/"))
 				  (output *standard-output*))
   "Expand and compile every library in the .sld files under DIRECTORY
 into the compiled-library cache, printing a line for each to OUTPUT (or
@@ -822,7 +822,7 @@ nothing if it is NIL).  Returns how many compiled and how many failed."
       (,(sym "languages") ,@(mapcar #'sym '("scheme" "r5rs" "r6rs" "r7rs")))
       (,(sym "encodings") ,(sym "utf-8"))
       (,(sym "version") ,(subseq translator (1+ (position #\Space translator :from-end t))))
-      (,(sym "install-dir") ,(namestring (asdf:system-source-directory :quasischeme)))
+      (,(sym "install-dir") ,(uiop:native-namestring (qs::installation-directory)))
       (,(sym "scheme.srfi")
        ,@(sort (remove nil (mapcar #'srfi-feature-number qsl:*scheme-features*)) #'<))
       (,(sym "scheme.features")

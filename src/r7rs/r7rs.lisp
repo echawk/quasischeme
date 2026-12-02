@@ -30,8 +30,7 @@
 (defun load-scheme-file-from (path env)
   "Evaluate every form of PATH (relative to src/) in ENV with the
 dedicated reader, natively."
-  (with-open-file (in (asdf:system-relative-pathname
-		       :quasischeme (concatenate 'string "src/" path)))
+  (with-open-file (in (qs::installed-file (concatenate 'string "src/" path)))
     (loop for form = (funcall qs:*scheme-read* in)
 	  until (eq form qs:eof-object)
 	  do (qs:scheme-eval form env))))

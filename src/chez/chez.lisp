@@ -591,17 +591,16 @@ doesn't export.")
 		   (append r6rs *chezscheme-extras* *chezscheme-from-psyntax*)
 		   :test #'string= :from-end t)))
     ;; what extend-syntax's transformers call (syntax.scm)
-    (dolist (form (read-forms (asdf:system-relative-pathname :quasischeme "src/chez/extend-syntax.sls")))
+    (dolist (form (read-forms (qs::installed-file "src/chez/extend-syntax.sls")))
       (qsx:eval-library form))
     ;; and define-ftype's (ftype.scm)
-    (dolist (form (read-forms (asdf:system-relative-pathname :quasischeme "src/chez/ftype-helpers.sls")))
+    (dolist (form (read-forms (qs::installed-file "src/chez/ftype-helpers.sls")))
       (qsx:eval-library form))
     ;; The body is (quasischeme chez system)'s, which exports the system
     ;; procedures (the $-names it defines) too, as Chez's top level has
     ;; them; (chezscheme) is its exports but those
     (let* ((body (loop for file in *chezscheme-sources*
-		       append (read-forms (asdf:system-relative-pathname
-					   :quasischeme (concatenate 'string "src/chez/" file)))))
+		       append (read-forms (qs::installed-file (concatenate 'string "src/chez/" file)))))
 	   (system (remove-duplicates (system-procedure-names body) :test #'string=)))
       (qsx:eval-library
        (list* (ssym "library") (mapcar #'ssym *chez-system-library*)

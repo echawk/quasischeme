@@ -181,7 +181,7 @@ the crutches nil and t.")
   "Install the report libraries and their top levels.  Called while the
 standard libraries are installed."
   (dolist (file '("src/reports/reports.sls" "src/reports/rrs.sls"))
-    (dolist (form (read-forms (asdf:system-relative-pathname :quasischeme file)))
+    (dolist (form (read-forms (qs::installed-file file)))
       (eval-report-library form)))
   (dolist (entry *reports*)
     (let ((report (first entry)))

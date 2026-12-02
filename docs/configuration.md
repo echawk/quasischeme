@@ -21,6 +21,7 @@ rebuild from changed sources starts afresh. Old generations are pruned.
 
 | variable | values | default | effect |
 |---|---|---|---|
+| `QUASISCHEME_HOME` | root directory containing `src/srfi/` | the installed executable's directory or its parent, then the build tree | set the root for bundled Scheme sources and default mode-specific paths |
 | `QUASISCHEME_LIBRARY_PATH` | directories, `:`-separated | | searched for libraries before `-L` directories |
 | `QUASISCHEME_LIBRARY_CACHE` | `0`, `no`, `off` | on | turn off the compiled-library cache |
 | `QUASISCHEME_LIBRARY_CACHE_DIRECTORY` | a directory | see above | where compiled libraries (and, beside them, Racket's cache) go |
@@ -28,6 +29,12 @@ rebuild from changed sources starts afresh. Old generations are pruned.
 | `QUASISCHEME_EVALUATOR` | `compile`, `auto`, `interpret` | `compile` | how top-level forms run: compiled by SBCL, interpreted when they make no closure, or always interpreted (docs/optimizations.md, "Interpreting instead of compiling") |
 | `TERM` | `dumb` | | `dumb`: no line editing at the REPL |
 | `COLUMNS` | a number | the terminal's | the REPL's width when the terminal won't say |
+
+An empty `QUASISCHEME_HOME` uses automatic discovery. If a nonempty
+setting lacks `src/srfi/`, the command exits with a diagnostic.
+`quasischeme -V` reports the resolved `install-dir` and the
+`git-commit` of the build. Source distributions without Git metadata
+report `"unknown"` for the commit.
 
 ## Speed
 

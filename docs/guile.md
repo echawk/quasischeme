@@ -413,8 +413,9 @@ How each problem was solved:
 
 - **Guile's sources are never copied or changed.** They are LGPL. They are
   read from the installation (`guile -c '(display (%package-data-dir))'`,
-  the usual prefixes, or `GUILE_SOURCE_DIR`). `src/guile/modules/` comes
-  first on `%load-path`, for the replacement.
+  the usual prefixes, or `GUILE_SOURCE_DIR`). The selected Quasischeme
+  installation's `src/guile/modules/` comes first on the default
+  `%load-path` for the replacement.
 - **Tree-IL to core Scheme.** psyntax builds Tree-IL with the
   constructors in `%expanded-vtables`. `compile-tree-il` turns each node
   into the core forms `host-eval` (src/psyntax.lisp) already compiles:

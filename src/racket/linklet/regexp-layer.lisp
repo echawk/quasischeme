@@ -44,7 +44,7 @@ regexp-place-init!, for a new place: there are none).")
   "Export name -> the layer's own procedure.")
 
 (defun derived-regexp-file ()
-  (asdf:system-relative-pathname :quasischeme "build/external/racket-derived/regexp.rktl"))
+  (qs::installed-file "build/external/racket-derived/regexp.rktl"))
 
 (defun regexp-linklet-text ()
   "The regexp linklet's source, if it has been extracted; else NIL."

@@ -565,7 +565,21 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
 	(error "Guile's Scheme sources weren't found: set GUILE_SOURCE_DIR to the directory with ice-9/boot-9.scm"))))
 
 (defun our-modules-directory ()
-  (asdf:system-relative-pathname :quasischeme "src/guile/modules/"))
+  (qs::installed-file "src/guile/modules/"))
+
+(defvar *bundled-load-directory* nil
+  "The bundled modules directory installed in Guile's %load-path.")
+
+(defun relocate-bundled-load-path ()
+  (when *bundled-load-directory*
+    (let ((directory (uiop:native-namestring (our-modules-directory))))
+      (unless (equal directory *bundled-load-directory*)
+        (let ((variable (obarray-variable (ssym "%load-path"))))
+          (when (and variable (listp (gvariable-value variable)))
+            (setf (gvariable-value variable)
+                  (substitute directory *bundled-load-directory*
+                              (gvariable-value variable) :test #'equal))))
+        (setf *bundled-load-directory* directory)))))
 
 (declaim (ftype function vm-settings-from-environment)) ; vm-jit.lisp
 
@@ -617,13 +631,14 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
     (if v (gvariable-value v) '())))
 
 (defun search-load-path (filename &optional (extensions '("" ".scm")))
-  (if (uiop:absolute-pathname-p filename)
-      (and (probe-file filename) filename)
-      (loop for dir in (load-path)
-	    do (loop for ext in extensions
-		     for path = (format nil "~A/~A~A" (string-right-trim "/" dir) filename ext)
-		     when (and (probe-file path) (not (uiop:directory-exists-p path)))
-		       do (return-from search-load-path path)))))
+  (let ((name (uiop:parse-native-namestring filename)))
+    (if (uiop:absolute-pathname-p name)
+        (and (probe-file name) name)
+        (loop for dir in (load-path)
+              thereis (loop for ext in extensions
+                            for path = (uiop:parse-native-namestring
+                                        (format nil "~A/~A~A" (string-right-trim "/" dir) filename ext))
+                            when (uiop:file-exists-p path) return path)))))
 
 (defvar *current-load-file* nil)
 (defvar *current-reader* (make-fluid* qs:false) "Guile's current-reader fluid.")
@@ -934,7 +949,7 @@ holds Guile's version and its bytecode's."
   (let ((path (search-load-path name)))
     (cond ((and path (or (load-installed-compiled name path) (load-user-compiled name path)))
 	   *unspecified*)
-	  (path (let ((*cacheable-load* t)) (primitive-load path)))
+	  (path (let ((*cacheable-load* t)) (primitive-load (namestring path))))
 	  ;; a thunk to call instead of the error
 	  ((functionp exception-on-not-found) (funcall exception-on-not-found))
 	  ((truthy exception-on-not-found)
@@ -957,7 +972,7 @@ holds Guile's version and its bytecode's."
 not with Guile's behaviour.")
 
 (defun root-primitive-names ()
-  (with-open-file (in (asdf:system-relative-pathname :quasischeme "src/guile/root-primitives.txt"))
+  (with-open-file (in (qs::installed-file "src/guile/root-primitives.txt"))
     (loop for line = (read-line in nil) while line
 	  unless (zerop (length line)) collect line)))
 
@@ -1064,8 +1079,8 @@ not with Guile's behaviour.")
     (def "most-negative-fixnum" (- -1 +guile-fixnum-max+))
     (def "*unspecified*" *unspecified*)
     (def "macroexpand" #'pre-expand)
-    (def "%load-path" (list (namestring (our-modules-directory))
-			    (namestring *guile-source-directory*)))
+    (setf *bundled-load-directory* (uiop:native-namestring (our-modules-directory)))
+    (def "%load-path" (list *bundled-load-directory* (namestring *guile-source-directory*)))
     (def "%load-extensions" (list ".scm" ""))
     (loop for (name . value) in *locale-categories* do (def name value))
     ;; open flags and errno values, the platform's (sb-posix knows them)
@@ -1156,9 +1171,13 @@ not with Guile's behaviour.")
 				 (*interpret-eval* nil))
 			     (eval-tree-il tree))))
     (def "eval" (lambda (x module) (call-with-interpreted-eval (lambda () (guile-eval x module)))))
-    (def "primitive-load" #'primitive-load)
+    (def "primitive-load"
+         (lambda (name) (primitive-load (namestring (uiop:parse-native-namestring name)))))
     (def "primitive-load-path" #'primitive-load-path)
-    (def "%search-load-path" (lambda (name) (or (search-load-path name) qs:false)))
+    (def "%search-load-path"
+         (lambda (name)
+           (let ((path (search-load-path name)))
+             (if path (uiop:native-namestring path) qs:false))))
     (def "read" (lambda (&optional (port *standard-input*)) (guile-read port)))
     (def "primitive-read" (lambda (&optional (port *standard-input*)) (guile-read port)))
     (def "write" (lambda (x &optional (port *standard-output*)) (guile-write x port) *unspecified*))

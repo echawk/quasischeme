@@ -11,6 +11,12 @@ bin/quasischeme [MODE-FLAG] [-L DIR] [-D FEATURE] --compile FILE [-o OUT]
 given.  SRFI 138's `compile-r7rs [-I dir] [-A dir] [-D feature] [-o out] FILE`
 (a link to `bin/quasischeme`) is the same as `--compile` in R7RS mode.
 
+To move the CLI, keep `bin/quasischeme`, `src/`, and `vendor/psyntax/`
+under the same root. Keep any mode-specific files under `build/external/`
+that the destination needs. For a binary installed separately from those
+files, set `QUASISCHEME_HOME` to their root. The `install-dir` property in
+`quasischeme -V` shows the selected root.
+
 The executable is an image of `bin/quasischeme` with FILE's work done at
 build time, so it starts in about 0.05 s (0.15 s for a Racket program of
 `#lang racket`).  It needs no repository, no caches, no source files and

@@ -1238,8 +1238,7 @@ it (bindings, say, from a REBUILD's seed) carries over."
 ;;; Loading the expander
 
 (defun vendor-file (name)
-  (asdf:system-relative-pathname :quasischeme
-				 (concatenate 'string "vendor/psyntax/" name)))
+  (qs::installed-file (concatenate 'string "vendor/psyntax/" name)))
 
 (defun read-scheme-text (string)
   (with-input-from-string (in string)
@@ -1627,12 +1626,6 @@ and taken again after."
   "Directories searched, in order, for library source files: (foo bar)
 is looked for as foo/bar.sls, then .ss, .sld and .scm, in each.")
 
-(defvar *system-library-path*
-  (list (cons "srfi" (namestring (asdf:system-relative-pathname :quasischeme "src/srfi/"))))
-  "Libraries that ship with Quasischeme, searched after *LIBRARY-PATH*.
-An entry (PREFIX . DIR) roots names beginning with PREFIX at DIR: (srfi
-1) is src/srfi/1.sld.")
-
 (defparameter *library-extensions* '("sls" "ss" "sld" "scm"))
 
 (defparameter *implementation-variants* '("quasischeme" nil "chezscheme" "ikarus")
@@ -1647,18 +1640,21 @@ nearly every Akku package has one, and src/chez/ supplies the
 file names, like and-let*.sls, are just characters)."
   (uiop:parse-native-namestring string))
 
-(defun candidate-files (stem &optional (dirs (append *library-path* *system-library-path*)))
+(defun candidate-files (stem
+                        &optional (dirs (append *library-path*
+                                                (list (cons "srfi" (qs::installed-file "src/srfi/"))))))
   "Files that might hold the library whose name gives STEM (foo/bar), in
 search order: each variant (see *IMPLEMENTATION-VARIANTS*) in every
 directory before the next variant, so a generic file anywhere on the
 path beats another system's variant.  A (PREFIX . DIR) entry of DIRS
-applies only to stems under PREFIX (see *SYSTEM-LIBRARY-PATH*)."
+applies only to stems under PREFIX. The default SRFI entry searches the
+installation's src/srfi/ after the user library path."
   (let ((roots (loop for d in (if (listp dirs) dirs (list dirs))
 		     for (prefix . dir) = (if (consp d) d (cons nil d))
 		     for p = (and prefix (concatenate 'string prefix "/"))
 		     when (or (null p) (and (> (length stem) (length p))
 					    (string= p stem :end2 (length p))))
-		       collect (cons (namestring (uiop:ensure-directory-pathname dir))
+		       collect (cons (uiop:native-namestring (uiop:ensure-directory-pathname dir))
 				     (if p (subseq stem (length p)) stem)))))
     (loop for variant in *implementation-variants*
 	  append (loop for (dir . stem) in roots

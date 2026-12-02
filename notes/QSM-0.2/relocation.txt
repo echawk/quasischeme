@@ -1,0 +1,7 @@
+(install-dir "build/check/qsm-0.2/root-check-final/install with spaces/")
+(git-commit "bf3df01f7e2ccaace257a0be8dedb4df090915c9")
+(install-dir "build/check/qsm-0.2/root-check-final/install with spaces/")
+quasischeme: QUASISCHEME_HOME has no src/srfi/ directory: build/check/qsm-0.2/root-check-final/cache-image
+Relocated Guile %load-path: build/check/qsm-0.2/root-check-final/install with spaces/src/guile/modules/
+Relocated SRFI 1 via PATH: (0 1 2)
+Relocated Racket source directory: "build/check/qsm-0.2/racket-root-check/build/external/racket/"
