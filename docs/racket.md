@@ -626,6 +626,11 @@ objects. SBCL code doesn't belong in Racket's byte stream, so:
   as the cache's keys are now.
 - **Loading a linklet** finds its fasl by hash, or else translates and
   compiles it and writes the fasl.
+- Racket's linklet cache publishes metadata, compiled modules, fasls,
+  and saved images by renaming completed temporary files in the same
+  directory. If a cached module fails while being read, its source is
+  loaded and the cache is rebuilt. A module error during evaluation
+  propagates to the caller.
 - `(system-type 'vm)` answers `quasischeme`, so code that checks for
   `chez-scheme` doesn't take paths meant for Racket CS's machine code.
 

@@ -67,6 +67,51 @@ first the program's name).  Returns only if that fails."
      (sb-alien:extern-alien "execv" (function sb-alien:int sb-alien:c-string (* sb-alien:c-string)))
      path argv)))
 
+#+sbcl
+(defun make-racket-core (core)
+  "Build a complete cache image beside CORE and publish it."
+  (dolist (old (directory (merge-pathnames (make-pathname :name :wild :type nil) core)))
+    (when (and (uiop:string-prefix-p "core-" (pathname-name old))
+               (null (pathname-type old))
+               (not (equal (pathname-name old) (pathname-name core))))
+      (ignore-errors (delete-file old))))
+  (let ((temp (format nil "~A.~36R" (sb-ext:native-namestring core)
+                      (random (expt 36 8) (make-random-state t)))))
+    (ensure-directories-exist core)
+    (unwind-protect
+         (when (and (zerop (nth-value 2 (uiop:run-program
+                                        (list "env" (format nil "QUASISCHEME_RACKET_SAVE_CORE=~A" temp)
+                                              (sb-ext:native-namestring sb-ext:*runtime-pathname*)
+                                              "--no-userinit" "--racket=linklet" "-e" "(void)")
+                                        :ignore-error-status t :output nil :error-output nil :input nil)))
+                    (probe-file temp))
+           ;; CORE has no pathname type. Use the exact native name.
+           (sb-posix:rename temp (sb-ext:native-namestring core)))
+      (ignore-errors (when (probe-file temp) (delete-file temp))))))
+
+#+sbcl
+(defun racket-core-footer (path)
+  ;; SBCL ends each saved image with a native-word magic value.
+  (ignore-errors
+    (with-open-file (in path :element-type '(unsigned-byte 8))
+      (let* ((size sb-vm:n-word-bytes)
+             (offset (- (file-length in) size))
+             (bytes (make-array size :element-type '(unsigned-byte 8))))
+        (when (and (>= offset size) (file-position in offset)
+                   (= (read-sequence bytes in) size))
+          bytes)))))
+
+#+sbcl
+(defun try-racket-core (core)
+  (let ((runtime-footer (racket-core-footer sb-ext:*runtime-pathname*)))
+    (when (and runtime-footer (equalp runtime-footer (racket-core-footer core)))
+      (sb-posix:setenv "QUASISCHEME_RACKET_CORE_ACTIVE" "1" 1)
+      (unwind-protect
+           (exec-program (sb-ext:native-namestring core) sb-ext:*posix-argv*)
+        ;; Exec returned, so this process will build or run without the core.
+        (sb-posix:unsetenv "QUASISCHEME_RACKET_CORE_ACTIVE")))))
+
+#+sbcl
 (defun start-from-racket-core ()
   "Called as --racket=linklet is selected: if this program isn't the saved
 image, run it instead, making it first if need be."
@@ -77,26 +122,10 @@ image, run it instead, making it first if need be."
     (ignore-errors
      (let ((core (racket-core-path)))
        (when core
-	 (unless (probe-file core)
-	   ;; the finished images of other builds, not a run's partial one
-	   (dolist (old (directory (merge-pathnames (make-pathname :name :wild :type nil) core)))
-	     (when (and (uiop:string-prefix-p "core-" (pathname-name old)) (null (pathname-type old)))
-	       (ignore-errors (delete-file old))))
-	   (let ((temp (format nil "~A.~36R" (sb-ext:native-namestring core)
-			       (random (expt 36 8) (make-random-state t)))))
-	     (ensure-directories-exist core)
-	     (unwind-protect
-		  (when (zerop (nth-value 2 (uiop:run-program
-					     (list "env" (format nil "QUASISCHEME_RACKET_SAVE_CORE=~A" temp)
-						   (sb-ext:native-namestring sb-ext:*runtime-pathname*) "--no-userinit" "--racket=linklet"
-						   "-e" "(void)")
-					     :ignore-error-status t :output nil :error-output nil :input nil)))
-		    (when (probe-file temp)
-		      (sb-posix:rename temp (sb-ext:native-namestring core))))
-	       (ignore-errors (when (probe-file temp) (delete-file temp))))))
 	 (when (probe-file core)
-	   (sb-posix:setenv "QUASISCHEME_RACKET_CORE_ACTIVE" "1" 1)
-	   (exec-program (sb-ext:native-namestring core) sb-ext:*posix-argv*)))))))
+	   (try-racket-core core))
+	 (when (make-racket-core core)
+	   (try-racket-core core)))))))
 
 (defun preload-modules ()
   "The modules QUASISCHEME_RACKET_PRELOAD names (by default racket/base

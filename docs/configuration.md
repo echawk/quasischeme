@@ -29,6 +29,9 @@ rebuild from changed sources starts afresh. Old generations are pruned.
 | `TERM` | `dumb` | | `dumb`: no line editing at the REPL |
 | `COLUMNS` | a number | the terminal's | the REPL's width when the terminal won't say |
 
+If a compiled library cannot be loaded, QuasiScheme expands it from
+source and replaces the cache file after a successful build.
+
 ## Speed
 
 | variable | values | default | effect |

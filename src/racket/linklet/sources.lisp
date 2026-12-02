@@ -299,6 +299,57 @@ collection paths set."
   "NAME's value in the expander's #%kernel namespace."
   (funcall (expander-export "eval") (rsym name)))
 
+(defvar *zo-source* nil
+  "The source path passed to the expander's current-load/use-compiled.")
+
+(defun load-cached-zo (load file expected source current-eval)
+  "Load a cached module, falling back to SOURCE if reading FILE fails."
+  (let ((evaluate (funcall current-eval))
+        (evaluating nil))
+    (block read-zo
+      (flet ((read-failed ()
+               (unless evaluating (return-from read-zo nil))))
+        (handler-bind ((error (lambda (condition)
+                                (declare (ignore condition))
+                                (read-failed))))
+          (qs-r6rs::call-with-mark
+           *exception-handler-key*
+           (lambda (exception)
+             (read-failed)
+             (do-raise exception))
+           (lambda ()
+             (return-from load-cached-zo
+               (call-with-parameter
+                current-eval
+                (lambda (form)
+                  (setq evaluating t)
+                  (funcall evaluate form))
+                (lambda () (funcall load file expected)))))))))
+    ;; Loading the source through the normal handler recompiles the module
+    ;; and atomically replaces the unreadable cache file.
+    (funcall load source expected)))
+
+(defun install-zo-loader (root)
+  (let* ((current-load (expander-export "current-load"))
+         (current-load/use-compiled (expander-export "current-load/use-compiled"))
+         (current-eval (expander-export "current-eval"))
+         (declare-source (expander-value "current-module-declare-source"))
+         (load (funcall current-load))
+         (load/use-compiled (funcall current-load/use-compiled)))
+    (funcall current-load/use-compiled
+             (lambda (path expected)
+               (let ((*zo-source* path))
+                 (funcall load/use-compiled path expected))))
+    (funcall current-load
+             (lambda (file expected)
+               (if (and *zo-source* (truthy expected) (rpath-p file)
+                        (uiop:string-prefix-p root (rpath-string file))
+                        (uiop:string-suffix-p (rpath-string file) ".zo"))
+                   (let ((source (funcall declare-source)))
+                     (load-cached-zo load file expected
+                                     (if (truthy source) source *zo-source*) current-eval))
+                   (funcall load file expected))))))
+
 (defun install-zo-writer ()
   (unless (member (uiop:getenv "QUASISCHEME_RACKET_ZO") '("0" "no" "off") :test #'equal)
     (let* ((root (namestring (zo-root)))
@@ -308,6 +359,7 @@ collection paths set."
 	   (resolved-name (expander-value "resolved-module-path-name")))
       (ensure-directories-exist root)
       (funcall (expander-export "current-compiled-file-roots") (list (make-rpath root)))
+      (install-zo-loader root)
       (funcall current-compile
 	       (lambda (stx immediate-eval?)
 		 ;; a module file's declaration is compiled serializable (as
@@ -333,11 +385,8 @@ NAME_EXT.zo, DIR being SOURCE's directory less its leading /."
     (format nil "~A~Acompiled/~A.zo" root dir file)))
 
 (defun write-zo (compiled source root)
-  (let* ((path (zo-path source root))
-	 (temp (format nil "~A.~36R" path (random (expt 36 8) (make-random-state t))))
-	 (port (make-routport (rsym "zo"))))
+  (let ((path (zo-path source root))
+        (port (make-routport (rsym "zo"))))
     (funcall (native-function (gethash "write" *natives*)) compiled port)
-    (ensure-directories-exist path)
-    (with-open-file (out temp :direction :output :element-type '(unsigned-byte 8) :if-exists :supersede)
-      (write-sequence (routport-buffer port) out))
-    (rename-file temp path)))
+    (write-racket-cache-file path '(unsigned-byte 8)
+                             (lambda (out) (write-sequence (routport-buffer port) out)))))

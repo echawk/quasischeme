@@ -249,20 +249,24 @@ return #t, or return #f for psyntax to expand it from source."
   "Install the library compiled into FASL, if there is one, it was
 compiled from TEXT, and every library it was expanded against is still
 the one it was; true if it was installed."
-  (let ((compiled (and (probe-file fasl)
-		       (let ((*compiled-library* nil))
-			 (handler-case
-			     (handler-bind ((warning #'muffle-warning))
-			       (load fasl)
-			       *compiled-library*)
-			   (error () nil))))))
-    (when (and compiled (equal (car compiled) text) (dependencies-current-p (cdr compiled)))
-      (destructuring-bind (id name version imp* vis* inv* subst env visit invoke)
-	  (cdr compiled)
-	(mark-library-locations env)
-	(funcall (entry "psyntax:install-library")
-		 id name version imp* vis* inv* subst env visit invoke t)
-	t))))
+  (handler-case
+      (when (probe-file fasl)
+        (let ((*compiled-library* nil))
+          (handler-bind ((warning #'muffle-warning))
+            (load fasl))
+          (when (and *compiled-library*
+                     (equal (car *compiled-library*) text)
+                     (dependencies-current-p (cdr *compiled-library*)))
+            (destructuring-bind (id name version imp* vis* inv* subst env visit invoke)
+                (cdr *compiled-library*)
+              (when (and (functionp visit) (functionp invoke))
+                (mark-library-locations env)
+                (funcall (entry "psyntax:install-library")
+                         id name version imp* vis* inv* subst env visit invoke t)
+                t)))))
+    ;; Expansion on a miss writes a replacement. Leaving the old file
+    ;; in place until then also preserves a concurrent writer's result.
+    (error () nil)))
 
 ;;; A library file whose library a macro makes at its top level, as Chez
 ;;; allows (src/chez/chez.lisp), is cached by its forms' text and the ids
@@ -451,11 +455,12 @@ that hold procedures that can't capture (see FIND-SAFE-LOCATIONS)."
 			       (and output (not failure-p)))))
 		      (unless (or (compiled-p) (call-without-jump-tables #'compiled-p))
 			(error "compiling ~A failed" lisp))))))
-	      (uiop:rename-file-overwriting-target temp-fasl fasl)
 	      (let ((*compiled-library* nil))
 		(handler-bind ((warning #'muffle-warning))
-		  (load fasl))
-		*compiled-library*))
+		  (load temp-fasl))
+		(when *compiled-library*
+		  (uiop:rename-file-overwriting-target temp-fasl fasl)
+		  *compiled-library*)))
 	  (error () nil))
       (ignore-errors (delete-file lisp))
       (ignore-errors (when (probe-file temp-fasl) (delete-file temp-fasl))))))

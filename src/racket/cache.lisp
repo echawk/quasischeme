@@ -187,6 +187,27 @@ runs it in SBCL's interpreter instead (sb-fasteval, if SBCL has it)."
 	((consp x) (and (meta-symbols-p (car x)) (meta-symbols-p (cdr x))))
 	(t (or (stringp x) (integerp x)))))
 
+(defun write-racket-cache-file (file element-type writer)
+  "Publish FILE only after WRITER finishes and its stream is closed."
+  (ensure-directories-exist file)
+  (uiop:with-temporary-file (:stream out :pathname temp
+                            :directory (uiop:pathname-directory-pathname file)
+                            :direction :output :element-type element-type)
+    (funcall writer out)
+    :close-stream
+    (uiop:rename-file-overwriting-target temp file)))
+
+(defun read-linklet-meta (file)
+  "Read a complete metadata record from FILE, or return NIL on a miss."
+  (ignore-errors
+    (with-cache-file (in file 'character)
+      (when in
+        (with-standard-io-syntax
+          (let* ((*package* (find-package "SCHEME")) (*read-eval* nil)
+                 (meta (read in)))
+            (when (and (eql (list-length meta) 5) (eq (read in nil :eof) :eof))
+              meta)))))))
+
 (defun write-linklet-meta (compiled)
   (let ((key (linklet-key compiled)))
     (when key
@@ -194,15 +215,14 @@ runs it in SBCL's interpreter instead (sb-fasteval, if SBCL has it)."
 	    (meta (list (compiled-linklet-imports compiled) (compiled-linklet-exports compiled)
 			(compiled-linklet-export-internals compiled) (compiled-linklet-safe-exports compiled)
 			(linklet-shape compiled))))
-	(when (and (meta-symbols-p meta) (not (probe-file file)))
+	(when (and (meta-symbols-p meta) (not (read-linklet-meta file)))
 	  (ignore-errors
-	   (ensure-directories-exist file)
-	   (let ((tmp (make-pathname :type "metatmp" :defaults file)))
-	     (with-open-file (out tmp :direction :output :if-exists :supersede)
-	       (with-standard-io-syntax
-		 (let ((*package* (find-package "SCHEME")) (*print-readably* t))
-		   (prin1 meta out))))
-	     (rename-file tmp file))))))))
+            (write-racket-cache-file
+             file 'character
+             (lambda (out)
+               (with-standard-io-syntax
+                 (let ((*package* (find-package "SCHEME")) (*print-readably* t))
+                   (prin1 meta out)))))))))))
 
 (defun linklet-from-meta (compiled)
   "COMPILED (its FORM :deferred, source key set) filled from its meta
@@ -211,12 +231,8 @@ file, if that's in the cache; else NIL."
     ;; (its fasl not looked for: if it's missing, it's compiled again
     ;; from the form lowered then, which the meta file describes)
     (when key
-      (let ((meta (ignore-errors
-		   (with-cache-file (in (linklet-meta-file key) 'character)
-		     (and in (with-standard-io-syntax
-			       (let ((*package* (find-package "SCHEME")) (*read-eval* nil))
-				 (read in))))))))
-	(when (and (consp meta) (= (length meta) 5))
+      (let ((meta (read-linklet-meta (linklet-meta-file key))))
+	(when meta
 	  (destructuring-bind (imports exports internals safe shape) meta
 	    (setf (compiled-linklet-imports compiled) imports
 		  (compiled-linklet-exports compiled) exports
