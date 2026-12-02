@@ -69,3 +69,26 @@ including an explicit fallback test with the export temporarily hidden.
 Native syntax-case 17 of 17, R7RS 978 of 978, and the ECL runtime smoke
 also passed. The cold emulated full Quicklisp API load reached its
 300-second cap. The hosted rerun remains the end-to-end CI check.
+
+## Round 3
+
+- **Verdict:** approve the closure GC repair
+- **Date:** 2026-12-02
+
+[GitHub run 46827122882](https://github.com/echawk/quasischeme/actions/runs/46827122882)
+passed setup and bootstrap. The final `make test` runner crashed while
+walking sibling closures after GC. The same runner crashed with the
+pinned Linux x86-64 SBCL 2.6.10 archive in Ubuntu 24.04.
+
+The x86-64 CLOSURE-INIT generator now marks the GC card for heap closure
+stores from descriptor registers. A collection can promote a closure
+before an allocation creates a sibling, so the delayed store may give
+the older closure a younger reference. The fix uses SBCL's card barrier.
+
+On the pinned Linux binary, the stock closure group emitted zero
+byte card stores. The patched group emitted 40. The complete SBCL
+runner, including the new disassembly check and the 400,000-group GC
+stress test, passed 4/4 three times. On macOS arm64 the SBCL runner
+passed 4/4. The five quick suites passed using a direct R7RS retry
+after the initial R7RS runner exited without a tally. The rebuilt
+native CLI passed all seven Racket linklet fixtures.

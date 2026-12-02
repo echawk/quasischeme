@@ -2,7 +2,7 @@
 
 ;;;; Tests of the runtime's SBCL requirements and compiler workarounds.
 ;;;;
-;;;; CLOSURE-INIT's card mark (arm64): a LABELS group's closures are made
+;;;; CLOSURE-INIT's card mark: a LABELS group's closures are made
 ;;;; one by one, a collection possibly between, and stored in each other
 ;;;; after; without the mark, a closure promoted meanwhile held siblings
 ;;;; the next collection freed (Guile's reader, after some 100,000
@@ -92,6 +92,17 @@
 		   for i = (search "CARDTABLE" text :start2 start)
 		   while i count t)
 	     4)))
+
+#+(and sbcl x86-64 gencgc)
+(check "closure-init marks cards for sibling closures on x86-64"
+       (let ((text (with-output-to-string (*standard-output*)
+                     (disassemble #'make-group))))
+         ;; The x86-64 software barrier writes a byte to the card table.
+         ;; Unpatched Linux SBCL 2.6.10 emits no byte stores in this group.
+         (>= (loop for start = 0 then (1+ i)
+                   for i = (search "MOV BYTE PTR [" text :start2 start)
+                   while i count t)
+             4)))
 
 #+sbcl
 (check "closure groups survive collections between their closures"
