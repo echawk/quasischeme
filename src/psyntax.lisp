@@ -1642,7 +1642,7 @@ file names, like and-let*.sls, are just characters)."
 
 (defun candidate-files (stem
                         &optional (dirs (append *library-path*
-                                                (list (cons "srfi" (namestring (qs::installed-file "src/srfi/")))))))
+                                                (list (cons "srfi" (qs::installed-file "src/srfi/"))))))
   "Files that might hold the library whose name gives STEM (foo/bar), in
 search order: each variant (see *IMPLEMENTATION-VARIANTS*) in every
 directory before the next variant, so a generic file anywhere on the
@@ -1654,7 +1654,7 @@ installation's src/srfi/ after the user library path."
 		     for p = (and prefix (concatenate 'string prefix "/"))
 		     when (or (null p) (and (> (length stem) (length p))
 					    (string= p stem :end2 (length p))))
-		       collect (cons (namestring (uiop:ensure-directory-pathname dir))
+		       collect (cons (uiop:native-namestring (uiop:ensure-directory-pathname dir))
 				     (if p (subseq stem (length p)) stem)))))
     (loop for variant in *implementation-variants*
 	  append (loop for (dir . stem) in roots

@@ -711,6 +711,12 @@ asks when not all of it was written."
           (find-if #'installation-root-p
                    (list directory (uiop:pathname-parent-directory-pathname directory))))))))
 
+(defun executable-file-p (file)
+  (let ((name (uiop:native-namestring file)))
+    #+sbcl (eql 0 (ignore-errors (sb-posix:access name sb-posix:x-ok)))
+    #-sbcl (zerop (nth-value 2 (uiop:run-program (list "test" "-x" name)
+                                                :ignore-error-status t)))))
+
 (defun invoked-executable ()
   (let ((name (car (uiop:raw-command-line-arguments))))
     (when name
@@ -721,15 +727,16 @@ asks when not all of it was written."
                   for directory = (if entry (uiop:ensure-directory-pathname entry) (uiop:getcwd))
                   for file = (uiop:file-exists-p (merge-pathnames path
                                                        (merge-pathnames directory (uiop:getcwd))))
-                  when file return file))))))
+                  when (and file (executable-file-p file)) return file))))))
 
 (defun resolve-installation-directory ()
   "Find the directory from which this image should load its shipped sources."
   (let ((home (uiop:getenvp "QUASISCHEME_HOME")))
     (if home
-        (let ((directory (merge-pathnames
-                          (uiop:ensure-directory-pathname (uiop:parse-native-namestring home))
-                          (uiop:getcwd))))
+        (let* ((pathname (uiop:parse-native-namestring
+                           (if (uiop:string-suffix-p "/" home)
+                               home (concatenate 'string home "/"))))
+               (directory (merge-pathnames pathname (uiop:getcwd))))
           (unless (installation-root-p directory)
             (die "QUASISCHEME_HOME has no src/srfi/ directory: ~A" home))
           (truename directory))

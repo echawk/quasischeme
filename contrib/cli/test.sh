@@ -109,7 +109,7 @@ check "-V: SRFI 176" '(command "quasischeme")' sh -c "$PS -V | head -1"
 check "(command-line) without a program: SRFI 193" '("")' $PS -p '(command-line)'
 
 root=$(cd "$(dirname "$PS")/.." && pwd -P) || exit 1
-relocated="$tmp/relocated tree"
+relocated="$tmp/relocated [tree]"
 mkdir -p "$relocated/bin" "$relocated/vendor" &&
   cp "$PS" "$relocated/bin/quasischeme" &&
   cp -R "$root/src" "$relocated/src" &&
@@ -123,9 +123,9 @@ cat > "$relocated/src/srfi/90001.sld" <<'S'
 S
 relocation_expr='(begin (import (srfi 1) (srfi 90001)) (iota relocation-probe))'
 check "a relocated CLI loads the copied SRFIs" '(0 1 2)' \
-  env QUASISCHEME_HOME= "$relocated/bin/quasischeme" -p "$relocation_expr"
+  env QUASISCHEME_HOME= "$relocated/bin/quasischeme" --no-userinit -p "$relocation_expr"
 check "QUASISCHEME_HOME overrides the executable location" '(0 1 2)' \
-  env QUASISCHEME_HOME="$relocated" "$PS" -p "$relocation_expr"
+  env QUASISCHEME_HOME="$relocated" "$PS" --no-userinit -p "$relocation_expr"
 check "QUASISCHEME_HOME reports missing sources" \
   "quasischeme: QUASISCHEME_HOME has no src/srfi/ directory: $relocated/bin" \
   env QUASISCHEME_HOME="$relocated/bin" "$PS" -V
@@ -138,6 +138,14 @@ check "-V reports a Git build revision or unknown" "yes" \
 ln "$relocated/bin/quasischeme" "$tmp/quasischeme" || exit 1
 check "an isolated CLI can fall back to its build tree" '(0 1 2)' \
   env QUASISCHEME_HOME= "$tmp/quasischeme" -p '(begin (import (srfi 1)) (iota 3))'
+
+# A cached Racket core sees the original bare argv[0]. The shell would
+# have ignored the earlier non-executable PATH entry.
+mkdir -p "$tmp/shadow/bin" "$tmp/shadow/src/srfi" || exit 1
+printf 'non-executable shadow\n' > "$tmp/shadow/bin/quasischeme"
+check "a cached relaunch ignores a non-executable PATH shadow" '(0 1 2)' \
+  env QUASISCHEME_HOME= PATH="$tmp/shadow/bin:$relocated/bin:$PATH" \
+  bash -c 'exec -a quasischeme "$1" --no-userinit -p "$2"' bash "$tmp/quasischeme" "$relocation_expr"
 
 # SRFI 22: links named for the script interpreters run FILE's main
 mkdir -p $tmp/ib
@@ -187,8 +195,14 @@ Error: not a pair 5" 70 p5.scm --r3rs
 exe_check "--compile chez" '(a b c --help) 3' 5 pc.ss --chez
 if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then
   exe_check "--compile guile" '(a b c --help)' 6 pg.scm --guile
+  mkdir -p "$relocated/src/guile/modules/relocation" || exit 1
+  printf '%s\n' '(define-module (relocation fixture) #:export (relocation-value))' \
+    '(define relocation-value 42)' > "$relocated/src/guile/modules/relocation/fixture.scm"
+  check "Guile loads a module from the copied installation" '42' \
+    env GUILE_LOAD_PATH= QUASISCHEME_HOME= "$relocated/bin/quasischeme" --no-userinit --guile \
+    -c '(use-modules (relocation fixture)) (display relocation-value)'
   check "a relocated CLI uses the copied Guile modules" "$relocated/src/guile/modules/" \
-    env GUILE_LOAD_PATH= QUASISCHEME_HOME= "$relocated/bin/quasischeme" --guile -c '(display (car %load-path))'
+    env GUILE_LOAD_PATH= QUASISCHEME_HOME= "$relocated/bin/quasischeme" --no-userinit --guile -c '(display (car %load-path))'
 fi
 if $PS --racket -e '(+ 1 2)' >/dev/null 2>&1; then
   exe_check "--compile racket" '#("a" "b c" "--help")' 7 pr.rkt --racket

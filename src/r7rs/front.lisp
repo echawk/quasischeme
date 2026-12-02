@@ -822,7 +822,7 @@ nothing if it is NIL).  Returns how many compiled and how many failed."
       (,(sym "languages") ,@(mapcar #'sym '("scheme" "r5rs" "r6rs" "r7rs")))
       (,(sym "encodings") ,(sym "utf-8"))
       (,(sym "version") ,(subseq translator (1+ (position #\Space translator :from-end t))))
-      (,(sym "install-dir") ,(namestring (qs::installation-directory)))
+      (,(sym "install-dir") ,(uiop:native-namestring (qs::installation-directory)))
       (,(sym "scheme.srfi")
        ,@(sort (remove nil (mapcar #'srfi-feature-number qsl:*scheme-features*)) #'<))
       (,(sym "scheme.features")

@@ -1,6 +1,6 @@
 # QSM-0.2 — Relocatable install and stale-binary check
 
-- **Status:** blocked on the end-to-end Racket CLI probe
+- **Status:** blocked
 - **Branch:** `ticket/QSM-0.2-relocatable-install`
 - **Builder:** Codex
 - **Date:** 2026-12-01
@@ -67,3 +67,23 @@ Bundled runtime source lookup resolves the installed location at startup. The ex
 ## Questions for the reviewer
 
 None.
+
+## Round 2 — 2026-12-01
+
+The executable search now skips non-executable files before selecting a
+PATH entry. Installation-root and source lookups preserve native
+directory names, including literal brackets. The copied fixture verifies
+a unique SRFI, the explicit home override, a relaunch with bare
+`argv[0]`, and a Guile module that exists only in the new tree.
+
+On SBCL 2.6.10, a fresh CLI build passed all 60 checks with optional
+Racket support unavailable. All five quick suites passed. The ECL
+26.5.5 smoke printed `HOST-RUNTIME: PASS` and `INSTALL-LOOKUP: PASS`.
+
+```sh
+QUASISCHEME_RACKET_SOURCE="$S/no-optional-racket-source" QUASISCHEME_RACKET_CORE=0 \
+  scripts/cap 150 sh contrib/cli/test.sh "$PWD/bin/quasischeme"
+scripts/check.sh --quick
+```
+
+With the Racket sources available and the saved Racket core disabled, the stock CLI test ran against a fresh cache and reached its 360-second cap (exit 124). The standalone Racket case remains unverified.
