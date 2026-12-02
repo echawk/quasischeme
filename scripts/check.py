@@ -191,7 +191,13 @@ def main():
                 report(name, "skip", reason="suite requires the saved SBCL CLI")
         else:
             # Full runs share bin/quasischeme even though their logs and caches are private.
-            with (work / "cli.lock").open("w") as lock:
+            try:
+                lock_fd = os.open(work / "cli.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            except OSError as error:
+                for name in cli_suites:
+                    report(name, "fail", reason=f"could not open build/check/cli.lock: {error.strerror}")
+                return 1
+            with os.fdopen(lock_fd, "r+") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 status, log = run_logged(scratch, "cli-build", ["make", "-C", "contrib/cli"], 600, env)
                 if status:

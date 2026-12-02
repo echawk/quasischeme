@@ -37,14 +37,17 @@ def main(args):
         return 126
 
     def interrupt(signum, _frame):
-        stop_group(child)
         raise SystemExit(128 + signum)
 
-    for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
-        signal.signal(signum, interrupt)
-
     try:
+        for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(signum, interrupt)
         status = child.wait(timeout=seconds)
+    except SystemExit:
+        # Unwind wait() before reaping. A signal can interrupt it while
+        # subprocess holds its internal wait lock.
+        stop_group(child)
+        raise
     except subprocess.TimeoutExpired:
         stop_group(child)
         print(f"cap: timed out after {args[0]} seconds running {command[0]}", file=sys.stderr)

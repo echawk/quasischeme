@@ -5,6 +5,7 @@ import os
 import runpy
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -46,6 +47,27 @@ class CapTests(unittest.TestCase):
             time.sleep(0.2)
             self.assertGreater(before, 0)
             self.assertEqual(heartbeat.stat().st_size, before)
+
+    def test_signal_interrupting_child_wait(self):
+        helper = '''
+import runpy, signal, sys, threading
+from unittest.mock import patch
+
+class Child:
+    pid = 1
+    lock = threading.Lock()
+
+    def wait(self, timeout=None):
+        with self.lock:
+            if timeout is not None:
+                signal.raise_signal(signal.SIGTERM)
+
+with patch("subprocess.Popen", return_value=Child()), patch("os.killpg"):
+    runpy.run_path(sys.argv[1])["main"](["3", "unused"])
+'''
+        result = subprocess.run([sys.executable, "-B", "-c", helper, CAP],
+                                capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 128 + signal.SIGTERM, result.stderr)
 
     def test_invalid_limit(self):
         result = subprocess.run([CAP, "NaN", "true"], capture_output=True, timeout=3)
@@ -131,6 +153,20 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("must resolve inside the checkout", result.stderr)
         self.assertEqual(tallies, [])
+
+    def test_full_refuses_a_symlink_as_its_cli_lock(self):
+        work = self.root / "build/check"
+        work.mkdir(parents=True)
+        with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as sibling:
+            outside = Path(sibling) / "keep"
+            outside.write_text("preserve\n")
+            (work / "cli.lock").symlink_to(outside)
+            result, tallies = self.check("--full")
+            self.assertEqual(result.returncode, 1)
+            for entry in tallies[-3:]:
+                self.assertEqual(entry["status"], "fail")
+                self.assertIn("could not open build/check/cli.lock", entry["reason"])
+            self.assertEqual(outside.read_text(), "preserve\n")
 
     def test_full_adds_cli_srfi_and_differential_suites(self):
         (self.root / "contrib/cli").mkdir(parents=True)
