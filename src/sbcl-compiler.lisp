@@ -256,30 +256,28 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (sb-ext:lock-package "SB-C"))
 
-;;;; CLOSURE-INIT with a GC card mark, on arm64.
+;;;; CLOSURE-INIT with a GC card mark.
 ;;;;
 ;;;; IR2-CONVERT-ENCLOSE (sbcl/sbcl at tag sbcl-2.6.9,
 ;;;; src/compiler/ir2tran.lisp) makes every closure of a LABELS group,
 ;;;; each MAKE-CLOSURE an allocation a collection can follow, and only
 ;;;; then stores the closures in each other (the delayed CLOSURE-INITs).
-;;;; arm64's CLOSURE-INIT (src/compiler/arm64/cell.lisp) stores without
-;;;; the card mark that x86-64's makes: a closure promoted by a
-;;;; collection between the allocations then holds younger closures the
-;;;; next collection doesn't see, and frees.  Guile's reader, whose %read
-;;;; makes a group of closures of 51 slots each call, corrupted the heap
-;;;; after some 100,000 reads (heap_scavenge failure).  This is x86-64's
-;;;; definition, on when the internals it uses are there.
+;;;; A collection between allocations may promote a closure before a
+;;;; younger sibling is stored into it. The store needs a card mark.
+;;;; The arm64 VOP omits it. The x86-64 soft-card VOP can omit it when
+;;;; the value's only storage class is DESCRIPTOR-REG, as for a known
+;;;; sibling closure. See QSM-0.1 for the crash on Linux SBCL 2.6.10.
 
-#+(and sbcl arm64)
+#+(and sbcl (or arm64 (and x86-64 gencgc)))
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (sb-ext:unlock-package "SB-VM")
+  #+arm64 (sb-ext:unlock-package "SB-VM")
   (when (and (find-symbol "EMIT-GENGC-BARRIER" "SB-VM")
 	     (fboundp (find-symbol "EMIT-GENGC-BARRIER" "SB-VM"))
 	     (find-symbol "CLOSURE-INIT" "SB-VM")
 	     (ignore-errors (sb-c::template-or-lose (find-symbol "CLOSURE-INIT" "SB-VM"))))
     (pushnew :quasischeme-closure-init-barrier *features*)))
 
-#+quasischeme-closure-init-barrier
+#+(and quasischeme-closure-init-barrier arm64)
 (sb-ext:without-package-locks
   (handler-bind ((warning #'muffle-warning))
     (sb-vm::define-vop (sb-vm::closure-init)
@@ -299,3 +297,21 @@
 	      (progn
 		(sb-vm::load-immediate-word sb-vm::tmp-tn disp)
 		(sb-assem:inst sb-vm::str sb-vm::qs-value (sb-vm::@ sb-vm::qs-closure sb-vm::tmp-tn)))))))))
+
+#+(and quasischeme-closure-init-barrier x86-64 gencgc)
+(sb-ext:without-package-locks
+  (handler-bind ((warning #'muffle-warning))
+    (sb-vm::define-vop (sb-vm::closure-init)
+      (:args (sb-vm::object :scs (sb-vm::descriptor-reg))
+             (sb-vm::value :scs (sb-vm::descriptor-reg sb-vm::any-reg)))
+      (:info sb-vm::offset sb-vm::dx)
+      (:temporary (:sc sb-vm::unsigned-reg) sb-vm::temp)
+      (:generator 4
+        (when (and (not sb-vm::dx)
+                   (sb-c::sc-is sb-vm::value sb-vm::descriptor-reg))
+          ;; A known boxed value can be a younger sibling. Force the
+          ;; card mark instead of applying SBCL's generic elision rules.
+          (sb-vm::emit-gengc-barrier sb-vm::object nil sb-vm::temp t))
+        (sb-vm::storew sb-vm::value sb-vm::object
+                       (+ sb-vm:closure-info-offset sb-vm::offset)
+                       sb-vm:fun-pointer-lowtag)))))
