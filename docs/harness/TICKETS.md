@@ -36,7 +36,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 |---|---|---|---|---|
 | QSM-0.1 | Fix CI: SBCL 2.6.10 | — | done | Linux fallback verified with the pinned archive. Hosted CI rerun pending |
 | QSM-0.2 | Relocatable install and stale-binary check | — | todo | Can start at once. North-star hook: no absolute paths |
-| QSM-0.3 | Portable process-group cap and `scripts/check.sh` | — | todo | Can start at once. Most of M0 depends on it |
+| QSM-0.3 | Portable process-group cap and `scripts/check.sh` | — | review | ticket/QSM-0.3-portable-check; quick and harness tests pass |
 | QSM-0.4 | Record the baseline | QSM-0.2, QSM-0.3 | todo | Long runs; use `scripts/cap`. Corrects stale doc numbers |
 | QSM-0.5 | Crash-safe Racket and library caches | — | todo | Can start at once. Needs `build/external/racket` (`sh utils/racket/setup.sh`) |
 | QSM-0.6 | Repository hygiene | QSM-0.3 | todo | |
