@@ -529,6 +529,7 @@ and compiled; a function that runs them."
 
 (defun compile-racket-program (file)
   (let ((path (namestring (truename file))))
+    (qsr::boot)
     (funcall 'qsr::linklet-prepare-module path)
     (lambda ()
       (qsr:load-file path))))
@@ -734,7 +735,7 @@ asks when not all of it was written."
   (let ((home (uiop:getenvp "QUASISCHEME_HOME")))
     (if home
         (let* ((pathname (uiop:parse-native-namestring
-                           (if (uiop:string-suffix-p "/" home)
+                           (if (uiop:string-suffix-p home "/")
                                home (concatenate 'string home "/"))))
                (directory (merge-pathnames pathname (uiop:getcwd))))
           (unless (installation-root-p directory)

@@ -1,6 +1,6 @@
 # QSM-0.2 — Relocatable install and stale-binary check
 
-- **Status:** blocked
+- **Status:** review
 - **Branch:** `ticket/QSM-0.2-relocatable-install`
 - **Builder:** Codex
 - **Date:** 2026-12-01
@@ -87,3 +87,19 @@ scripts/check.sh --quick
 ```
 
 With the Racket sources available and the saved Racket core disabled, the stock CLI test ran against a fresh cache and reached its 360-second cap (exit 124). The standalone Racket case remains unverified.
+
+## Round 3 — 2026-12-01
+
+With a warmed cache, the standalone Racket build failed because the module
+preparer ran before the Racket strategy installed its primitives. The CLI
+now boots the selected strategy before preparing the module. The optional
+Racket test probes the expander without loading `racket/init`. The
+standalone case still compiles and runs a `#lang racket/base` module.
+
+The rebuilt standalone executable printed `#("a" "b c" "--help")`
+and exited with status 7 after its source was moved aside and it was run
+from an empty home. The integrated scratch checkout passed all five SBCL
+quick suites. The previous ECL install lookup and the earlier relocation
+fixtures remain part of the evidence.
+
+The full CLI suite passed all 61 cases with Racket enabled and the saved core disabled.

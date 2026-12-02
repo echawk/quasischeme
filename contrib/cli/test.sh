@@ -204,7 +204,8 @@ if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then
   check "a relocated CLI uses the copied Guile modules" "$relocated/src/guile/modules/" \
     env GUILE_LOAD_PATH= QUASISCHEME_HOME= "$relocated/bin/quasischeme" --no-userinit --guile -c '(display (car %load-path))'
 fi
-if $PS --racket -e '(+ 1 2)' >/dev/null 2>&1; then
+# Probe with the same language used by the standalone fixture.
+if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
   exe_check "--compile racket" '#("a" "b c" "--help")' 7 pr.rkt --racket
 fi
 
