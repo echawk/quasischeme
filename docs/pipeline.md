@@ -18,7 +18,7 @@ instruction representation and can also compile regions to Lisp.
 |---|---|
 | Revised Report (R1RS, `--rrs`), R2RS, R3RS, R4RS and IEEE Scheme | Each mode selects its report's interaction libraries and applies its reader rules. Its definitions and expressions go to psyntax's top-level expander and the shared core back end. [Report setup](../src/reports/reports.lisp#L180), [report evaluation](../src/reports/reports.lisp#L239), [top-level expansion](../src/psyntax.lisp#L1735). |
 | R5RS | The public R5RS API and CLI expand through psyntax in an R5RS environment. The CLI's file compiler collects expanded top-level forms and passes them to the shared back end. The classic `qs:scheme-eval` entry point takes Scheme datums straight to the Scheme-to-Lisp translator and the host's `eval`. [R5RS API](../src/api.lisp#L270), [R5RS environment](../src/r7rs/front.lisp#L642), [CLI route](../contrib/cli/cli.lisp#L537), [classic evaluator](../src/eval.lisp#L27). |
-| R6RS | The annotated reader and psyntax handle libraries and program imports. Psyntax expands a program into dependency information and core forms, which its host hook sends to the shared back end. [R6RS system](../quasischeme.asd#L189), [program expansion](../src/psyntax.lisp#L1715), [evaluation hook](../src/psyntax.lisp#L135). |
+| R6RS | The Scheme reader and psyntax handle libraries and program imports. Psyntax expands a program into dependency information and core forms, which its host hook sends to the shared back end. [R6RS system](../quasischeme.asd#L189), [program expansion](../src/psyntax.lisp#L1715), [evaluation hook](../src/psyntax.lisp#L135). |
 | R7RS | The front end reads R7RS forms and translates `define-library` declarations and import sets into a form psyntax accepts. File programs then use the R6RS program expander and the shared back end. Interactive forms use the top-level expander with R7RS bindings. [Reader](../src/r7rs/front.lisp#L95), [program evaluation](../src/r7rs/front.lisp#L608), [REPL evaluation](../src/r7rs/front.lisp#L689), [CLI program compilation](../contrib/cli/cli.lisp#L467). |
 | Chez | Chez compatibility code reads annotated forms, selects Chez mode in psyntax, and handles Chez-specific top-level forms and imports. Psyntax expansion feeds the shared back end. [Environment setup](../src/chez/chez.lisp#L659), [top-level evaluation](../src/chez/chez.lisp#L673), [file loading](../src/chez/chez.lisp#L698). |
 | Guile source | The Guile reader supplies datums to Guile's macro expander. When the Guile expander is unavailable, QuasiScheme's pre-expander supplies Tree-IL. The Tree-IL compiler lowers either result. Lowering turns lexical references and Guile module accesses into core bindings and operations. The result goes to the shared back end. [Reader](../src/guile/reader.lisp#L134), [transformer selection](../src/guile/boot.lisp#L290), [macro expansion](../src/guile/boot.lisp#L392), [Tree-IL lowering](../src/guile/compile.lisp#L427), [native evaluation](../src/guile/boot.lisp#L350). |
@@ -36,7 +36,7 @@ it has core ready to run.
 
 | Representation | Producer | Consumer |
 |---|---|---|
-| Source datums, optionally annotated with source locations | [Scheme reader](../src/read.scm#L47), [annotated reader](../src/psyntax.lisp#L1249), [R7RS reader](../src/r7rs/front.lisp#L95), [Guile reader](../src/guile/reader.lisp#L134) | [Psyntax top-level expander](../src/psyntax.lisp#L1735), [Guile macro expander](../src/guile/boot.lisp#L392) |
+| Source datums, optionally annotated with source locations | [Scheme reader](../src/read.scm#L47), [Chez annotated reader](../src/chez/chez.lisp#L698), [R7RS reader](../src/r7rs/front.lisp#L95), [Guile reader](../src/guile/reader.lisp#L134) | [Psyntax top-level expander](../src/psyntax.lisp#L1735), [Guile macro expander](../src/guile/boot.lisp#L392) |
 | Guile Tree-IL, records for lexical references, applications, bindings and other Guile IR forms | [Guile expansion](../src/guile/boot.lisp#L392), [Tree-IL record definitions](../src/guile/compile.lisp#L37), [fallback pre-expander](../src/guile/compile.lisp#L1564) | [Tree-IL-to-core compiler](../src/guile/compile.lisp#L427) |
 | Racket linklet datum, potentially with correlated source annotations, then a parsed linklet with import groups, exports and body | [Racket expander's compile hook](../src/racket/linklet/api.lisp#L202), [decorrelation and parsing](../src/racket/linklet/compiler.lisp#L88) | [Linklet analysis](../src/racket/linklet/compiler.lisp#L176), [core lowering](../src/racket/linklet/compiler.lisp#L864) |
 | Core Scheme S-expressions, with explicit `quote`, `lambda`, `set!`, `if`, `begin`, bindings and applications | [Psyntax evaluation hook](../src/psyntax.lisp#L135), [Guile lowering](../src/guile/compile.lisp#L427), [compiled Racket linklet](../src/racket/cache.lisp#L30) | [Host evaluation](../src/psyntax.lisp#L875), [file compiler](../src/compiled-files.lisp#L47), [CLI program compiler](../contrib/cli/cli.lisp#L404) |
@@ -49,8 +49,9 @@ it has core ready to run.
 | Guile VM instruction regions, then Lisp `tagbody` forms and compiled region functions | [Region walker](../src/guile/vm-jit.lisp#L84), [region Lisp generator](../src/guile/vm-jit.lisp#L177), [region compiler](../src/guile/vm-jit.lisp#L205) | [JIT dispatch entry](../src/guile/vm-jit.lisp#L224), [AOT image compiler](../src/guile/vm-jit.lisp#L303) |
 
 The shared optimizer normalizes recursive bindings, propagates constants
-and removes dead bindings. Level 2 adds type, common-tail and dynamic
-extent passes. Full-continuation mode then transforms procedures that
+and removes dead bindings. Level 2 recovers types, merges equivalent
+recursive procedures and identifies stack-allocation candidates.
+Full-continuation mode then transforms procedures that
 can capture a continuation. Escape-only mode sends the optimized
 forms directly to the translator.
 [Optimization passes](../src/cp0.lisp#L782),
