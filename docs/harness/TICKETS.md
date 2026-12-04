@@ -43,7 +43,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.7 | ECL loads again, with a guard | QSM-0.3, QSM-0.7a | blocked | ECL interop needs lexical environment support and a portable call path for compiled Lisp literals. |
 | QSM-0.7a | ECL report suites and SBCL-reference guard | QSM-0.3 | done | ECL R5RS 189/189, R7RS 978/978 and the SBCL reference check are verified. |
 | QSM-0.8 | CI host matrix (smoke) | QSM-0.1, QSM-0.7 | todo | Verify 40ants/setup-lisp or install ECL and CCL directly |
-| QSM-0.9 | Pipeline and IR document | — | todo | Can start at once. Reviewer checks every `file:line` |
+| QSM-0.9 | Pipeline and IR document | — | in-progress | `ticket/QSM-0.9-pipeline-ir` |
 | QSM-0.10 | Core-language specification and validator | QSM-0.9 | todo | Quotes `ideas.md` |
 | QSM-0.11 | Ratchet counters: warnings, lint, coverage | QSM-0.3 | todo | Verify sblint, Mallet, sb-cover |
 | QSM-0.12 | Differential and generative testing | QSM-0.3 | done | O0 and O2 checked with upstream oracles. Fixed Chez run in CI. |
