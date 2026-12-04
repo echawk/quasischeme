@@ -119,6 +119,29 @@ class DifferentialTests(unittest.TestCase):
             self.assertEqual(set(parent.iterdir()), {checkout, keep.parent})
 
 
+class SBCLReferenceTests(unittest.TestCase):
+    def test_guard_scope_and_reader_syntax(self):
+        scan = runpy.run_path(str(ROOT / "scripts/sbcl_refs.py"))["references_in"]
+        source = r'''#+sbcl (list #'sb-ext:guarded)
+#+(or (and arm64 sbcl) (and (not ecl) sbcl)) #2A((sb-ext:guarded))
+#-sbcl |SB-EXT|:nonportable
+#+(or sbcl ecl) sb-ext:also-readable
+#-(not sbcl) '(sb-ext:guarded)
+#+|SBCL| #.sb-ext:guarded
+#-sbcl #+sbcl (sb-ext:guarded)
+#| sb-ext:comment #| sb-ext:nested |# |#
+"sb-ext:string"
+; sb-ext:line-comment
+(list #\) #\; sb-ext:bare)
+#+(and) #'sb-ext:function-reference'''
+        self.assertEqual(scan(source), [
+            (3, "|SB-EXT|:nonportable"),
+            (4, "sb-ext:also-readable"),
+            (11, "sb-ext:bare"),
+            (12, "sb-ext:function-reference"),
+        ])
+
+
 class CheckTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(dir=SCRATCH_ROOT)
@@ -126,7 +149,7 @@ class CheckTests(unittest.TestCase):
         self.root = Path(scratch.name)
         for folder in ("scripts", "tests", "docs/harness", "bin"):
             (self.root / folder).mkdir(parents=True)
-        for filename in ("cap", "check.sh", "check.py"):
+        for filename in ("cap", "check.sh", "check.py", "sbcl_refs.py"):
             shutil.copy2(ROOT / "scripts" / filename, self.root / "scripts")
         (self.root / "docs/harness/baseline.md").write_text(
             '# Baseline\n\n' + '```json\n{"sbcl": {"syntax-case": 17}}\n```\n'
@@ -172,6 +195,21 @@ class CheckTests(unittest.TestCase):
         result, tallies = self.check("--quick")
         self.assertEqual(result.returncode, 1)
         self.assertIn("below baseline 17", tallies[0]["reason"])
+
+    def test_unguarded_sbcl_reference_fails_ratchet(self):
+        src = self.root / "src"
+        src.mkdir()
+        (src / "sbcl-compiler.lisp").write_text("sb-ext:host-only\n")
+        source = src / "ordinary.lisp"
+        source.write_text("#+sbcl (sb-ext:guarded)\n")
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(tallies), 5)
+        source.write_text("#+(or sbcl ecl) (sb-ext:unguarded)\n")
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Unguarded SBCL references rose from 0 to 1", result.stderr)
+        self.assertEqual(tallies, [])
 
     def test_rejects_tracked_home_paths(self):
         subprocess.run(["git", "init", "--quiet", self.root], check=True, timeout=5)
