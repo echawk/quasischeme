@@ -25,6 +25,7 @@ two languages call each other freely.
 | [`docs/harness/TICKETS.md`](docs/harness/TICKETS.md) | Live ticket status board. |
 | [`docs/harness/agent-protocol.md`](docs/harness/agent-protocol.md) | Ticket lifecycle, reviewer checklist, gates. |
 | [`README.md`](README.md) | User-facing overview, layout, systems, test commands. |
+| [`docs/pipeline.md`](docs/pipeline.md) | Front-end routes, intermediate representations and a compiler trace. |
 | `docs/*.md` (continuations, optimizations, guile, guile-vm, libguile, racket, racket-linklet-compiler, chez, executables, interop, configuration) | Design references for each area. If one conflicts with the roadmap, escalate. |
 | [`ROADMAP.md`](ROADMAP.md) | The user's earlier plan. Sections marked "Superseded" are history; sections 1, 2, 4 and 5 remain the user's backlog. |
 | `docs/rename-quasischeme.md`, `build/agents/*.txt` | Historical; read for context, do not edit. |
