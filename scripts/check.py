@@ -248,7 +248,9 @@ def main():
                     report(*verify("cli", ["sh", "contrib/cli/test.sh", binary], 900))
                     report(*verify("srfi-programs", ["sh", "tests/run-srfi-tests.sh", binary], 3600))
                     difftest = ["python3", "-B", "tests/fuzz/difftest.py", "--count", "8",
-                                "--seed", "42", "--keep", str(scratch / "fuzz")]
+                                "--seed", "42", "--keep", str(scratch / "fuzz"),
+                                "--configs", "default,O0,O2,no-fast,interpret,guile-mode,gc-stress",
+                                "--oracles", "chez,chibi,racket"]
                     report(*verify("difftest", difftest, 900))
     return int(failed)
 

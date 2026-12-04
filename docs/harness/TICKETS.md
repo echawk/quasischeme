@@ -46,7 +46,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.9 | Pipeline and IR document | — | todo | Can start at once. Reviewer checks every `file:line` |
 | QSM-0.10 | Core-language specification and validator | QSM-0.9 | todo | Quotes `ideas.md` |
 | QSM-0.11 | Ratchet counters: warnings, lint, coverage | QSM-0.3 | todo | Verify sblint, Mallet, sb-cover |
-| QSM-0.12 | Differential and generative testing | QSM-0.3 | in-progress | `ticket/QSM-0.12-upstream-differential` |
+| QSM-0.12 | Differential and generative testing | QSM-0.3 | review | `ticket/QSM-0.12-upstream-differential` |
 | QSM-0.13 | SBCL arm64 CLOSURE-INIT: prepare the upstream report | — | todo | Can start at once. Copy, never move, the note in `tmp/`. The human files it |
 | QSM-0.14 | Portable runtime load on installed hosts | — | done | Merged; four-host smoke passed |
 | QSM-0.15 | Verify the public report APIs on installed Lisp hosts | QSM-0.14 | done | SBCL, ECL and ABCL passed. CCL compiler limitation recorded. |
