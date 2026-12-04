@@ -88,8 +88,8 @@ these doors.
 
 ### 3.1 Pipeline and entry points
 
-The full pipeline is in QSM-0.9's document once it exists
-(`docs/pipeline.md`). Until then:
+The [compiler pipeline](../pipeline.md) documents the front ends, their
+intermediate representations and the shared back end.
 
 - **Shared back end.**
   1. Core Scheme (s-expressions) enters `qsx:host-eval` (`src/psyntax.lisp:875`).
