@@ -40,8 +40,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.4 | Record the baseline | QSM-0.2, QSM-0.3 | todo | Long runs; use `scripts/cap`. Corrects stale doc numbers |
 | QSM-0.5 | Crash-safe Racket and library caches | — | done | Merged; independent cold reruns and cache recovery verified |
 | QSM-0.6 | Repository hygiene | QSM-0.3 | done | 13 harness tests and independent SBCL quick check passed |
-| QSM-0.7 | ECL loads again, with a guard | QSM-0.3 | todo | R5RS and R7RS pass after QSM-0.15. Cold quick check and SBCL-reference ratchet remain. |
-| QSM-0.7a | ECL report suites and SBCL-reference guard | QSM-0.3 | review | `ticket/QSM-0.7a-ecl-reference-guard` |
+| QSM-0.7 | ECL loads again, with a guard | QSM-0.3, QSM-0.7a | blocked | ECL interop needs lexical environment support and a portable call path for compiled Lisp literals. |
+| QSM-0.7a | ECL report suites and SBCL-reference guard | QSM-0.3 | done | ECL R5RS 189/189, R7RS 978/978 and the SBCL reference check are verified. |
 | QSM-0.8 | CI host matrix (smoke) | QSM-0.1, QSM-0.7 | todo | Verify 40ants/setup-lisp or install ECL and CCL directly |
 | QSM-0.9 | Pipeline and IR document | — | todo | Can start at once. Reviewer checks every `file:line` |
 | QSM-0.10 | Core-language specification and validator | QSM-0.9 | todo | Quotes `ideas.md` |
