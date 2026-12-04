@@ -430,6 +430,17 @@ differential tests. Select a host with `--lisp sbcl|ecl|ccl`. Each run
 writes its logs and caches under `build/check/` and prints one
 machine-readable `TALLY` line per suite. [Conformance baseline](docs/harness/baseline.md)
 
+The full check compares generated programs at optimizer levels 0 and 2
+and against installed Chez Scheme, Chibi Scheme, and Racket. Use
+`--oracles` to select upstream implementations for a direct run.
+Missing oracles are reported and skipped. A mismatch leaves a reduced
+program and each implementation's output in the `--keep` directory.
+
+```sh
+python3 -B tests/fuzz/difftest.py --seed 42 --count 8 --configs O0,O2 \
+  --oracles chez,chibi,racket --keep build/check/difftest
+```
+
 ```sh
 sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-r5rs-tests.lisp [--classic | --continuations=escape]
 sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-continuation-tests.lisp

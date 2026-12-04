@@ -93,6 +93,21 @@ jobs:
       - name: Command line
         run: make test-cli
 
+      - name: Differential tests against upstream Scheme
+        run: |
+          sudo apt-get install -y -qq chezscheme
+          scripts/cap 900 python3 -B tests/fuzz/difftest.py --count 8 --seed 42 \
+            --configs default,O0,O2,no-fast,interpret,gc-stress \
+            --oracles chez --keep "$RUNNER_TEMP/difftest"
+
+      - name: Differential reproducers
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: differential-failures
+          path: ${{ runner.temp }}/difftest/
+          if-no-files-found: ignore
+
       - name: The shipped SRFIs as a library corpus
         run: |
           QUASISCHEME_LIBRARY_CACHE=0 sbcl --dynamic-space-size 4GB --control-stack-size 500MB \

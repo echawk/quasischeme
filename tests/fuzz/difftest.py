@@ -2,14 +2,15 @@
 """Differential testing of Quasischeme's compiler options.
 
     python3 tests/fuzz/difftest.py [--count N] [--seed S] [--configs a,b,...]
-                                   [--keep DIR] [--timeout SECS] [--guile]
+                                   [--keep DIR] [--timeout SECS]
+                                   [--oracles chez,chibi,racket,guile] [--guile]
 
 Generates random, terminating R7RS programs (typed, so that they never
 signal an error) and runs each under several configurations of
 bin/quasischeme -- optimizer levels, continuation modes, the optional
-passes and code layers, Guile mode -- and, with --guile, under GNU Guile
-as an oracle.  Every configuration must print the same thing.  A program
-whose outputs differ is shrunk (whole top-level forms, then the printed
+passes and code layers, Guile mode -- and optionally under upstream
+Scheme implementations. Every configuration must print the same thing. A
+program whose outputs differ is shrunk (whole top-level forms, then the printed
 expressions, removed while the difference stays) and kept in --keep
 (default tests/fuzz/failures/), with each configuration's output.
 With --keep outside the checkout, temporary programs and child caches
@@ -26,12 +27,22 @@ import argparse
 import os
 from pathlib import Path
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 QS = os.path.join(ROOT, "bin", "quasischeme")
+R7RS_HEADER = "(import (scheme base) (scheme write))"
+
+# Each oracle runs the same generated forms under its own program header.
+ORACLES = {
+    "chez": (("chez", "chezscheme"), ("--script",), "(import (chezscheme))"),
+    "chibi": (("chibi-scheme",), (), R7RS_HEADER),
+    "racket": (("racket",), (), "#lang racket/base"),
+    "guile": (("guile",), ("--r7rs", "--no-auto-compile"), R7RS_HEADER),
+}
 
 # name -> (extra arguments, extra environment)
 CONFIGS = {
@@ -39,6 +50,7 @@ CONFIGS = {
     "escape": (["--continuations=escape"], {}),
     "O0": ([], {"QUASISCHEME_OPTIMIZE": "0"}),
     "O1": ([], {"QUASISCHEME_OPTIMIZE": "1"}),
+    "O2": ([], {"QUASISCHEME_OPTIMIZE": "2"}),
     "no-fast": ([], {"QUASISCHEME_FAST": "0"}),
     "no-flonum-versions": ([], {"QUASISCHEME_FLONUM_VERSIONS": "0"}),
     "no-cpdx": ([], {"QUASISCHEME_CPDX": "0"}),
@@ -105,7 +117,11 @@ class Gen:
             vs2 = self.vars_of(env, "int")
             if vs2:
                 v = self.rng.choice(vs2)
-                return "(begin (set! %s %s) %s)" % (v, a(), v)
+                state, change = self.fresh("state"), self.fresh("change")
+                # Keep mutation within this operand. Schemes may evaluate
+                # operands in different orders.
+                return "(let ((%s %s)) (let ((%s (lambda () (set! %s (+ %s %s))))) (%s) %s))" % (
+                    state, v, change, state, state, a(), change, state)
             return a()
         if k == 15: return "(vector-ref %s 0)" % self.nonempty_vec(env, d - 1)
         return self.closure_group(env, d)
@@ -211,25 +227,22 @@ class Gen:
         # escape-only ones', which refuse it)
         if reentry:
             forms.append("(let ((k #f) (n 0)) (let ((v (call/cc (lambda (c) (set! k c) 1)))) (set! n (+ n v))) "
-                         "(if (< n 5) (k 1)) (write n) (newline))")
+                         "(when (< n 5) (k 1)) (write n) (newline))")
         return forms
 
 
-PRELUDE = """(import (scheme base) (scheme write))
-(define (iota-list n) (let loop ((i (- n 1)) (acc '())) (if (< i 0) acc (loop (- i 1) (cons i acc)))))
+PRELUDE = """(define (iota-list n) (let loop ((i (- n 1)) (acc '())) (if (< i 0) acc (loop (- i 1) (cons i acc)))))
 (define (fold-ints l) (let loop ((l l) (acc 0)) (if (null? l) acc (loop (cdr l) (+ acc (car l))))))
 """
 
 
-def run(config, path, timeout, env):
-    if config == "guile":
-        cmd = ["guile", "--r7rs", "--no-auto-compile", path]
-    else:
-        args, extra = CONFIGS[config]
-        cmd = [QS] + args + [path]
-        env = dict(env, **extra)
+def program_text(header, forms):
+    return header + "\n" + PRELUDE + "\n".join(forms) + "\n"
+
+
+def run(cmd, timeout, env):
     try:
-        p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
                            timeout=timeout, env=env)
         out = p.stdout
         if p.returncode != 0:
@@ -240,10 +253,15 @@ def run(config, path, timeout, env):
 
 
 def outputs(forms, configs, timeout, tmpdir, env):
-    path = os.path.join(tmpdir, "p.scm")
-    with open(path, "w") as f:
-        f.write(PRELUDE + "\n".join(forms) + "\n")
-    return {c: run(c, path, timeout, env) for c in configs}
+    paths, results = {}, {}
+    for name, (command, extra, header) in configs.items():
+        if header not in paths:
+            suffix = ".rkt" if header.startswith("#lang") else ".scm"
+            path = Path(tmpdir) / ("p-" + name + suffix)
+            path.write_text(program_text(header, forms), encoding="utf-8")
+            paths[header] = path
+        results[name] = run([*command, paths[header]], timeout, dict(env, **extra))
+    return results
 
 
 def comparison_failed(outs):
@@ -272,13 +290,39 @@ def main():
     ap.add_argument("--count", type=int, default=20)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--configs", default="default,O0,no-fast,interpret,guile-mode,gc-stress")
+    ap.add_argument("--oracles", default="", help="comma-separated upstream Schemes: chez,chibi,racket,guile")
     ap.add_argument("--guile", action="store_true", help="also GNU Guile, as an oracle")
     ap.add_argument("--keep", default=os.path.join(ROOT, "tests", "fuzz", "failures"))
     ap.add_argument("--timeout", type=int, default=120)
     ap.add_argument("--forms", type=int, default=12)
     ap.add_argument("--depth", type=int, default=5)
     a = ap.parse_args()
-    configs = a.configs.split(",") + (["guile"] if a.guile else [])
+    configs = {}
+    oracle_names = a.oracles.split(",") if a.oracles else []
+    if a.guile:
+        oracle_names.append("guile")
+    for name in a.configs.split(","):
+        if name in ORACLES:
+            oracle_names.append(name)
+        elif name in CONFIGS:
+            args, extra = CONFIGS[name]
+            configs[name] = ([QS, *args], extra, R7RS_HEADER)
+        else:
+            ap.error(f"unknown configuration {name!r}")
+    if configs and not os.access(QS, os.X_OK):
+        ap.error(f"QuasiScheme is missing or not executable: {QS}")
+    for name in dict.fromkeys(oracle_names):
+        if name not in ORACLES:
+            ap.error(f"unknown oracle {name!r}")
+        names, args, header = ORACLES[name]
+        executable = next(filter(None, map(shutil.which, names)), None)
+        if executable is None:
+            print(f"Oracle {name} skipped: {' or '.join(names)} unavailable.", flush=True)
+            continue
+        configs[name] = ([executable, *args], {}, header)
+        print(f"Oracle {name}: {executable}", flush=True)
+    if not configs:
+        ap.error("no runnable configurations")
     seed = a.seed if a.seed is not None else random.randrange(1 << 30)
     failures = 0
     keep = Path(a.keep).resolve()
@@ -307,9 +351,9 @@ def main():
             outs = outputs(small, configs, a.timeout, tmpdir, env)
             os.makedirs(a.keep, exist_ok=True)
             base = os.path.join(a.keep, "seed-%d" % s)
-            with open(base + ".scm", "w") as f:
-                f.write(PRELUDE + "\n".join(small) + "\n")
-            with open(base + ".out", "w") as f:
+            with open(base + ".scm", "w", encoding="utf-8") as f:
+                f.write(program_text(R7RS_HEADER, small))
+            with open(base + ".out", "w", encoding="utf-8") as f:
                 for c, o in outs.items():
                     f.write(";;; %s\n%s\n" % (c, o))
             print("seed %d: DIFFERENT -> %s.scm" % (s, base), flush=True)

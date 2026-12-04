@@ -81,6 +81,44 @@ class DifferentialTests(unittest.TestCase):
         for error in ("[timeout]", "prefix\n[exit 70] error"):
             self.assertTrue(compare({"default": error, "O0": error}))
 
+    def test_reference_program_headers_and_missing_oracle(self):
+        with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
+            parent = Path(scratch)
+            script = parent / "tests/fuzz/difftest.py"
+            script.parent.mkdir(parents=True)
+            shutil.copy2(ROOT / "tests/fuzz/difftest.py", script)
+            binary = parent / "bin"
+            binary.mkdir()
+            programs = {
+                "quasischeme": ("$1", "(import (scheme base) (scheme write))"),
+                "chezscheme": ("$2", "(import (chezscheme))"),
+                "racket": ("$1", "#lang racket/base"),
+            }
+            for name, (argument, header) in programs.items():
+                launcher = binary / name
+                launcher.write_text('#!/bin/sh\n'
+                                    f'IFS= read -r header < "{argument}"\n'
+                                    f'[ "$header" = \'{header}\' ] || exit 96\n'
+                                    'echo 42\n')
+                launcher.chmod(0o755)
+            keep = parent / "failures"
+            command = [sys.executable, script, "--configs", "O0,O2",
+                       "--oracles", "chez,racket,chibi", "--count", "1", "--seed", "42",
+                       "--forms", "1", "--keep", keep]
+            options = dict(cwd=parent, env=dict(os.environ, PATH=str(binary)),
+                           capture_output=True, text=True, timeout=10)
+            result = subprocess.run(command, **options)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("Oracle chibi skipped", result.stdout)
+            self.assertIn("seed 42: ok (4 configurations agree)", result.stdout)
+            (binary / "racket").write_text("#!/bin/sh\necho 9\n")
+            result = subprocess.run(command, **options)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            output = (keep / "seed-42.out").read_text()
+            self.assertIn(";;; O0\n42\n", output)
+            self.assertIn(";;; O2\n42\n", output)
+            self.assertIn(";;; racket\n9\n", output)
+
     def test_external_keep_isolates_programs_and_caches(self):
         with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
             parent = Path(scratch)
@@ -269,7 +307,14 @@ class CheckTests(unittest.TestCase):
         (self.root / "contrib/cli/test.sh").write_text('echo "51 of 51 CLI tests passed"\n')
         (self.root / "tests/run-srfi-tests.sh").write_text('echo "SRFIs: all 130 test programs passed"\n')
         (self.root / "tests/fuzz").mkdir()
-        (self.root / "tests/fuzz/difftest.py").write_text('print("0 of 8 programs differed")\n')
+        (self.root / "tests/fuzz/difftest.py").write_text(
+            'import sys\n'
+            'assert sys.argv[sys.argv.index("--seed") + 1] == "42"\n'
+            'assert sys.argv[sys.argv.index("--count") + 1] == "8"\n'
+            'assert sys.argv[sys.argv.index("--oracles") + 1] == "chez,chibi,racket"\n'
+            'assert {"O0", "O2"} <= set(sys.argv[sys.argv.index("--configs") + 1].split(","))\n'
+            'print("0 of 8 programs differed")\n'
+        )
         result, tallies = self.check("--full")
         self.assertEqual(result.returncode, 0, result.stderr)
         passed = {t["suite"]: t["passed"] for t in tallies}

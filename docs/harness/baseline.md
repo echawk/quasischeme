@@ -40,6 +40,18 @@ For the Java command, set `ABCL_JAR` to the ABCL jar and `JNA_JAR`
 to the JNA jar used by CFFI. A passing run prints
 `Report API: 3 of 3 tests passed.`
 
+## Differential checks
+
+The full check uses seeds 42 through 49 and explicitly compares
+optimizer levels 0 and 2. It adds Chez Scheme, Chibi Scheme and Racket
+when installed. The Linux CI job installs Chez Scheme and runs the
+same seed range. It uploads reproducers if a comparison fails.
+
+On 2026-12-04, seeds 42 through 61 agreed across five QuasiScheme
+configurations and all four upstream oracles, including GNU Guile.
+
+## Harness limits
+
 `scripts/check.sh` reads the tally floors below.
 
 The SBCL reference limit counts package references in `src/**/*.lisp`
