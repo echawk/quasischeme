@@ -519,6 +519,9 @@ The big ones; `ROADMAP.md` has the rest, and what 1.0 left out.
 
 ## Project plan and agent workflow
 
+[The compiler pipeline](docs/pipeline.md) follows each front end through
+its intermediate representations to executable Common Lisp.
+
 Work on QuasiScheme is planned as tickets for coding agents, with
 reviewer gates per milestone. [`docs/harness/roadmap.md`](docs/harness/roadmap.md)
 is the plan of record (decisions, the verified baseline, milestones and
