@@ -36,8 +36,8 @@ it has core ready to run.
 
 | Representation | Producer | Consumer |
 |---|---|---|
-| Source datums, optionally annotated with source locations | [Scheme reader](../src/read.scm#L47), [R7RS reader](../src/r7rs/front.lisp#L95), [Guile reader](../src/guile/reader.lisp#L134) | [Psyntax top-level expander](../src/psyntax.lisp#L1735), [Guile macro expander](../src/guile/boot.lisp#L290) |
-| Guile Tree-IL, records for lexical references, applications, bindings and other Guile IR forms | [Guile expansion](../src/guile/boot.lisp#L290), [Tree-IL record definitions](../src/guile/compile.lisp#L37), [fallback pre-expander](../src/guile/compile.lisp#L1564) | [Tree-IL-to-core compiler](../src/guile/compile.lisp#L427) |
+| Source datums, optionally annotated with source locations | [Scheme reader](../src/read.scm#L47), [annotated reader](../src/psyntax.lisp#L1249), [R7RS reader](../src/r7rs/front.lisp#L95), [Guile reader](../src/guile/reader.lisp#L134) | [Psyntax top-level expander](../src/psyntax.lisp#L1735), [Guile macro expander](../src/guile/boot.lisp#L392) |
+| Guile Tree-IL, records for lexical references, applications, bindings and other Guile IR forms | [Guile expansion](../src/guile/boot.lisp#L392), [Tree-IL record definitions](../src/guile/compile.lisp#L37), [fallback pre-expander](../src/guile/compile.lisp#L1564) | [Tree-IL-to-core compiler](../src/guile/compile.lisp#L427) |
 | Racket linklet datum, potentially with correlated source annotations, then a parsed linklet with import groups, exports and body | [Racket expander's compile hook](../src/racket/linklet/api.lisp#L202), [decorrelation and parsing](../src/racket/linklet/compiler.lisp#L88) | [Linklet analysis](../src/racket/linklet/compiler.lisp#L176), [core lowering](../src/racket/linklet/compiler.lisp#L864) |
 | Core Scheme S-expressions, with explicit `quote`, `lambda`, `set!`, `if`, `begin`, bindings and applications | [Psyntax evaluation hook](../src/psyntax.lisp#L135), [Guile lowering](../src/guile/compile.lisp#L427), [compiled Racket linklet](../src/racket/cache.lisp#L30) | [Host evaluation](../src/psyntax.lisp#L875), [file compiler](../src/compiled-files.lisp#L47), [CLI program compiler](../contrib/cli/cli.lisp#L404) |
 | Opened and optimized core S-expressions, with resolved primitive references and eligible bindings rewritten | [Primitive opening and top-level normalization](../src/psyntax.lisp#L759), [core optimization](../src/cp0.lisp#L782) | [Continuation transform or direct translation](../src/psyntax.lisp#L1045) |
@@ -47,6 +47,14 @@ it has core ready to run.
 | Host Lisp functions or FASLs | [Host evaluator/compiler](../src/psyntax.lisp#L985), [native file compiler](../src/compiled-files.lisp#L97) | [Top-level execution](../src/continuations.lisp#L423), [Racket linklet instantiation](../src/racket/linklet/api.lisp#L434) |
 | Guile ELF image, bytecode and code pointers, plus callable VM program objects | [ELF decoder](../src/guile/vm-elf.lisp#L45), [image loader](../src/guile/vm.lisp#L1225), [VM program](../src/guile/vm.lisp#L140) | [VM dispatch](../src/guile/vm.lisp#L572), [VM region selection](../src/guile/vm-jit.lisp#L84) |
 | Guile VM instruction regions, then Lisp `tagbody` forms and compiled region functions | [Region walker](../src/guile/vm-jit.lisp#L84), [region Lisp generator](../src/guile/vm-jit.lisp#L177), [region compiler](../src/guile/vm-jit.lisp#L205) | [JIT dispatch entry](../src/guile/vm-jit.lisp#L224), [AOT image compiler](../src/guile/vm-jit.lisp#L303) |
+
+The shared optimizer normalizes recursive bindings, propagates constants
+and removes dead bindings. Level 2 adds type, common-tail and dynamic
+extent passes. Full-continuation mode then transforms procedures that
+can capture a continuation. Escape-only mode sends the optimized
+forms directly to the translator.
+[Optimization passes](../src/cp0.lisp#L782),
+[continuation mode branch](../src/psyntax.lisp#L1045).
 
 ## Trace an R7RS program
 
@@ -181,7 +189,7 @@ r7rs> (+ 1 (call/cc (lambda (k) (k (+ 2 4)))))
 
 The same REPL's `,asm (+ 1 (call/cc (lambda (k) (k (+ 2 4)))))`
 compiles the expression and shows the host disassembly.
-[Assembly command](../src/repl/commands.lisp#L255).
+[Assembly command](../src/repl/commands.lisp#L254).
 
 To print the internal forms from steps 1, 3 and 4, run the trace probe
 from the repository root with the same scratch environment.
