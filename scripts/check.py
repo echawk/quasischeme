@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 
+from sbcl_refs import unguarded_references
+
 
 ROOT = Path(__file__).resolve().parent.parent
 QUICK = ("syntax-case", "r7rs", "r5rs", "continuation", "interop")
@@ -28,10 +30,14 @@ def baseline(host):
     match = re.search(r"(?m)^```json\n(.*?)^```$", document, re.DOTALL)
     if not match:
         raise ValueError("missing JSON tally table in docs/harness/baseline.md")
-    floors = json.loads(match[1]).get(host, {})
+    data = json.loads(match[1])
+    floors = data.get(host, {})
     if not isinstance(floors, dict) or any(type(n) is not int or n < 0 for n in floors.values()):
         raise ValueError(f"invalid tally floors for {host}")
-    return floors
+    ref_limit = data.get("unguarded-sbcl-refs", 0)
+    if type(ref_limit) is not int or ref_limit < 0:
+        raise ValueError("invalid unguarded-sbcl-refs limit")
+    return floors, ref_limit
 
 
 def tally(name, output):
@@ -138,13 +144,18 @@ def main():
     if not shutil.which(args.lisp):
         parser.error(f"{args.lisp} is not installed")
     try:
-        floors = baseline(args.lisp)
+        floors, ref_limit = baseline(args.lisp)
         paths = home_paths()
+        ref_count = sum(1 for _ in unguarded_references(ROOT))
     except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as error:
         parser.error(str(error))
     if paths:
         print("Tracked files contain absolute home-directory paths:", file=sys.stderr)
         print(paths, end="", file=sys.stderr)
+        return 1
+    if ref_count > ref_limit:
+        print(f"Unguarded SBCL references rose from {ref_limit} to {ref_count}. "
+              "List references with python3 -B scripts/sbcl_refs.py.", file=sys.stderr)
         return 1
 
     work = ROOT / "build/check"
@@ -194,10 +205,16 @@ def main():
         if name == "sbcl" and args.lisp != "sbcl":
             return name, "skip", None, None, "suite requires SBCL"
         runner = ROOT / f"tests/run-{name}-tests.lisp"
-        timeout = 180 if args.full else (120 if name == QUICK[0] else 90)
+        if args.lisp == "ecl":
+            # QSM-0.7a: the first ECL suite builds the native expander.
+            timeout = 480 if name == QUICK[0] else 180
+        else:
+            timeout = 180 if args.full else (120 if name == QUICK[0] else 90)
         return verify(name, suite_command(args.lisp, runner), timeout, lisp_env)
 
-    if args.full:
+    if args.full or args.lisp == "ecl":
+        # An interrupted cold ECL build can leave dependencies to compile.
+        # Keep later suites from racing to write the same native outputs.
         for name in suites:
             report(*verify_lisp(name))
     else:

@@ -42,8 +42,15 @@ to the JNA jar used by CFFI. A passing run prints
 
 `scripts/check.sh` reads the tally floors below.
 
+The SBCL reference limit counts package references in `src/**/*.lisp`
+that can be read when the `sbcl` feature is absent. The two dedicated
+SBCL compiler and VOP files are excluded. The initial count is 1,698
+on 2026-12-04. See `python3 -B scripts/sbcl_refs.py` for file and line
+locations. Decrease the limit when references are removed.
+
 ```json
 {
+  "unguarded-sbcl-refs": 1698,
   "sbcl": {
     "syntax-case": 17,
     "r7rs": 978,
@@ -62,7 +69,7 @@ to the JNA jar used by CFFI. A passing run prints
     "srfi-programs": 130,
     "difftest": 8
   },
-  "ecl": {"host-load": 1, "report-api": 3},
+  "ecl": {"host-load": 1, "report-api": 3, "r5rs": 189, "r7rs": 978},
   "ccl": {"host-load": 1}
 }
 ```

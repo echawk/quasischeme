@@ -187,6 +187,14 @@ qsrun tests/run-interop-tests.lisp       # 116/116
 # (tests/run-<name>-tests.lisp)
 ```
 
+**ECL.** Run from the repository root with the same cache environment.
+A cold ASDF load compiles through C. Pass runner arguments after `--`.
+
+```sh
+QUASISCHEME_LIBRARY_CACHE=0 scripts/cap 480 ecl --norc \
+  --load tests/run-r7rs-tests.lisp --eval '(uiop:quit)' -- -v
+```
+
 **The command and its tests.**
 
 ```sh
@@ -213,7 +221,7 @@ make bootstrap-check          # needs chez and scheme48 or chibi
 **Planned.**
 - `scripts/cap SECS CMD…` and `scripts/check.sh [--quick|--full] [--lisp sbcl|ecl|ccl]`
   (QSM-0.3).
-- ECL and CCL runner commands (QSM-0.7, QSM-0.8).
+- CCL runner command (QSM-0.8).
 
 **Environment notes.**
 - macOS has no `timeout`, and SBCL ignores SIGALRM. Use
