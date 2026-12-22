@@ -65,8 +65,8 @@ global (native.lisp), whichever native is behind it."
   (format nil "~A ~A ~A~{ ~A~} ~36R" (qsx::build-signature) qsx::*full-continuations* *expansion-revision*
 	    ;; native.lisp too: which natives are primitives that call no
 	    ;; procedure changes what the continuation transformation makes
-	    (loop for file in '("src/racket/linklet/compiler.lisp" "src/racket/cache.lisp"
-				"src/racket/native/native.lisp")
+	    (loop for file in '("src/racket/linklet/compiler.lisp" "src/racket/linklet/inline.lisp" "src/racket/cache.lisp"
+				"src/racket/native/native.lisp" "src/racket/native/structs.lisp")
 		  collect (file-write-date (qs::installed-file file)))
 	    (qsx::fnv-1a (prin1-to-string (list *host-shared* *host-aliases* *wide-aliases*)))))
 

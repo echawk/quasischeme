@@ -24,6 +24,10 @@
      ("unsafe-fxquotient" . "quotient") ("unsafe-fxremainder" . "remainder")
      ("unsafe-fxmodulo" . "modulo")
      ("unsafe-fl+" . "fl+") ("unsafe-fl-" . "fl-") ("unsafe-fl*" . "fl*") ("unsafe-fl/" . "fl/")
+     ("unsafe-flabs" . "flabs") ("unsafe-flsqrt" . "flsqrt") ("unsafe-fx->fl" . "fixnum->flonum")
+     ("unsafe-flmin" . "flmin") ("unsafe-flmax" . "flmax")
+     ("unsafe-flvector-length" . "chez:flvector-length")
+     ("unsafe-flvector-ref" . "chez:flvector-ref") ("unsafe-flvector-set!" . "chez:flvector-set!")
      ("unsafe-vector-ref" . "vector-ref") ("unsafe-vector-set!" . "vector-set!")
      ("unsafe-vector-length" . "vector-length") ("unsafe-vector*-ref" . "vector-ref")
      ("unsafe-vector*-set!" . "vector-set!") ("unsafe-vector*-length" . "vector-length")
@@ -55,7 +59,8 @@
      ("fl+" . "fl+") ("fl-" . "fl-") ("fl*" . "fl*") ("fl/" . "fl/")
      ("flabs" . "flabs") ("flsqrt" . "flsqrt") ("flfloor" . "flfloor") ("flceiling" . "flceiling")
      ("flround" . "flround") ("fltruncate" . "fltruncate") ("flmin" . "flmin") ("flmax" . "flmax")
-     ("fx->fl" . "fixnum->flonum") ("fixnum?" . "fixnum?") ("flonum?" . "flonum?")))
+     ("fx->fl" . "fixnum->flonum") ("flvector?" . "chez:flvector?")
+     ("flvector-length" . "chez:flvector-length") ("flvector-ref" . "chez:flvector-ref") ("flvector-set!" . "chez:flvector-set!") ("fixnum?" . "fixnum?") ("flonum?" . "flonum?")))
   "Per instance, (Racket name . host name): the same procedure.")
 
 (defparameter *wide-aliases*

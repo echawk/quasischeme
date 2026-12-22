@@ -53,7 +53,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.16 | Linux: saving an executable never finishes | QSM-0.1 | done | Merged; CLI 54/54 on x86-64 Linux. This is what used up CI's 60 minutes |
 | QSM-0.17 | A program's variable that starts as `#f` | QSM-0.10 | done | Merged; `(let ((x #f)) (display x) (set! x 1) x)` raised an error at every optimizer level |
 | QSM-0.18 | Tail calls and continuation marks on x86-64 | QSM-0.1 | done | Merged; a 10-million-turn `for` loop ran out of stack. Marks were wrong on x86-64 only |
-| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.18 | todo | Needs the human's push for CI evidence |
+| QSM-0.19 | Inline flonum, fixnum, bitwise and struct operations | QSM-0.18 | done | Merged; Racket's `nbody-flvector` from 21.5 s to 0.3 s. Struct operations across modules are still calls |
+| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.19 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
 

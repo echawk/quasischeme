@@ -1120,7 +1120,8 @@ about psyntax's output, not the user's program, so they're muffled."
 	(eval-compiled-or-interpreted (translate-core (open-top-level form) t)))))
 
 (defparameter *inline-arithmetic-limit* 50000
-  "The largest core form, in conses, compiled with +, - and * inline.")
+  "The largest core form, in conses, compiled with +, - and * inline, and
+the flonum, fixnum and bitwise operations (ARITHMETIC-GLOBALS).")
 
 (defun translate-core (form &optional top-level)
   "Core FORM translated to Lisp.  SBCL compiles a top-level form and the
@@ -1140,7 +1141,7 @@ TOP-LEVEL begin's forms are compiled one by one: its biggest counts."
       ;; scheme benchmark, whose program cpletrec makes one form of 53,000
       ;; conses, took twice as long), not the code that grows it
       (if (> size *inline-arithmetic-limit*)
-	  `(locally (declare (notinline qs:scheme+ qs:scheme- qs:scheme*)) ,lisp)
+	  `(locally (declare (notinline qs:scheme+ qs:scheme- qs:scheme* ,@(arithmetic-globals))) ,lisp)
 	  (inline-small-labels lisp)))))
 
 (defun name-marked-lambdas (lisp)
@@ -1378,6 +1379,74 @@ the command line and exits; DROP-LAST skips it.)"
 	    collect `(,name (a b) (if (and (typep a 'fixnum) (typep b 'fixnum))
 				      (if (,op a b) t qs:false)
 				      :call)))
+    ("fx*" (a b) (if (and (typep a 'fixnum) (typep b 'fixnum))
+		     (let ((r (* a b))) (if (typep r 'fixnum) r :call))
+		     :call))
+    ,@(loop for (name op) in '(("fxand" logand) ("fxior" logior) ("fxxor" logxor))
+	    collect `(,name (a b) (if (and (typep a 'fixnum) (typep b 'fixnum)) (,op a b) :call)))
+    ("fxnot" (a) (if (typep a 'fixnum) (lognot a) :call))
+    ("fxarithmetic-shift-right" (a k)
+     (if (and (typep a 'fixnum) (typep k '(integer 0 31))) (ash a (- k)) :call))
+    ("fxarithmetic-shift-left" (a k)
+     ;; bits of A that K can't shift out of a fixnum, so that nothing here
+     ;; needs a bignum
+     (if (and (typep a '(signed-byte 31)) (typep k '(integer 0 30))) (ash a k) :call))
+    ;; the exact-integer ones (Racket's bitwise-and and arithmetic-shift) on
+    ;; fixnums: these can't leave the fixnums, but for a left shift
+    ,@(loop for (name op) in '(("bitwise-and" logand) ("bitwise-ior" logior) ("bitwise-xor" logxor))
+	    collect `(,name (a b) (if (and (typep a 'fixnum) (typep b 'fixnum)) (,op a b) :call)))
+    ("bitwise-not" (a) (if (typep a 'fixnum) (lognot a) :call))
+    ("bitwise-arithmetic-shift" (a k)
+     (cond ((and (typep a 'fixnum) (typep k '(integer -31 0))) (ash a k))
+	   ((and (typep a '(signed-byte 31)) (typep k '(integer 0 30))) (ash a k))
+	   (t :call)))
+    ("bitwise-bit-set?" (a k)
+     (if (and (typep a 'fixnum) (typep k '(integer 0 60))) (if (logbitp k a) t qs:false) :call))
+    ;; flonum operations on flonums, as (+ a b) of two is (src/numbers.lisp):
+    ;; CL's own, so SBCL keeps an intermediate result in a register, where the
+    ;; procedure would box it and take its arguments as a list.  THE says what
+    ;; the call returns when it returns: an argument that isn't a flonum is an
+    ;; error, but its result would make the whole expression's type T.
+    ,@(loop for (name op) in '(("fl+" +) ("fl-" -) ("fl*" *) ("fl/" /))
+	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
+				      (,op a b)
+				      (the double-float :call)))
+	    collect `(,name (a b c)
+		      (if (and (typep a 'double-float) (typep b 'double-float) (typep c 'double-float))
+			  (,op (,op a b) c)
+			  (the double-float :call))))
+    ("fl-" (a) (if (typep a 'double-float) (- a) (the double-float :call)))
+    ("flabs" (a) (if (typep a 'double-float) (abs a) (the double-float :call)))
+    ;; (a negative's is NaN, the procedure's way; -0.0 isn't less than 0.0)
+    ("flsqrt" (a) (if (and (typep a 'double-float) (>= a 0d0)) (sqrt a) (the double-float :call)))
+    ("fixnum->flonum" (a) (if (typep a 'fixnum) (coerce a 'double-float) (the double-float :call)))
+    ,@(loop for (name op) in '(("fl=?" =) ("fl<?" <) ("fl>?" >) ("fl<=?" <=) ("fl>=?" >=))
+	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
+				      (if (,op a b) t qs:false)
+				      :call)))
+    ,@(loop for (name op op=) in '(("flmin" < <=) ("flmax" > >=))
+	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
+				      (cond ((,op b a) b) ((,op= a b) a) (t (the double-float :call)))	; a NaN
+				      (the double-float :call))))
+    ("flonum?" (a) (if (typep a 'double-float) t qs:false))
+    ;; vectors of flonums: SRFI 4's f64vectors, which are Chez's and Racket's
+    ;; flvectors.  Storing a number that isn't a flonum is the procedure's to
+    ;; convert or refuse.
+    ("chez:flvector?" (v) (if (typep v '(simple-array double-float (*))) t qs:false))
+    ,@(loop for (ref set length) in '(("f64vector-ref" "f64vector-set!" "f64vector-length")
+				      ("chez:flvector-ref" "chez:flvector-set!" "chez:flvector-length"))
+	    collect `(,ref (v k)
+		      (if (and (typep v '(simple-array double-float (*)))
+			       (typep k 'fixnum) (< -1 k (length v)))
+			  (aref v k)
+			  (the double-float :call)))
+	    collect `(,set (v k x)
+		      (if (and (typep v '(simple-array double-float (*)))
+			       (typep k 'fixnum) (< -1 k (length v)) (typep x 'double-float))
+			  (progn (setf (aref v k) x) qs:unspecific)
+			  :call))
+	    collect `(,length (v)
+		      (if (typep v '(simple-array double-float (*))) (length v) :call)))
     ;; map and for-each of one list with a procedure (not in Chez mode, which
     ;; checks the arguments first): a loop here, without the call, the rest
     ;; list and MAPCAR's coercion of the procedure at each element (deriv
@@ -1447,7 +1516,8 @@ the command line and exits; DROP-LAST skips it.)"
     ("%letrec-check" (flag value name) (if (eq flag qs:false) :call value)))
   "(name lambda-list body): BODY, with the arguments bound to the
 variables of LAMBDA-LIST, is the inline code, in which :CALL stands for
-calling the primitive itself.")
+calling the primitive itself.  A primitive inlined at several numbers of
+arguments has an entry for each.")
 
 ;;; A test of an inline primitive's value, (truep (f x)): the inline
 ;;; code with the test pushed into its branches, so that SBCL sees (if (<
@@ -1486,22 +1556,40 @@ calling the primitive itself.")
   (multiple-value-bind (new changed) (push-truep test env)
     (if changed new whole)))
 
+(defun inline-primitive-expander (global entries)
+  "The compiler macro of GLOBAL's function: ENTRIES are its (lambda-list
+body), one for each number of arguments it's inlined at."
+  (lambda (form env)
+    (declare (ignore env))
+    (let* ((args (if (eq (car form) 'funcall) (cddr form) (cdr form)))
+	   (entry (find (length args) entries :key (lambda (e) (length (first e))))))
+      (if (or (eq (car form) 'funcall) (null entry))
+	  form		; the call in the slow path, or another arity
+	  (destructuring-bind (params body) entry
+	    (let ((vars (mapcar (lambda (p) (gensym (symbol-name p))) params)))
+	      `(let ,(mapcar #'list vars args)
+		 ,(sublis (acons :call `(funcall #',global ,@vars)
+				 (mapcar #'cons params vars))
+			  body))))))))
+
+(defun arithmetic-globals ()
+  "The host globals of the inline flonum, fixnum and bitwise operations."
+  (loop for (name) in *inline-primitives*
+	when (some (lambda (prefix) (eql (mismatch prefix name) (length prefix)))
+		   '("fl" "fx" "fixnum->" "bitwise-"))
+	  collect (location (sym name)) into globals
+	finally (return (remove-duplicates globals))))
+
 (defun install-inline-primitives ()
-  (loop for (name params body) in *inline-primitives*
-	for global = (location (sym name))
-	do (setf (get global 'inline-primitive) t)
-	   (let ((global global) (params params) (body body))
-	     (setf (compiler-macro-function global)
-		   (lambda (form env)
-		     (declare (ignore env))
-		     (let ((args (if (eq (car form) 'funcall) (cddr form) (cdr form))))
-		       (if (or (eq (car form) 'funcall) (/= (length args) (length params)))
-			   form	; the call in the slow path, or another arity
-			   (let ((vars (mapcar (lambda (p) (gensym (symbol-name p))) params)))
-			     `(let ,(mapcar #'list vars args)
-				,(sublis (acons :call `(funcall #',global ,@vars)
-						(mapcar #'cons params vars))
-					 body)))))))))
+  (let ((names (remove-duplicates (mapcar #'first *inline-primitives*) :test #'string=)))
+    (dolist (name names)
+      (let ((global (location (sym name))))
+	(setf (get global 'inline-primitive) t
+	      (compiler-macro-function global)
+	      (inline-primitive-expander
+	       global
+	       (loop for (n . entry) in *inline-primitives*
+		     when (string= n name) collect entry))))))
   ;; R7RS define-record-type's constructor, (r7rs:make-record rtd (vector
   ;; x ...)): the record made at once, without the vector
   (let ((global (location (sym "r7rs:make-record"))))

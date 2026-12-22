@@ -150,7 +150,10 @@ Schemify's design is the model. We would reimplement it, not copy it:
   shape the expander emits for every `struct` is recognized. Then
   constructors, predicates and accessors become inline operations on a
   known layout (docs/optimizations.md, idea 2) rather than calls to
-  closures.
+  closures. The inline case is a plain instance of exactly that type;
+  a subtype's instance, a chaperone, an applicable instance or a wrong
+  argument takes the call (`struct-operation-call`). An importing
+  linklet still calls.
 - **Mutated variables.** Only variables that are `set!` need boxes. SBCL
   already boxes only closed-over assigned variables, so this mostly
   matters for exported ones.

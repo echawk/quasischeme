@@ -985,15 +985,22 @@ event waiting; else NIL."
   (file-outport-drain p)
   (routport-stream p))
 
+(defun append-bytes (buffer vec start end)
+  "VEC[START,END) at the end of BUFFER, an adjustable vector of bytes with
+a fill pointer."
+  (let* ((old (fill-pointer buffer)) (new (+ old (- end start))))
+    (when (> new (array-dimension buffer 0))
+      (adjust-array buffer (max new (* 2 (array-dimension buffer 0)))))
+    (setf (fill-pointer buffer) new)
+    (replace buffer vec :start1 old :start2 start :end2 end)))
+
 (defun out-write-some (p vec start end nonblock)
   "Write some of VEC[START,END) to our output port P: how many bytes, or :block."
   (if (>= start end)
       0
       (let* ((n (- end start))
 	     (r (ecase (routport-kind p)
-		  (:bytes (let ((buffer (routport-buffer p)))
-			    (loop for i from start below end do (vector-push-extend (aref vec i) buffer)))
-			  n)
+		  (:bytes (append-bytes (routport-buffer p) vec start end) n)
 		  ;; into the stream's buffer, flushed when it fills, by
 		  ;; flush-output or closing, and at exit (FLUSH-FILE-OUTPORTS),
 		  ;; as Racket's block-buffered file ports are; unbuffered only
@@ -1103,11 +1110,15 @@ string and then its bytes, as WRITE-STRING would."
 (defnative "newline" (&optional port) ()
   (port-write-char #\Newline port "newline")
   *void*)
-(defnative "write-bytes" (b &optional port (start 0) end) ()
-  (let* ((p (output-port port "write-bytes")) (end (or end (length b))))
+(defun port-write-bytes (b port who &optional (start 0) (end (length b)))
+  "B[START,END), bytes, to PORT, ours or the host's."
+  (let ((p (output-port port who)))
     (if (routport-p p)
 	(out-emit p b start end)
-	(host-write-bytes p b start end))
+	(host-write-bytes p b start end))))
+(defnative "write-bytes" (b &optional port (start 0) end) ()
+  (let ((end (or end (length b))))
+    (port-write-bytes b port "write-bytes" start end)
     (- end start)))
 (defnative "write-byte" (byte &optional port) ()
   (let ((p (output-port port "write-byte")))

@@ -34,7 +34,9 @@
 (define sp (malloc 8 'raw))
 (ptr-set! sp _bytes #"xyz\0")
 (displayln (ptr-ref sp _bytes))
-(displayln (ptr-ref (malloc 8 'raw) _pointer))
+(define zp (malloc 8 'raw))
+(memset zp 0 8)	; malloc doesn't clear it
+(displayln (ptr-ref zp _pointer))
 (define cb (function-ptr (lambda (x) (+ x 1)) (_fun _int -> _int)))
 (displayln ((cast cb _pointer (_fun _int -> _int)) 41))
 (displayln (list (ctype-sizeof _bool) (compiler-sizeof 'int) (compiler-sizeof '(long long)) (compiler-sizeof '(int *))))

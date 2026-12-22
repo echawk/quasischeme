@@ -702,19 +702,58 @@ with NARGS arguments, if it takes exactly NARGS fixed arguments."
 		(equal (primitive-call-name (second args)) "list"))
 	   (cons arg (cdr (second args)))))))
 
+(defparameter *sink-size-limit* 30
+  "A consumer bigger than this isn't copied into both branches of an IF.")
+
 (defun cp-call-with-values (producer consumer)
-  "(call-with-values (lambda () (values a ...)) (lambda (v ...) body)),
-optimized: ((lambda (v ...) body) a ...); or NIL."
-  (when (and (cp-lambda-p producer) (null (cadr producer)) (null (cdddr producer))
+  "(call-with-values (lambda () body) (lambda (v ...) consumer-body)),
+optimized; or NIL.  Where BODY ends in (values a ...), the consumer goes
+there: (begin e (values)) and (lambda () (loop i)) make (begin e (loop
+i)), which needs neither procedure nor a frame around e -- what Racket's
+FOR makes of each iteration.  The consumer's body is moved past BODY's
+bindings, whose variables are its own (every lexical is bound once)."
+  (when (and (cp-lambda-p producer) (null (cadr producer))
 	     (cp-lambda-p consumer) (proper-list-p (cadr consumer)))
-    (let ((body (caddr producer)))
-      (cond ((and (equal (primitive-call-name body) "values")
-		  (= (length (cdr body)) (length (cadr consumer))))
-	     (cons consumer (cdr body)))
-	    ;; one value, from an expression that returns one
-	    ((and (= (length (cadr consumer)) 1)
-		  (or (constant-p body) (and (symbolp body) (vi body))))
-	     (list consumer body))))))
+    (sink-consumer (strip-name-marker (cddr producer))
+		   (list* (car consumer) (cadr consumer) (strip-name-marker (cddr consumer))))))
+
+(defun binds-variables-p (e)
+  "Whether core form E has a lambda or letrec in it."
+  (and (consp e) (not (quote-p e))
+       (or (member (cp-keyword (car e)) '(:lambda :case-lambda :letrec :letrec*))
+	   (loop for x = e then (cdr x)
+		 while (consp x) thereis (binds-variables-p (car x))))))
+
+(defun sink-consumer (body consumer)
+  "BODY, a list of forms, with the values of the last passed to CONSUMER,
+a lambda; or NIL if it isn't known to return as many as it takes."
+  (let* ((formals (cadr consumer))
+	 (end (car (last body)))
+	 (sunk
+	   (cond ((equal (primitive-call-name end) "values")
+		  (cond ((/= (length (cdr end)) (length formals)) nil)
+			((null formals) (make-sequence-form (cddr consumer)))
+			(t (cons consumer (cdr end)))))
+		 ;; one value, from an expression that returns one
+		 ((or (constant-p end) (and (symbolp end) (vi end)))
+		  (and (= (length formals) 1) (list consumer end)))
+		 ((atom end) nil)
+		 ((cp-lambda-p (car end))
+		  (let ((inner (sink-consumer (cddr (car end)) consumer)))
+		    (and inner (cons (list (car (car end)) (cadr (car end)) inner) (cdr end)))))
+		 (t (case (cp-keyword (car end))
+		      (:begin (sink-consumer (cdr end) consumer))
+		      ((:letrec :letrec*)
+		       (let ((inner (sink-consumer (cddr end) consumer)))
+			 (and inner (list (car end) (cadr end) inner))))
+		      (:if
+		       (and (= (length end) 4) (<= (tree-size consumer) *sink-size-limit*)
+			    ;; copied, its variables would be bound twice
+			    (null formals) (notany #'binds-variables-p (cddr consumer))
+			    (let ((then (sink-consumer (list (third end)) consumer))
+				  (else (sink-consumer (list (fourth end)) consumer)))
+			      (and then else (list (car end) (second end) then else))))))))))
+    (and sunk (make-sequence-form (append (butlast body) (list sunk))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Dead bindings

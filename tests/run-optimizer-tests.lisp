@@ -109,5 +109,80 @@ named X becomes (sym \"x\")."
 			    (list (f '(1 2 3)) (g '(4 5 6))))")
 	      '(6 15)))
 
+;;; call-with-values (CP-CALL-WITH-VALUES): the consumer moved to where
+;;; the producer returns its values
+(defun sink (producer consumer)
+  (let ((qsx::*vi* (make-hash-table :test 'eq)))
+    (qsx::analyze (core (list producer consumer)))
+    (qsx::cp-call-with-values (core producer) (core consumer))))
+(check "no values after an effect: a sequence"
+       (equal (sink '(lambda () (begin (f) (values))) '(lambda () (loop i)))
+	      (core '(begin (f) (loop i)))))
+(check "values past a let"
+       (equal (sink '(lambda () ((lambda (x) (values x 2)) (f))) '(lambda (a b) (g b a)))
+	      (core '((lambda (x) ((lambda (a b) (g b a)) x 2)) (f)))))
+(check "no values from both branches of an if"
+       (equal (sink '(lambda () (if t (begin (f) (values)) (values))) '(lambda () (loop i)))
+	      (core '(if t (begin (f) (loop i)) (loop i)))))
+(check "a consumer that binds isn't copied into two branches"
+       (null (sink '(lambda () (if t (values) (values))) '(lambda () (lambda (x) x)))))
+(check "a wrong number of values is left to raise its error"
+       (null (sink '(lambda () (begin (f) (values 1))) '(lambda () (loop i)))))
+(check "an unknown number of values is left alone"
+       (null (sink '(lambda () (begin (f) (g))) '(lambda () (loop i)))))
+
+;;; the inline flonum, fixnum and bitwise operations (*INLINE-PRIMITIVES*):
+;;; the value the procedure gives (called through a variable it isn't
+;;; inlined), for every pair of these arguments, and its error
+(let ((program
+	"(import (scheme base) (rnrs arithmetic flonums (6)) (rnrs arithmetic fixnums (6))
+		 (rnrs arithmetic bitwise (6)))
+	 (define-syntax result
+	   (syntax-rules () ((_ e) (guard (x (#t 'error)) e))))
+	 (define (same? a b)
+	   (or (eqv? a b) (and (real? a) (real? b) (not (= a a)) (not (= b b)))))
+	 (define wrong '())
+	 (define procedure (vector #f))
+	 (define-syntax two
+	   (syntax-rules ()
+	     ((_ values op ...)
+	      (for-each
+	       (lambda (a)
+		 (for-each
+		  (lambda (b)
+		    (begin
+		      (vector-set! procedure 0 op)
+		      (unless (same? (result (op a b)) (result ((vector-ref procedure 0) a b)))
+			(set! wrong (cons (list 'op a b) wrong))))
+		    ...)
+		  values))
+	       values))))
+	 (define-syntax one
+	   (syntax-rules ()
+	     ((_ values op ...)
+	      (for-each
+	       (lambda (a)
+		 (begin
+		   (vector-set! procedure 0 op)
+		   (unless (same? (result (op a)) (result ((vector-ref procedure 0) a)))
+		     (set! wrong (cons (list 'op a) wrong))))
+		 ...)
+	       values))))
+	 (define flonums (list 0.0 -0.0 1.5 -2.25 1e308 -1e308 5e-324 +inf.0 -inf.0 +nan.0 3 'x))
+	 (define integers (list 0 1 -1 5 -7 30 31 32 60 61 62 1000000007
+				(greatest-fixnum) (least-fixnum) (+ 1 (greatest-fixnum)) 2.0 'x))
+	 (two flonums fl+ fl- fl* fl/ fl=? fl<? fl>? fl<=? fl>=? flmin flmax)
+	 (one flonums fl- flabs flsqrt flonum? fixnum->flonum)
+	 (two integers fx+ fx- fx* fx=? fx<? fx>? fx<=? fx>=? fxand fxior fxxor
+	      fxarithmetic-shift-left fxarithmetic-shift-right
+	      bitwise-and bitwise-ior bitwise-xor bitwise-arithmetic-shift bitwise-bit-set?)
+	 (one integers fxnot bitwise-not fixnum->flonum)
+	 (list wrong (fl+ 1.0 2.0 3.0) (fl- 1.0 2.0 3.0) (fl* 2.0 3.0 4.0) (fl/ 1.0 2.0 4.0)
+	       (result (fl+ 1.0 2.0 3)) (eqv? (fl- 0.0) -0.0))"))
+  (let ((got (r7rs:eval program)))
+    (check (format nil "inline arithmetic agrees with the procedures: ~S" got)
+	   (equal (rest got) (rest (r7rs:eval "(list '() 6.0 -4.0 24.0 0.125 'error #t)"))))
+    (check (format nil "... for every pair of arguments: ~S" (first got)) (null (first got)))))
+
 (format t "~&Optimizer: ~D of ~D tests passed.~%" *passed* (+ *passed* *failed*))
 (uiop:quit (if (zerop *failed*) 0 1))
