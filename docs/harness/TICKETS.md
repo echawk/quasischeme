@@ -50,7 +50,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.13 | SBCL arm64 CLOSURE-INIT: prepare the upstream report | — | todo | Can start at once. Copy, never move, the note in `tmp/`. The human files it |
 | QSM-0.14 | Portable runtime load on installed hosts | — | done | Merged; four-host smoke passed |
 | QSM-0.15 | Verify the public report APIs on installed Lisp hosts | QSM-0.14 | done | SBCL, ECL and ABCL passed. CCL compiler limitation recorded. |
-| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.15 | todo | Needs the human's push for CI evidence |
+| QSM-0.16 | Linux: saving an executable never finishes | QSM-0.1 | done | Merged; CLI 54/54 on x86-64 Linux. This is what used up CI's 60 minutes |
+| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.16 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
 

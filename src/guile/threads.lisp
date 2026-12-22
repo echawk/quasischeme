@@ -104,9 +104,9 @@ element).")
 
 (defun new-thread (thunk)
   ;; SBCL gives each new thread a control stack of thread_control_stack_size
-  (setf (sb-alien:extern-alien "thread_control_stack_size" sb-alien:unsigned)
-	(max *guile-thread-stack-size*
-	     (sb-alien:extern-alien "thread_control_stack_size" sb-alien:unsigned)))
+  #+sbcl
+  (setf (qs::thread-stack-size)
+	(max *guile-thread-stack-size* (qs::thread-stack-size)))
   (let ((out *standard-output*) (in *standard-input*) (err *error-output*)
 	(module *current-module*)
 	(params (qs-r7rs::thread-parameters-snapshot)))

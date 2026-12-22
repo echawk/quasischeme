@@ -44,6 +44,20 @@ around a body, so this is per implementation."
 			  :invalid nil :inexact nil)
   t)
 
+;; SBCL's runtime declares thread_control_stack_size as a C unsigned int.
+;; SB-ALIEN:UNSIGNED is 64 bits, and a write that wide also clears the
+;; variable after it: on x86-64 Linux that is os_vm_page_size, and
+;; saving an image then divides by zero without end (QSM-0.16).
+#+sbcl
+(defun thread-stack-size ()
+  "The size in bytes of the control stack SBCL gives a new thread."
+  (sb-alien:extern-alien "thread_control_stack_size" sb-alien:unsigned-int))
+
+#+sbcl
+(defun (setf thread-stack-size) (bytes)
+  (setf (sb-alien:extern-alien "thread_control_stack_size" sb-alien:unsigned-int)
+	bytes))
+
 (defun limit-thread-stack-size (bytes)
   "Give the threads created from now on control stacks of BYTES, if
 that's less than they'd get.  SBCL gives every thread a stack the size
@@ -60,13 +74,12 @@ size, is started again with the new one: every collection zeroes each
 thread's unused control stack (SBCL 2.6.9's scrub_thread_control_stack),
 and an idle finalizer's 256 MB of it was half of that work (with 32 MB,
 deriv takes 12% fewer cycles, cpstak 16%)."
-  #+sbcl (let ((current (sb-alien:extern-alien "thread_control_stack_size" sb-alien:unsigned)))
-	   (when (< 0 bytes current)
-	     (setf (sb-alien:extern-alien "thread_control_stack_size" sb-alien:unsigned) bytes)
-	     (when (and (find-symbol "*FINALIZER-THREAD*" "SB-IMPL")
-			(typep (symbol-value (find-symbol "*FINALIZER-THREAD*" "SB-IMPL")) 'sb-thread:thread))
-	       (sb-impl::finalizer-thread-stop)
-	       (sb-impl::finalizer-thread-start))))
+  #+sbcl (when (< 0 bytes (thread-stack-size))
+	   (setf (thread-stack-size) bytes)
+	   (when (and (find-symbol "*FINALIZER-THREAD*" "SB-IMPL")
+		      (typep (symbol-value (find-symbol "*FINALIZER-THREAD*" "SB-IMPL")) 'sb-thread:thread))
+	     (sb-impl::finalizer-thread-stop)
+	     (sb-impl::finalizer-thread-start)))
   #-sbcl (progn bytes)
   (values))
 
