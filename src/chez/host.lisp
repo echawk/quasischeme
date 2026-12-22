@@ -1552,7 +1552,7 @@ and a count."
 ;;; calls, so code reached by tail calls from a mark's body runs in the
 ;;; body's frame position: CALL-WITH-MARK records the frame pointer its
 ;;; body will have, and a call reached that way finds its own frame
-;;; pointer equal to it.  *MARKS* is ((frame key . value) ...), innermost
+;;; pointer equal to it (BODY-FRAME).  *MARKS* is ((frame key . value) ...), innermost
 ;;; first, bound for each body; continuations remember theirs.
 
 (defvar *marks* '())
@@ -1562,8 +1562,26 @@ and a count."
 ;;; Elsewhere than SBCL, no frame is known: each body is a frame of its
 ;;; own, and a mark set in tail position adds to the enclosing one's.
 #-sbcl (defvar *frame-count* 0)
-(defmacro body-frame () #+sbcl `(sb-sys:sap-int (sb-vm::current-sp)) #-sbcl `(incf *frame-count*))
 (defmacro own-frame () #+sbcl `(sb-sys:sap-int (sb-kernel:current-fp)) #-sbcl -1)
+
+;;; The frame pointer a procedure called next will have is a fixed distance
+;;; from the stack pointer: none on arm64, but on x86-64 the call first
+;;; pushes the return address and the old frame pointer.  Measured, by a
+;;; call shaped as CALL-WITH-MARK's.
+#+sbcl
+(progn
+  (declaim (notinline measure-own-frame measure-body-frame))
+  (defun measure-own-frame () (own-frame))
+  (defun measure-body-frame (thunk)
+    (declare (function thunk))
+    (let* ((sp (sb-sys:sap-int (sb-vm::current-sp)))
+	   (*marks* *marks*))
+      (- (the fixnum (funcall thunk)) sp)))
+  (declaim (type fixnum *body-frame-offset*))
+  (sb-ext:define-load-time-global *body-frame-offset* (measure-body-frame #'measure-own-frame)))
+(defmacro body-frame ()
+  #+sbcl `(+ (sb-sys:sap-int (sb-vm::current-sp)) *body-frame-offset*)
+  #-sbcl `(incf *frame-count*))
 
 (declaim (notinline call-with-mark))
 (defun call-with-mark (key value thunk)
@@ -1762,8 +1780,9 @@ reaches it goes to the invoker.")
 	       (lambda ()
 		 (qs:disable-float-traps)
 		 (let ((*standard-input* in) (*standard-output* out) (*error-output* err)
-		       (qs-r7rs::*thread-parameters* parameters)
-		       (qsx::*fstack* '()) (qsx::*winders* '()))
+		       (qs-r7rs::*thread-parameters* parameters))
+		   ;; (its continuation's state is its own already:
+		   ;; src/continuations.lisp, *DEFAULT-SPECIAL-BINDINGS*)
 		   (engine-main e)))
 	       :name "engine"))))
     (engine-send e :engine '(:resume))

@@ -101,6 +101,11 @@
 ;; a continuation captured in a handler, re-entered after an escape from
 ;; it, raises again there (the handler frame kept its handlers)
 ("(let ((c1 #f) (n 0)) (let ((r (call/cc (lambda (out) (with-exception-handler (lambda (obj) (call/cc (lambda (c) (set! c1 c) (out (list 'aborted obj))))) (lambda () (let* ((a (raise-continuable 'one)) (b (raise-continuable 'two))) (list a b)))))))) (set! n (+ n 1)) (if (< n 4) (c1 n) (list n r))))" . "(4 (1 3))")
+;; call-with-values calls its consumer in tail position (R7RS 3.5), also
+;; where the producer may capture: a loop that goes around through the
+;; consumer runs in constant stack (Racket's FOR is one)
+("(let* ((v (vector 0 (lambda (x) (+ x 1)))) (f (lambda () (vector-set! v 0 ((vector-ref v 1) (vector-ref v 0)))))) (let loop ((i 0)) (if (< i 5000000) (call-with-values (lambda () (f) (values)) (lambda () (loop (+ i 1)))) (vector-ref v 0))))" . "5000000")
+("(let ((k #f) (n 0)) (let ((r (call-with-values (lambda () (values (call/cc (lambda (c) (set! k c) 1)) 2)) (lambda (a b) (call-with-values (lambda () (values (* 10 a) (call/cc (lambda (c) (c b))))) list))))) (set! n (+ n 1)) (if (< n 3) (k (+ n 5)) (list n r))))" . "(3 (70 2))")
 ;; thirty sites in one body compile in linear time
 ("(let ((g (car (list (lambda (m) m)))) (s 0)) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) s)" . "30")
 ))
