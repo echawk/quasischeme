@@ -44,14 +44,15 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.7a | ECL report suites and SBCL-reference guard | QSM-0.3 | done | ECL R5RS 189/189, R7RS 978/978 and the SBCL reference check are verified. |
 | QSM-0.8 | CI host matrix (smoke) | QSM-0.1, QSM-0.7 | todo | Verify 40ants/setup-lisp or install ECL and CCL directly |
 | QSM-0.9 | Pipeline and IR document | — | done | Compiler trace and source references verified. |
-| QSM-0.10 | Core-language specification and validator | QSM-0.9 | review | 223 validator tests. Guile and Racket checked without their installations |
-| QSM-0.11 | Ratchet counters: warnings, lint, coverage | QSM-0.3 | review | Warning count and `sb-cover` report done. sblint and Mallet not tried: installing them needs approval |
+| QSM-0.10 | Core-language specification and validator | QSM-0.9 | done | Merged; 223 validator tests. Guile and Racket checked without their installations |
+| QSM-0.11 | Ratchet counters: warnings, lint, coverage | QSM-0.3 | in-progress | Merged in part: warning count and `sb-cover` report. sblint and Mallet not tried: installing them needs approval |
 | QSM-0.12 | Differential and generative testing | QSM-0.3 | done | O0 and O2 checked with upstream oracles. Fixed Chez run in CI. |
 | QSM-0.13 | SBCL arm64 CLOSURE-INIT: prepare the upstream report | — | todo | Can start at once. Copy, never move, the note in `tmp/`. The human files it |
 | QSM-0.14 | Portable runtime load on installed hosts | — | done | Merged; four-host smoke passed |
 | QSM-0.15 | Verify the public report APIs on installed Lisp hosts | QSM-0.14 | done | SBCL, ECL and ABCL passed. CCL compiler limitation recorded. |
 | QSM-0.16 | Linux: saving an executable never finishes | QSM-0.1 | done | Merged; CLI 54/54 on x86-64 Linux. This is what used up CI's 60 minutes |
-| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.16 | todo | Needs the human's push for CI evidence |
+| QSM-0.17 | A program's variable that starts as `#f` | QSM-0.10 | done | Merged; `(let ((x #f)) (display x) (set! x 1) x)` raised an error at every optimizer level |
+| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.17 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
 

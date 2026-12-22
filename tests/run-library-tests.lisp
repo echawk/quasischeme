@@ -160,6 +160,42 @@ program after them, through psyntax; return the program's last value."
   "(import (scheme base)) (let () (define (f) (k x)) (define (k z) z) (define x 1) (define y (f)) y)"
   "1")
 
+;;; A program's own variables that start as #f have the shape a body of
+;;; definitions is expanded to, but are #f until they are set (QSM-0.17)
+(deftest "let: a variable that starts as #f, read before it is set" (r7)
+  "(import (scheme base)) (let ((x #f)) (let ((before (list x))) (set! x 1) (list before x)))"
+  "((#f) 1)")
+(deftest "let: the same, read by the body's first expression" (r7)
+  "(import (scheme base)) (let ((x #f) (seen '())) (set! seen (cons x seen)) (set! x 1) (set! seen (cons x seen)) seen)"
+  "(1 #f)")
+(deftest "let: a list of a variable not yet set, then one of its value" (r7)
+  "(import (scheme base)) (let ((x #f) (y #f)) (set! y (list x)) (set! x 1) (list x y))"
+  "(1 (#f))")
+(deftest "let: a variable tested, then set to a procedure" (r7)
+  "(import (scheme base)) (let ((f #f) (r #f)) (set! r (if f (f) 'none)) (set! f (lambda () 'some)) (list r (f)))"
+  "(none some)")
+(deftest "let: the variable itself kept, then set to a procedure" (r7)
+  "(import (scheme base)) (let ((f #f) (kept #f)) (set! kept (vector f)) (set! f (lambda () 1)) (list kept (f)))"
+  "(#(#f) 1)")
+(deftest "let: read by another procedure, called before and after" (r7)
+  "(import (scheme base)) (let ((x #f) (get #f) (a #f)) (set! get (lambda () x)) (set! a (get)) (set! x 1) (list a (get)))"
+  "(#f 1)")
+(deftest "let: a variable set from itself" (r7)
+  "(import (scheme base)) (let ((x #f)) (set! x (cons 1 x)) x)"
+  "(1 . #f)")
+(deftest "let: a continuation that comes back to before the assignment" (r7)
+  "(import (scheme base)) (let ((x #f) (k #f) (seen '())) (call/cc (lambda (c) (set! k c))) (set! seen (cons x seen)) (set! x (+ 1 (length seen))) (if (< x 4) (k #f)) (list x seen))"
+  "(4 (3 2 #f))")
+(deftest "let: variables of which only one is read early" (r7)
+  "(import (scheme base)) (let ((even #f) (odd #f) (n #f)) (set! even (lambda (i) (or (= i 0) (odd (- i 1))))) (set! odd (lambda (i) (and (> i 0) (even (- i 1))))) (let ((m n)) (set! n (even 10)) (list m n)))"
+  "(#f #t)")
+(deftest "let: in R6RS too" (r6)
+  "(import (rnrs)) (let ((x #f)) (let ((y (not x))) (set! x 2) (list x y)))"
+  "(2 #t)")
+(deftest "define: a variable defined as #f, then set" (r7)
+  "(import (scheme base)) (let () (define x #f) (define y (list x)) (set! x 1) (list x y))"
+  "(1 (#f))")
+
 (deftest "cond-expand in library declarations" (r7)
   "(define-library (test ce)
      (export which)

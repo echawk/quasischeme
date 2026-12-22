@@ -395,11 +395,31 @@ circular, R7RS 2.4)."
 ;;;    variables in an init, in a procedure there included, checks a flag
 ;;;    set once all of them have been evaluated.
 
+;;;
+;;; psyntax gives the variables of a body of definitions a placeholder of
+;;; their own, LETREC*-PLACEHOLDER-P.  LETREC-CHECKS leaves them '#f, and
+;;; the passes after it take ((lambda (v ...) (begin (set! v init) ...))
+;;; '#f ...) for definitions, none of which is read before it is made.
+;;; A program's (let ((v #f) ...) (set! v init) ...) is as good as one
+;;; when the same analysis finds no such read (R5RS's letrec macro makes
+;;; these, and Guile's compiler).  When it finds one, the value read is
+;;; #f and no error: the variables read are bound to (begin '#f), which
+;;; those passes leave alone (QSM-0.17).
+
+(defun letrec*-placeholder-p (x)
+  "Whether X is what psyntax binds a body's variables to before their
+definitions (build-letrec*, vendor/psyntax/psyntax/builders.ss)."
+  (and (consp x) (consp (cdr x)) (symbolp (car x)) (string= (symbol-name (car x)) "QUOTE")
+       (symbolp (cadr x)) (string= (symbol-name (cadr x)) "%LETREC*-UNDEFINED")))
+
+(defun false-form-p (x)
+  (and (consp x) (consp (cdr x)) (symbolp (car x)) (string= (symbol-name (car x)) "QUOTE")
+       (eq (cadr x) qs:false)))
+
 (defun letrec-checks (form)
   (labels ((keyword-p (x name) (and (symbolp x) (string= (symbol-name x) name)))
 	   (quote-p (x) (and (consp x) (keyword-p (car x) "QUOTE")))
 	   (lambda-p (x) (and (consp x) (keyword-p (car x) "LAMBDA")))
-	   (false-p (x) (and (quote-p x) (eq (cadr x) qs:false)))
 	   (set-p (s vars) (and (consp s) (keyword-p (car s) "SET!") (consp (cdr s)) (consp (cddr s))
 				(member (cadr s) vars)))
 	   (flag-for (v) (sym (format nil "~A%defined" (qs:scheme-symbol-name v))))
@@ -468,12 +488,14 @@ circular, R7RS 2.4)."
 	     (when (and (lambda-p (car e)) (consp (cdr (car e))) (consp (cddr (car e)))
 			(null (cdddr (car e))))
 	       (let* ((vars (cadr (car e))) (body (caddr (car e))) (args (cdr e))
+		      (definitions-p (every #'letrec*-placeholder-p args))
+		      (false (list (sym "quote") qs:false))
 		      (statements (if (and (consp body) (keyword-p (car body) "BEGIN"))
 				      (cdr body)
 				      (list body))))
 		 (when (and (listp vars) vars (null (cdr (last vars)))
 			    (= (length vars) (length args))
-			    (every #'false-p args))
+			    (or definitions-p (every #'false-form-p args)))
 		   (let ((table (make-hash-table :test 'eq))
 			 (index (make-hash-table :test 'eq))	; v -> where it's defined
 			 (lambdas (make-hash-table :test 'eq))	; v -> its lambda, if it's defined by one
@@ -544,7 +566,18 @@ circular, R7RS 2.4)."
 				  (declare (ignore k))
 				  (dolist (v vs) (unless (assoc v checked) (push (cons v (flag-for v)) checked))))
 				danger)
-		       (when checked
+		       (cond
+			((and checked (not definitions-p))
+			 ;; a program's own (let ((x #f) ...) ...), whose x may
+			 ;; be read, as #f, before it is set
+			 (let ((read (remove-if-not (lambda (v) (assoc v checked)) vars))
+			       (rest (remove-if (lambda (v) (assoc v checked)) vars)))
+			   `((,(caar e) ,read
+			      ,(if rest
+				   `((,(caar e) ,rest ,body) ,@(mapcar (constantly false) rest))
+				   body))
+			     ,@(mapcar (constantly (list (sym "begin") false)) read))))
+			(checked
 			 (let ((new '()))
 			   (flet ((flags-of (key) (remove-if-not (lambda (c) (member (car c) (gethash key danger))) checked)))
 			     (loop for s in statements for j from 0
@@ -564,8 +597,10 @@ circular, R7RS 2.4)."
 			   ;; its definition and bind it there, after its checks
 			   `((,(caar e) ,(mapcar #'cdr checked)
 			      ((,(caar e) ,vars (,(sym "begin") ,@(nreverse new)))
-			       ,@args))
-			     ,@(mapcar (lambda (c) (declare (ignore c)) `(,(sym "quote") ,qs:false)) checked))))))))))
+			       ,@(mapcar (constantly false) args)))
+			     ,@(mapcar (constantly false) checked))))
+			(definitions-p
+			 `(,(car e) ,@(mapcar (constantly false) args))))))))))
 	   (letrec-checked (e)
 	     (when (and (keyword-p (car e) "LETREC") (consp (cdr e)) (listp (cadr e)) (cadr e)
 			(every (lambda (b) (and (consp b) (consp (cdr b)))) (cadr e))
@@ -594,7 +629,6 @@ circular, R7RS 2.4)."
     (labels ((keyword-p (x name) (and (symbolp x) (string= (symbol-name x) name)))
 	     (quote-p (x) (and (consp x) (keyword-p (car x) "QUOTE")))
 	     (lambda-p (x) (and (consp x) (keyword-p (car x) "LAMBDA")))
-	     (false-p (x) (and (quote-p x) (eq (cadr x) qs:false)))
 	     (count-assignments (e)
 	       (cond ((atom e))
 		     ((quote-p e))
@@ -627,7 +661,7 @@ circular, R7RS 2.4)."
 					(list body))))
 		   (when (and (listp vars) (null (cdr (last vars)))
 			      (= (length vars) (length args))
-			      (every #'false-p args))
+			      (every #'false-form-p args))
 		     (let* ((definitions (remove-if-not (lambda (s) (definition-p s vars)) statements))
 			    (definitions (and (<= (tree-size definitions) *letrec-definitions-limit*)
 					      definitions))
@@ -702,14 +736,13 @@ that body, as (let () ...) is; or FORM if it has no such body."
   (setq *hoisted-procedures* '())
   (labels ((keyword-p (x name) (and (symbolp x) (string= (symbol-name x) name)))
 	   (lambda-p (x) (and (consp x) (keyword-p (car x) "LAMBDA")))
-	   (false-p (x) (and (consp x) (keyword-p (car x) "QUOTE") (eq (cadr x) qs:false)))
 	   (body-form-p (e)
 	     ;; ((lambda (v ...) body) '#f ...)
 	     (and (consp e) (lambda-p (car e)) (consp (cdr (car e))) (consp (cddr (car e)))
 		  (null (cdddr (car e)))
 		  (listp (cadr (car e))) (null (cdr (last (cadr (car e)))))
 		  (= (length (cadr (car e))) (length (cdr e)))
-		  (every #'false-p (cdr e))))
+		  (or (every #'letrec*-placeholder-p (cdr e)) (every #'false-form-p (cdr e)))))
 	   (count-assignments (e table)
 	     (cond ((atom e))
 		   ((keyword-p (car e) "QUOTE"))
@@ -731,9 +764,14 @@ that body, as (let () ...) is; or FORM if it has no such body."
 		    (statements (if (and (consp body) (keyword-p (car body) "BEGIN")) (cdr body) (list body)))
 		    (counts (make-hash-table :test 'eq)))
 	       (count-assignments e counts)
-	       (let ((defined (loop for s in statements
-				    when (and (consp s) (keyword-p (car s) "SET!") (member (cadr s) vars)
-					      (lambda-p (caddr s)) (= (gethash (cadr s) counts 0) 1))
+	       (let ((defined (loop with definitions-p = (every #'letrec*-placeholder-p (cdr e))
+				    for s in statements
+				    for definition-p = (and (consp s) (keyword-p (car s) "SET!") (member (cadr s) vars)
+							    (lambda-p (caddr s)))
+				    ;; a program's own let: only while nothing has run
+				    ;; that could read one of its variables, still #f
+				    while (or definitions-p definition-p)
+				    when (and definition-p (= (gethash (cadr s) counts 0) 1))
 				      collect (cadr s))))
 		 (setq *hoisted-procedures* (append defined *hoisted-procedures*))
 		 `(,@(loop for v in vars unless (member v defined)

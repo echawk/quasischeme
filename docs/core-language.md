@@ -10,7 +10,7 @@ name a primitive. It is an S-expression language of ordinary conses,
 symbols and data, not a set of structures.
 
 This describes the forms that enter the back end at `qsx:host-eval`
-([src/psyntax.lisp:894](../src/psyntax.lisp#L894)) and at its three
+([src/psyntax.lisp:932](../src/psyntax.lisp#L932)) and at its three
 siblings, which translate a form without running it: compiled programs
 and Guile modules ([src/compiled-files.lisp:47](../src/compiled-files.lisp#L47)),
 cached libraries ([src/library-cache.lisp:401](../src/library-cache.lisp#L401)),
@@ -67,7 +67,7 @@ Two things the table leaves to say:
   continuation transform keeps the order when it splits a call
   ([operands](../src/continuations.lisp#L2715)).
 - **A top-level `begin` is a sequence of forms**, each compiled and run
-  before the next ([host-eval-1](../src/psyntax.lisp#L1065)). It may be
+  before the next ([host-eval-1](../src/psyntax.lisp#L1103)). It may be
   empty: that is what psyntax makes of a form that only defines syntax.
   An empty `begin` elsewhere is an error.
 
@@ -128,7 +128,7 @@ error, detected as it runs.
   and needs no check. A `letrec` of only lambdas, none assigned, becomes
   a Lisp `labels`, whose calls are direct.
 - Otherwise the back end adds the checks itself, before any other pass
-  ([letrec-checks](../src/psyntax.lisp#L398)): a flag set when the
+  ([letrec-checks](../src/psyntax.lisp#L419)): a flag set when the
   variables are defined, and `(%letrec-check flag value 'v)` at a
   reference that might come sooner. `%letrec-check` is an ordinary host
   procedure ([src/psyntax.lisp:126](../src/psyntax.lisp#L126)). Racket
@@ -142,21 +142,24 @@ There is **no `letrec*`**. A body of definitions, R6RS's `letrec*`, is
 written as a call:
 
 ```scheme
-((lambda (f x) (begin (set! f (lambda (n) ...)) (set! x (f 1)) body)) '#f '#f)
+((lambda (f x) (begin (set! f (lambda (n) ...)) (set! x (f 1)) body))
+ '%letrec*-undefined '%letrec*-undefined)
 ```
 
-A `lambda` called at once with every argument `'#f`, whose body is a
-sequence that assigns its variables, is read as a `letrec*`. The back end
-checks references that might come before an assignment, as above, and
-binds the variables assigned once, to a `lambda`, with a `letrec`
-([definitions-as-letrec](../src/psyntax.lisp#L591)). So a reference to
-such a variable before its assignment is an error, and doesn't give `#f`.
+A `lambda` called at once with every argument the placeholder
+`'%letrec*-undefined`, whose body is a sequence that assigns its
+variables, is a `letrec*`. The back end checks references that might
+come before an assignment, as above, and then binds the variables
+assigned once, to a `lambda`, with a `letrec`
+([letrec-checks](../src/psyntax.lisp#L419), [definitions-as-letrec](../src/psyntax.lisp#L626)). So a
+reference to such a variable before its assignment is an error.
 
-**This reading is ambiguous, and wrong for some programs.** A program's
-own `(let ((x #f)) (display x) (set! x 1) x)` expands to the same shape,
-and today raises "attempt to reference undefined variable x" instead of
-printing `#f` (notes/QSM-0.10.md). A placeholder that no program can
-write would tell the two apart.
+**With `'#f` in place of the placeholder it is a program's own `let`**,
+and a variable read before it is set is `#f`. When the same analysis
+finds that no variable can be read so, the two mean the same, and the
+form is compiled as the `letrec*` is. Until 2026-12-22 psyntax used
+`'#f` for both, and `(let ((x #f)) (display x) (set! x 1) x)` raised
+"attempt to reference undefined variable x" (QSM-0.17).
 
 Front ends that check for themselves pass a private "unassigned" object
 in place of `'#f`: Guile, with `%guile-assigned` at each early reference
@@ -215,7 +218,7 @@ written for and is itself bootstrapped with. They aren't core, because
 the passes before it would take `(let ((x '1)) x)` for a call. Two
 definitions of the runtime use them, `$delay` and `$delay-force`, and
 skip `host-eval` for that reason
-([src/psyntax.lisp:1585](../src/psyntax.lisp#L1585),
+([src/psyntax.lisp:1623](../src/psyntax.lisp#L1623),
 [src/r7rs/front.lisp:573](../src/r7rs/front.lisp#L573)).
 
 ## Differences from R4RS and R5RS

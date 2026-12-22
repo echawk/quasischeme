@@ -81,6 +81,10 @@ Each is marked `QUASISCHEME:` in the source.
   the `$core-rtd` bindings go to `$all` (the original leaves this to each
   port), and `$delay`, which `delay` now expands into.
 
+* A body's variables are bound to `'%letrec*-undefined` before their
+  definitions, not `'#f` (`build-letrec*`), so that `src/psyntax.lisp`
+  can tell a body of definitions from a program's `(let ((x #f)) ...)`.
+
 **Continuations**
 
 * `guard` re-enters its handler's continuation to re-raise when no

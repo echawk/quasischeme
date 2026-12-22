@@ -133,7 +133,9 @@
         (else
          (if-wants-letrec*
           `(letrec* ,(map list vars val-exps) ,body-exp)
-          (build-let ae vars (map (lambda (x) (build-data ae #f)) vars)
+          ;; QUASISCHEME: a placeholder of their own, not #f, which a
+          ;; program's (let ((x #f)) (f x) (set! x 1) x) has too
+          (build-let ae vars (map (lambda (x) (build-data ae '%letrec*-undefined)) vars)
             (build-sequence ae
               (append
                 (map (lambda (lhs rhs) 
