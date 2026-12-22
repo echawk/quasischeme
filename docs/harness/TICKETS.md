@@ -45,7 +45,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.8 | CI host matrix (smoke) | QSM-0.1, QSM-0.7 | todo | Verify 40ants/setup-lisp or install ECL and CCL directly |
 | QSM-0.9 | Pipeline and IR document | — | done | Compiler trace and source references verified. |
 | QSM-0.10 | Core-language specification and validator | QSM-0.9 | todo | Quotes `ideas.md` |
-| QSM-0.11 | Ratchet counters: warnings, lint, coverage | QSM-0.3 | todo | Verify sblint, Mallet, sb-cover |
+| QSM-0.11 | Ratchet counters: warnings, lint, coverage | QSM-0.3 | review | Warning count and `sb-cover` report done. sblint and Mallet not tried: installing them needs approval |
 | QSM-0.12 | Differential and generative testing | QSM-0.3 | done | O0 and O2 checked with upstream oracles. Fixed Chez run in CI. |
 | QSM-0.13 | SBCL arm64 CLOSURE-INIT: prepare the upstream report | — | todo | Can start at once. Copy, never move, the note in `tmp/`. The human files it |
 | QSM-0.14 | Portable runtime load on installed hosts | — | done | Merged; four-host smoke passed |

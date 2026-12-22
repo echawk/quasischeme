@@ -187,7 +187,7 @@ class CheckTests(unittest.TestCase):
         self.root = Path(scratch.name)
         for folder in ("scripts", "tests", "docs/harness", "bin"):
             (self.root / folder).mkdir(parents=True)
-        for filename in ("cap", "check.sh", "check.py", "sbcl_refs.py"):
+        for filename in ("cap", "check.sh", "check.py", "sbcl_refs.py", "warnings.lisp"):
             shutil.copy2(ROOT / "scripts" / filename, self.root / "scripts")
         (self.root / "docs/harness/baseline.md").write_text(
             '# Baseline\n\n' + '```json\n{"sbcl": {"syntax-case": 17}}\n```\n'
@@ -201,16 +201,39 @@ class CheckTests(unittest.TestCase):
             '"$QUASISCHEME_LIBRARY_CACHE_DIRECTORY" "$QUASISCHEME_GUILE_CACHE_DIRECTORY"; do\n'
             '  case $dir in "$PWD"/build/check/*) ;; *) exit 97 ;; esac\n'
             'done\n'
-            'for arg; do case $arg in *-tests.lisp) cat "$arg"; exit ;; esac; done\n'
+            'for arg; do case $arg in\n'
+            '  *-tests.lisp) cat "$arg"; exit ;;\n'
+            '  */scripts/warnings.lisp) cat warnings.out; exit ;;\n'
+            'esac; done\n'
             'exit 98\n'
         )
         host.chmod(0o755)
+        self.warnings({"src/a.lisp": (1, 2)})
         for name in ("ecl", "ccl"):
             (self.root / "bin" / name).symlink_to("sbcl")
         self.env = dict(os.environ, PATH=f"{host.parent}:{os.environ['PATH']}")
 
     def runner(self, name):
         return self.root / f"tests/run-{name}-tests.lisp"
+
+    def warnings(self, files, platform="sbcl-9.9.9-test-os"):
+        """What scripts/warnings.lisp prints for FILES, {name: (warnings, style-warnings)}."""
+        lines = [f"{kind} {name}:{n + 1} in DEFUN F: message {n}"
+                 for name, counts in files.items()
+                 for kind, count in zip(("warning", "style-warning"), counts) for n in range(count)]
+        lines += [f"{name}: {w} warnings, {s} style-warnings" for name, (w, s) in files.items()]
+        w, s = (sum(counts[i] for counts in files.values()) for i in (0, 1))
+        lines.append(f"Compiler warnings: {w} warnings, {s} style-warnings [{platform}]")
+        (self.root / "warnings.out").write_text("\n".join(lines) + "\n")
+
+    def record_warnings(self, entry):
+        (self.root / "docs/harness/baseline.md").write_text(
+            '```json\n{"compiler-warnings": {' + entry + '}, "sbcl": {}}\n```\n')
+
+    def ratchet(self, result):
+        lines = [line for line in result.stdout.splitlines() if line.startswith("RATCHET ")]
+        self.assertEqual(len(lines), 1, result.stdout + result.stderr)
+        return json.loads(lines[0].removeprefix("RATCHET "))
 
     def check(self, *args):
         result = subprocess.run([self.root / "scripts/check.sh", *args],
@@ -248,6 +271,57 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Unguarded SBCL references rose from 0 to 1", result.stderr)
         self.assertEqual(tallies, [])
+
+    def test_warning_count_of_an_unrecorded_platform_passes(self):
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(tallies), 5)
+        ratchet = self.ratchet(result)
+        self.assertEqual(ratchet["status"], "unrecorded")
+        self.assertEqual((ratchet["warnings"], ratchet["style-warnings"]), (1, 2))
+        # The entry it writes is what the baseline takes.
+        entry, = (self.root / "build/check").glob("*/compiler-warnings.json")
+        self.record_warnings(entry.read_text())
+        result, _ = self.check("--quick")
+        self.assertEqual(self.ratchet(result)["status"], "pass", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_warning_count_rise_fails_ratchet(self):
+        self.record_warnings('"sbcl-9.9.9-test-os": {"src/a.lisp": [1, 2], "src/b.lisp": [0, 1]}')
+        for files, limited in (({"src/a.lisp": (2, 1)}, "1 to 2 warnings"),
+                               ({"src/a.lisp": (0, 4)}, "2 to 4 style-warnings")):
+            with self.subTest(files=files):
+                self.warnings(files)
+                result, tallies = self.check("--quick")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(len(tallies), 5)
+                ratchet = self.ratchet(result)
+                self.assertEqual(ratchet["status"], "fail")
+                self.assertEqual(ratchet["limit"], [1, 3])
+                self.assertIn(limited, result.stderr)
+                self.assertIn("warning src/a.lisp:1 in DEFUN F: message 0", result.stderr)
+                self.assertNotIn("src/b.lisp", result.stderr)
+
+    def test_warning_count_fall_asks_for_a_lower_baseline(self):
+        self.record_warnings('"sbcl-9.9.9-test-os": {"src/a.lisp": [2, 2]}')
+        result, _ = self.check("--quick")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ratchet = self.ratchet(result)
+        self.assertEqual(ratchet["status"], "pass")
+        self.assertIn("lower the baseline", ratchet["reason"])
+
+    def test_missing_warning_count_fails(self):
+        (self.root / "warnings.out").write_text("src/a.lisp: 1 warnings, 0 style-warnings\n")
+        result, tallies = self.check("--quick")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.ratchet(result)["status"], "fail")
+        self.assertEqual(len(tallies), 5)
+
+    def test_warnings_are_counted_only_on_sbcl(self):
+        self.record_warnings('"sbcl-9.9.9-test-os": {"src/a.lisp": [0, 0]}')
+        result, _ = self.check("--quick", "--lisp", "ecl")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.ratchet(result)["status"], "skip")
 
     def test_rejects_tracked_home_paths(self):
         subprocess.run(["git", "init", "--quiet", self.root], check=True, timeout=5)
