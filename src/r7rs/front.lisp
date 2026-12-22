@@ -569,8 +569,8 @@ cond-expand.")
   (qsx:defhost "r7rs:interaction-environment" () *interaction-environment*)
   (qsx:defhost "r7rs:eval-at-repl" (form) (eval-at-current-repl form))
   ;; Promises: R7RS's, built natively in the host (delay-force is the
-  ;; R7RS layer's own macro there).
-  (qsx::host-eval (read-scheme "(define ($delay-force thunk) (delay-force (thunk)))")))
+  ;; R7RS layer's own macro there, so this isn't core: not HOST-EVAL).
+  (qsx::host-eval-1 (read-scheme "(define ($delay-force thunk) (delay-force (thunk)))")))
 
 ;;; ------------------------------------------------------------------
 ;;; Programs, files, the REPL

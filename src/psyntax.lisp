@@ -872,10 +872,30 @@ TRANSLATE-CORE makes the compiled function's name."
   (list (car form) (cadr form)
 	(list* (sym "begin") (list (sym "quote") (cons :scheme-name name)) (cddr form))))
 
+(defvar *check-core* nil
+  "True to check that the forms the front ends make are core Scheme
+(CHECK-CORE, src/check-core.lisp): QUASISCHEME_CHECK_CORE=1, read once
+per process.")
+
+(defun read-check-core ()
+  (setq *check-core* (equal (uiop:getenv "QUASISCHEME_CHECK_CORE") "1")))
+
+(read-check-core)
+#+sbcl (pushnew 'read-check-core sb-ext:*init-hooks*)
+#-sbcl (uiop:register-image-restore-hook 'read-check-core nil)
+
+(declaim (inline checked-core))
+(defun checked-core (form)
+  "FORM, a front end's core form about to enter the back end, checked if
+QUASISCHEME_CHECK_CORE=1."
+  (when *check-core* (check-core form))
+  form)
+
 (defun host-eval (form)
   "Translate and evaluate core FORM in *HOST*; a lambda expression by a
 compiled function shared with the others of its shape (see
 CANONICAL-LAMBDA), but a definition's, which is compiled with its name."
+  (checked-core form)
   (let ((name *definition-name*))
     (when (and name (consp form) (symbolp (car form)) (string= (symbol-name (car form)) "LAMBDA")
 	       (consp (cdr form)) (consp (cddr form)))
@@ -1562,9 +1582,10 @@ sources elsewhere (boot/ builds one with Chez Scheme)."
 	   ;; EVAL-R6RS-TOP-LEVEL through this global.  That's enough to
 	   ;; run the build script and get an image that has them.
 	   (host-set! "psyntax:eval-r6rs-top-level" (host-ref "g$747$23171")))))
-;; DELAY expands into ($delay thunk); promises are R7RS's.
-  (host-eval (car (read-scheme-text
-		   "(define ($delay thunk) (delay-force (make-promise (thunk))))")))
+  ;; DELAY expands into ($delay thunk); promises are R7RS's.  (Not
+  ;; HOST-EVAL: the translator's Scheme, with its macro delay-force, not core.)
+  (host-eval-1 (car (read-scheme-text
+		     "(define ($delay thunk) (delay-force (make-promise (thunk))))")))
   (when (boundp (location (sym "psyntax:file-locator")))
     (funcall (host-ref "psyntax:file-locator") #'locate-library-file))
   (when (boundp (location (sym "psyntax:library-locator")))

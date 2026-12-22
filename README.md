@@ -177,6 +177,7 @@ src/continuations.lisp
                      -- full continuations (docs/continuations.md)
 src/cp0.lisp, src/cptypes.lisp, src/cpletrec.lisp, src/cpdx.lisp
                      -- the optimizer (docs/optimizations.md)
+src/check-core.lisp  -- the core language's validator (docs/core-language.md)
 src/sbcl-vops.lisp   -- the optional VOP layer (quasischeme/fast)
 src/library-cache.lisp
                      -- the compiled-library cache
@@ -521,6 +522,8 @@ The big ones; `ROADMAP.md` has the rest, and what 1.0 left out.
 
 [The compiler pipeline](docs/pipeline.md) follows each front end through
 its intermediate representations to executable Common Lisp.
+[The core language](docs/core-language.md) specifies the Scheme every
+front end produces and the back end reads.
 
 Work on QuasiScheme is planned as tickets for coding agents, with
 reviewer gates per milestone. [`docs/harness/roadmap.md`](docs/harness/roadmap.md)

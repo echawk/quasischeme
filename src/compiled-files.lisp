@@ -47,6 +47,7 @@
 (defun translate-top-level (core)
   "CORE's Lisp forms, to be run in order (see RUN-TOP-LEVEL), as
 HOST-EVAL runs it: escape-only, a top-level PROGN is its forms."
+  (checked-core core)
   (labels ((head-p (form name)
 	     (and (consp form) (symbolp (car form)) (string= (symbol-name (car form)) name)))
 	   (split (form)
