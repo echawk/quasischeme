@@ -258,6 +258,42 @@ checks of the pattern string and of the number of arguments first."
       (setf (struct-field exn 0) (concatenate 'string who ": " (exn-message exn))))
     exn))
 
+(defparameter *assertion-predicates*
+  '(("not a flonum" . "flonum?") ("not a fixnum" . "fixnum?") ("not an exact integer" . "exact-integer?")
+    ("not an flvector" . "flvector?") ("not a bytevector" . "bytes?") ("not a string" . "string?")
+    ("not a real number" . "real?") ("not a procedure" . "procedure?"))
+  "What the host says of a wrong argument -> the predicate Racket names.")
+
+(defun racket-name-of-host (name)
+  "Racket's name for the host procedure NAME (*HOST-ALIASES*): bytes-ref
+for bytevector-u8-ref."
+  (or (loop for (instance . pairs) in (symbol-value '*host-aliases*)
+	    for alias = (and (string/= instance "#%unsafe") (rassoc name pairs :test #'string=))
+	    when alias return (car alias))
+      name))
+
+(defun assertion-exn (c)
+  "The exn:fail:contract for C, an R6RS assertion violation a host
+primitive raised; NIL if C is anything else."
+  (flet ((is (predicate) (truthy (funcall (qsx:host-ref predicate) c)))
+	 (field (accessor) (funcall (qsx:host-ref accessor) c)))
+    (when (is "assertion-violation?")
+      (let* ((who (and (is "who-condition?") (field "condition-who")))
+	     (who (typecase who
+		    (string who)
+		    (symbol (and (not (eq who qs:false)) (rname who)))))
+	     (message (if (is "message-condition?") (field "condition-message") "assertion violation"))
+	     (irritants (if (is "irritants-condition?") (field "condition-irritants") '()))
+	     (expected (cdr (assoc message *assertion-predicates* :test #'equal))))
+	(make-exn "exn:fail:contract"
+		  (format nil "~@[~A: ~]~A" (and who (racket-name-of-host who))
+			  (cond ((and expected irritants)
+				 (format nil "contract violation~%  expected: ~A~%  given: ~A"
+					 expected (error-value->string (first irritants))))
+				((and irritants (member message '("invalid index" "index out of range") :test #'equal))
+				 (format nil "index is out of range~%  index: ~A" (error-value->string (first irritants))))
+				(t (format nil "~A~{~%  ~A~}" message (mapcar #'error-value->string irritants))))))))))
+
 (defun lisp-error-exn-1 (e)
   (typecase e
     (racket-error (make-exn (or (racket-error-type e) "exn:fail:contract") (princ-to-string e)))
@@ -279,6 +315,9 @@ checks of the pattern string and of the number of arguments first."
 			     kind (type-error-datum e) kind shown)
 		     (format nil "index is out of range~%  index: ~A~%  valid range: [0, ~D]~%  ~A: ~A"
 			     (type-error-datum e) (1- (length array)) kind shown)))))
+    ;; a host primitive's own check of its arguments (fl+ of a fixnum)
+    (qs-r7rs::uncaught-raise
+     (or (assertion-exn (qs-r7rs::uncaught-payload e)) (make-exn "exn:fail" (princ-to-string e))))
     (type-error (make-exn "exn:fail:contract"
 			  (format nil "contract violation~%  expected: ~A~%  given: ~A"
 				  (racket-type-name (type-error-expected-type e))

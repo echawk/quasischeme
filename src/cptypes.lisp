@@ -141,13 +141,16 @@ argument type is within, else DEFAULT."
 	  (t +num+)))
   (def ("quotient" "remainder" "modulo") (ts)
     (if (every (lambda (b) (subtype-p b +int+)) ts) +int+ +num+))
+  (def ("bitwise-and" "bitwise-ior" "bitwise-xor" "bitwise-not") (ts)
+    (if (every (lambda (b) (subtype-p b +fix+)) ts) +fix+ +int+))
+  (def "bitwise-arithmetic-shift" (ts) (declare (ignore ts)) +int+)
   (def ("length" "vector-length" "string-length" "bytevector-length" "char->integer"
 	"fx+" "fx-" "fx*" "fxquotient" "fxremainder" "fxmodulo" "fxand" "fxior" "fxxor" "fxnot"
 	"fxabs" "fxmax" "fxmin" "fxdiv" "fxmod" "fxarithmetic-shift" "fxarithmetic-shift-left"
 	"fxarithmetic-shift-right" "bytevector-u8-ref")
       (ts) +fix+)
   (def ("fl+" "fl-" "fl*" "fl/" "flabs" "flmax" "flmin" "flfloor" "flceiling" "flround"
-	"fltruncate" "fixnum->flonum")
+	"fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref")
       (ts) +flo+)
   (def ("cons" "cons*") (ts) +pair+)
   (def "list" (ts) (if ts +pair+ +null+))
@@ -930,7 +933,7 @@ its letrec, and each call of it testing its arguments (see above)."
 
 (defparameter *flonum-result-primitives*
   '("fl+" "fl-" "fl*" "fl/" "flabs" "flmax" "flmin" "flfloor" "flceiling" "flround"
-    "fltruncate" "fixnum->flonum" "%cp-assume-flonum" "%cp-the-flonum"))
+    "fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref" "%cp-assume-flonum" "%cp-the-flonum"))
 
 (defparameter *fixnum-result-primitives*
   '("length" "vector-length" "string-length" "bytevector-length" "char->integer"

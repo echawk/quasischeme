@@ -1,0 +1,23 @@
+contract
+(1 2 3 4 5)
+(#t #t #f #t #f #f #f #t)
+(20 40 #(struct:point 1 20))
+(11 10 #t)
+(contract contract contract contract arity)
+(3 refused)
+(1 7 #(struct:filled 2 7))
+(read 1)
+(#t 1)
+(set 21)
+(21 21 21 5)
+(#t #f 8 contract)
+(#fl(1.0 7.0 3.0) 3 #t #f contract contract contract contract)
+(-0.0 -0.0 +nan.0 +nan.0 3.0 +inf.0 2.5 2.0)
+(9 3 contract)
+(1180591620717411303424 18446744073709551617 -6 -1 1180591620717411303424 2 -3 #t #t contract)
+(2.5 -1/2 contract #t #f)
+(unbox 1)
+(1 1 #t contract)
+#"a\377bsym\316\273-12\200\n"
+6000000
+(0)

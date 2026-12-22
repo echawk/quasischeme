@@ -20,6 +20,7 @@
   (install-stubs)
   (install-arity-masks)
   (install-host-globals)
+  (install-racket-inline-primitives)
   (prune-extra-primitives))
 
 ;;; ------------------------------------------------------------------

@@ -526,7 +526,22 @@ writes straight to the port (compiled code writes its bytes so)."
   *void*)
 
 (defnative "write" (x &optional port) () (write-with-mode x port qs:true :write))
-(defnative "display" (x &optional port) () (write-with-mode x port qs:false :display))
+;;; What programs display most needs none of the printer's parameters: a
+;;; string is its characters, a byte string its bytes (which needn't be
+;;; UTF-8), a fixnum its digits.
+(defun displayed-directly (x)
+  "X's characters or bytes as displayed, if it's a string, a byte string
+or a fixnum; else NIL."
+  (typecase x
+    (string x)
+    ((simple-array (unsigned-byte 8) (*)) x)
+    (fixnum (let ((*print-base* 10) (*print-radix* nil)) (princ-to-string x)))))
+
+(defnative "display" (x &optional port) ()
+  (let ((direct (displayed-directly x)))
+    (cond ((null direct) (write-with-mode x port qs:false :display))
+	  ((stringp direct) (port-write-string direct port "display") *void*)
+	  (t (port-write-bytes direct port "display") *void*))))
 (defnative "print" (x &optional port (quote-depth 0)) ()
   (unless (member quote-depth '(0 1))
     (contract-error "print" "(or/c 0 1)" quote-depth))
@@ -537,7 +552,13 @@ writes straight to the port (compiled code writes its bytes so)."
 (defnative "writeln" (x &optional port) ()
   (to-port port (lambda (s) (print-value x s :write) (terpri s))))
 (defnative "displayln" (x &optional port) ()
-  (to-port port (lambda (s) (print-value x s :display) (terpri s))))
+  ;; one write, as Racket's, whatever X is
+  (let ((direct (displayed-directly x)))
+    (cond ((null direct) (to-port port (lambda (s) (print-value x s :display) (terpri s))))
+	  ((stringp direct)
+	   (port-write-string (concatenate 'string direct '(#\Newline)) port "displayln") *void*)
+	  (t (port-write-bytes (concatenate '(simple-array (unsigned-byte 8) (*)) direct '(10)) port "displayln")
+	     *void*))))
 (defnative "println" (x &optional port) ()
   (to-port port (lambda (s) (print-quoted x s) (terpri s))))
 

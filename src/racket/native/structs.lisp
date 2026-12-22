@@ -28,6 +28,7 @@
   prefab-key
   accessor mutator			; the general ones make-struct-type returned
   proc-spec				; prop:procedure's value: a field index or a procedure
+  (simple nil)				; how many fields the constructor takes and only stores
   (class nil))				; later: the SBCL class its instances are
 
 (defmethod print-object ((x struct-type) stream)
@@ -408,7 +409,10 @@ numbers of arguments."
       (let ((constructor (constructor type))
 	    (predicate (lambda (x) (bool (and (struct-instance-p x) (subtype-p (struct-of-type x) type))))))
 	(setf (struct-type-accessor type) accessor
-	      (struct-type-mutator type) mutator)
+	      (struct-type-mutator type) mutator
+	      ;; then compiled code can do the constructor's work (RACKET:PLAIN-NEW)
+	      (struct-type-simple type) (and (simple-type-p type) (null (applicable-procedure type))
+					     (struct-type-total type)))
 	;; their names, as Racket's: make-NAME (or the constructor name),
 	;; NAME?, NAME-ref, NAME-set!
 	(flet ((named (f s) (setf (gethash f *renamed-procedures*) (rsym s)))
