@@ -103,7 +103,7 @@ warnings. On a platform without an entry it reports the count and
 passes. The log directory's `compiler-warnings.json` holds the entry to
 paste here, for a new platform or after a count falls.
 
-On 2026-12-22 x86-64 Linux had 65 WARNINGs and 355 STYLE-WARNINGs, 107
+On 2026-12-22 x86-64 Linux had 64 WARNINGs and 347 STYLE-WARNINGs, 107
 of them in code generated while building and the rest in 68 files. A cold
 build and a warm one gave the same list, and SBCL's own summary the same
 totals. The arm64 macOS entry is still to be recorded, on that machine:
@@ -119,14 +119,14 @@ scripts/cap 480 sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
   "compiler-warnings": {
     "sbcl-2.6.10-x86-64-linux": {
       "(generated code)": [0, 107], "src/alpha.qso": [0, 3], "src/builtin.qso": [0, 1],
-      "src/chez/chez.lisp": [4, 0], "src/chez/host.lisp": [4, 6], "src/classes.qso": [0, 1],
+      "src/chez/chez.lisp": [4, 0], "src/chez/host.lisp": [4, 2], "src/classes.qso": [0, 1],
       "src/classify.qso": [0, 51], "src/closed.qso": [0, 1], "src/continuations.lisp": [7, 1],
       "src/core.lisp": [0, 1], "src/cp0.lisp": [2, 0], "src/cptypes.lisp": [1, 0],
       "src/derive.qso": [0, 2], "src/emit.qso": [0, 4], "src/eval.lisp": [0, 1],
       "src/form.qso": [0, 7], "src/generate.qso": [0, 6], "src/guile/arrays.lisp": [0, 5],
       "src/guile/boot.lisp": [2, 1], "src/guile/cache.lisp": [2, 1],
       "src/guile/compile.lisp": [3, 1], "src/guile/goops.lisp": [2, 0],
-      "src/guile/ports.lisp": [0, 2], "src/guile/primitives.lisp": [8, 1],
+      "src/guile/ports.lisp": [0, 2], "src/guile/primitives.lisp": [7, 1],
       "src/guile/runtime.lisp": [1, 3], "src/guile/sockets.lisp": [0, 1],
       "src/guile/stacks.lisp": [0, 1], "src/guile/vm-vops.lisp": [2, 0],
       "src/guile/vm.lisp": [0, 6], "src/libguile/impl.lisp": [1, 0], "src/list.qso": [0, 1],
@@ -143,7 +143,7 @@ scripts/cap 480 sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
       "src/racket/native/regexp.lisp": [0, 3], "src/racket/native/structs.lisp": [3, 2],
       "src/racket/native/threads.lisp": [0, 2], "src/racket/reader.lisp": [0, 2],
       "src/read.qso": [0, 20], "src/reify.qso": [0, 2], "src/repl/repl.lisp": [4, 0],
-      "src/rts.lisp": [0, 6], "src/rules.qso": [0, 1], "src/sbcl-compiler.lisp": [0, 2],
+      "src/rts.lisp": [0, 2], "src/rules.qso": [0, 1], "src/sbcl-compiler.lisp": [0, 2],
       "src/schemify.qso": [0, 1], "src/ssig.qso": [0, 1], "src/strategy.qso": [0, 1],
       "src/translate.qso": [0, 1], "src/version.qso": [0, 1], "src/write.qso": [0, 2]
     }

@@ -2443,7 +2443,7 @@ true (the predicate's value) if it matches."
   *unspecified*)
 
 (defguile "getsid" (pid) (check-c "getsid" (cffi:foreign-funcall "getsid" :int pid :int)))
-(defguile "setsid" () (check-c "setsid" (cffi:foreign-funcall "setsid" :int :int)))
+(defguile "setsid" () (check-c "setsid" (cffi:foreign-funcall "setsid" :int)))
 (defguile "setpgid" (pid pgid)
   (check-c "setpgid" (cffi:foreign-funcall "setpgid" :int pid :int pgid :int))
   *unspecified*)

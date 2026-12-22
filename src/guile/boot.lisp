@@ -1145,6 +1145,8 @@ not with Guile's behaviour.")
 				       "i18n" "current-time" "delay" "threads" "char-ready?" "system")))
     (def "%exception-handler" (make-fluid* qs:false t))
     (def "%exception-epoch" (make-fluid* 1))
+    ;; Guile 3.0.9's boot-9.scm has this one in place of the epoch
+    (def "%active-exception-handlers" (make-fluid* qs:false t))
     (def "%init-exceptions!" (lambda (&rest types) (declare (ignore types)) *unspecified*))
     (def "%read-hash-procedures" (setq *read-hash-fluid* (make-fluid* '())))
     (def "read-hash-extend" (install-read-hash-extend))

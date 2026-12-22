@@ -252,6 +252,318 @@
 				    (first info)
 				    (second info))))))))))))))
 
+;;;; ASSIGNMENT-GROUP (sbcl/sbcl at tag sbcl-2.6.10, src/compiler/locall.lisp)
+;;;;
+;;;; New in 2.6.10: the functions that tail call each other and could be
+;;;; made one function's labels are found for each function, by going over
+;;;; the list of those found so far until none is added, with MEMQ: cubic
+;;;; in their number.  800 local functions calling each other (a state
+;;;; machine, a parser, the Gabriel benchmark takr2) took 30 s of a
+;;;; compilation of 31.  The same set, each function visited once.  Only on
+;;;; 2.6.10 itself: BLOCK-DELETE-P is a macro SBCL's image doesn't keep, so
+;;;; its bit is written here (src/compiler/node.lisp there).
+;;;; tests/run-sbcl-tests.lisp times such a form, so a later SBCL that
+;;;; needs this again fails there.
+
+#+sbcl
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *qs-deleted-kind*
+    (loop for i below 32
+	  when (equal (decode-functional-kind-attributes (ash 1 i)) '(deleted))
+	    return (ash 1 i)))
+  (when (and *qs-deleted-kind*
+	     (let ((version (lisp-implementation-version)))
+	       (or (string= version "2.6.10")
+		   (and (> (length version) 7) (string= version "2.6.10." :end1 7))))
+	     (fboundp 'assignment-group)
+	     (equal (mapcar #'princ-to-string (sb-kernel:%fun-lambda-list #'assignment-group)) '("FUN")))
+    (pushnew :quasischeme-sbcl-2.6.10 *features*)))
+
+#+(and sbcl quasischeme-sbcl-2.6.10)
+(sb-ext:without-package-locks
+  (handler-bind ((warning #'muffle-warning))
+    (defun assignment-group (fun)
+      (declare (type clambda fun))
+      (labels ((deleted-p (node)	; NODE-TO-BE-DELETED-P
+		 (let ((block (ctran-block (node-prev node))))
+		   (or (logtest 8 (block-flags block)) ; BLOCK-DELETE-P
+		       (logtest (functional-kind (block-home-lambda block)) *qs-deleted-kind*))))
+	       (tail-callers (called)
+		 ;; the candidates that CALLED is tail called from, each once
+		 (let ((homes '()))
+		   (dolist (ref (leaf-refs called) homes)
+		     (let ((dest (node-dest ref)))
+		       (when (and dest (node-tail-p dest) (not (deleted-p ref)) (not (deleted-p dest)))
+			 (let ((home (node-home-lambda ref)))
+			   (when (assignment-candidate-p home)
+			     (pushnew home homes :test #'eq)))))))))
+	(let ((direct (tail-callers fun)))
+	  (if (null (remove fun direct :test #'eq))
+	      (list fun)
+	      (let ((callees (make-hash-table :test 'eq)) ; what reaches FUN -> those of it that it tail calls
+		    (work (list fun)))
+		(setf (gethash fun callees) '())
+		(loop while work
+		      do (let ((called (pop work)))
+			   (dolist (home (if (eq called fun) direct (tail-callers called)))
+			     (unless (nth-value 1 (gethash home callees))
+			       (setf (gethash home callees) '())
+			       (push home work))
+			     (push called (gethash home callees)))))
+		;; those that FUN reaches in turn
+		(let ((group (list fun)) (seen (make-hash-table :test 'eq)))
+		  (setf (gethash fun seen) t
+			work (list fun))
+		  (loop while work
+			do (dolist (called (gethash (pop work) callees))
+			     (unless (gethash called seen)
+			       (setf (gethash called seen) t)
+			       (push called group)
+			       (push called work))))
+		  group))))))))
+
+;;;; SELECT-TAGGING and MAP-ALL-DESTS as 2.6.10 has them (src/compiler/
+;;;; select-tagging.lisp and ir1util.lisp at tag sbcl-2.6.10), with sets for
+;;;; their lists as above: 50 procedures calling each other three times each
+;;;; (takr2, with 100, took minutes in Racket mode) spent 91% of their
+;;;; compilation in MEMQ here.  The analysis follows each choice's
+;;;; variables through every call they are passed to, though, so its work
+;;;; still grows with the square of a component whose variables are all
+;;;; each other's: past *QS-TAGGING-BUDGET* steps it's given up, and every
+;;;; choice made the tagged operation, right for Scheme's numbers.
+
+#+(and sbcl quasischeme-sbcl-2.6.10)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *qs-external-kind*
+    (loop for i below 32
+	  when (equal (decode-functional-kind-attributes (ash 1 i)) '(external))
+	    return (ash 1 i)))
+  (defvar *qs-tagging-budget* nil
+    "How many more nodes SELECT-TAGGING may go through in a component; NIL
+outside it.")
+  (declaim (type (or null fixnum) *qs-tagging-budget*))
+  ;; a set of objects: a list, made a hash table past 32 members
+  (defmacro qs-with-set ((member-p note) &body body)
+    (let ((list (gensym "LIST")) (table (gensym "TABLE")) (n (gensym "N")))
+      `(let ((,list '()) (,table nil) (,n 0))
+	 (declare (fixnum ,n))
+	 (flet ((,member-p (x) (if ,table (gethash x ,table) (memq x ,list)))
+		(,note (x)
+		  (cond (,table (setf (gethash x ,table) t))
+			((< ,n 32) (push x ,list) (incf ,n))
+			(t (setf ,table (make-hash-table :test 'eq))
+			   (dolist (y ,list) (setf (gethash y ,table) t))
+			   (setf (gethash x ,table) t)))))
+	   (declare (ignorable #',member-p #',note))
+	   ,@body)))))
+
+#+(and sbcl quasischeme-sbcl-2.6.10)
+(sb-ext:without-package-locks
+  (handler-bind ((warning #'muffle-warning))
+    (defun map-all-dests (function node &key (nth-value 0) cast)
+      (declare (dynamic-extent function))
+      (qs-with-set (seen-p note-seen)
+	(labels ((call (node lvar nth-value)
+		   (let ((continue (funcall function node lvar nth-value)))
+		     (when continue
+		       (when (valued-node-p node)
+			 (recurse node (if (eq continue t) 0 continue))))))
+		 (recurse-node (node lvar nth-value)
+		   (let ((budget *qs-tagging-budget*))
+		     (when budget
+		       (when (zerop budget) (throw 'qs-tagging-budget nil))
+		       (setq *qs-tagging-budget* (1- budget))))
+		   (cond ((and (combination-p node)
+			       ;; Only the first value is used
+			       (and nth-value (> nth-value 0))))
+			 ((and (basic-combination-p node)
+			       (eq (basic-combination-kind node) :local)
+			       (not (seen-p node)))
+			  (note-seen node)
+			  (let ((fun (combination-lambda node)))
+			    (flet ((map-var (var)
+				     (loop for ref in (leaf-refs var)
+					   do (recurse ref 0))))
+			      (if (logtest (functional-kind fun) *qs-mv-let-kind*)
+				  (if nth-value
+				      (map-var (or (nth nth-value (lambda-vars fun))
+						   (return-from recurse-node)))
+				      (mapc #'map-var (lambda-vars fun)))
+				  (map-var
+				   (nth (qs-position-or-lose lvar (basic-combination-args node))
+					(lambda-vars fun)))))))
+			 ((and (combination-p node)
+			       (lvar-fun-is (combination-fun node) '(values)))
+			  (let* ((next-lvar (node-lvar node))
+				 (next-dest (and next-lvar (lvar-dest next-lvar))))
+			    (when next-dest
+			      (recurse-node next-dest next-lvar
+					    (position lvar (combination-args node))))))
+			 ((and cast (cast-p node))
+			  (recurse node nth-value))
+			 (t
+			  (call node lvar nth-value))))
+		 (recurse (node nth-value)
+		   (let ((lvar (node-lvar node)))
+		     (when lvar
+		       (let ((dest (lvar-dest lvar)))
+			 (recurse-node dest lvar nth-value))))))
+	  (recurse node nth-value))))
+
+    (defun select-tagging (component)
+      (unless (catch 'qs-tagging-budget
+		(let ((*qs-tagging-budget* 2000000))
+		  (qs-select-tagging component)
+		  t))
+	(qs-do-blocks (block component)
+	  (qs-do-nodes (node block)
+	    (when (and (combination-p node) (consp (combination-info node)))
+	      (setf (combination-info node) (first (combination-info node))))))))
+
+    (defun qs-select-tagging (component)
+      (let ((net (make-net)))
+	(qs-do-blocks (block component)
+	  (qs-do-nodes (node block)
+	    (when (and (combination-p node)
+		       (consp (combination-info node)))
+	      (qs-with-set (seen-var-p note-var)
+		(qs-with-set (seen-lvar-p note-lvar)
+		  (let ((any-lvar nil)
+			(result (node-lvar node))
+			(tagged-template (car (combination-info node)))
+			(tagged 0)
+			(untagged 0))
+		    (declare (fixnum tagged untagged))
+		    (labels ((add-lvar (lvar)
+			       (add-edge net lvar node 10)
+			       (add-edge net node lvar 10))
+			     (add-arg-lvar (i lvar both)
+			       (add-edge net lvar node 10)
+			       (when (and both
+					  (> (tagged-template-arg-p lvar i tagged-template) 0))
+				 (add-edge net node lvar (* 10 (boxing-cost lvar)))))
+			     (read-costs (lvar node)
+			       (cond ((combination-p node)
+				      (let ((template (combination-info node)))
+					(cond ((atom template)
+					       (if (vop-info-p template)
+						   (tagged-template-arg-p lvar
+									  (combination-arg-template-position lvar node)
+									  (combination-info node))
+						   (values 1 0)))
+					      ((/= (vop-info-related-args (car template)) -1)
+					       (let ((pos (combination-arg-template-position lvar node)))
+						 (if (logbitp pos (vop-info-related-args (car template)))
+						     (values 0 0)
+						     (tagged-template-arg-p lvar pos (car template)))))
+					      (t
+					       ;; Flexible VOP, no costs
+					       (values 0 0)))))
+				     ((jump-table-p node)
+				      (tagged-template-arg-p lvar 0 (template-or-lose 'jump-table)))
+				     (t
+				      (values 1 0))))
+			     (handle-var (var)
+			       (if (global-var-p var)
+				   (incf tagged)
+				   (unless (seen-var-p var)
+				     (note-var var)
+				     (when (logtest (functional-kind (lambda-var-home var)) *qs-external-kind*)
+				       (incf tagged))
+				     (loop for ref in (leaf-refs var)
+					   for lvar = (node-lvar ref)
+					   do (when (and lvar (not (constant-lvar-p lvar)))
+						(map-all-dests
+						 (lambda (dest lvar nth-value)
+						   (declare (ignorable nth-value))
+						   (unless (or (constant-lvar-p lvar)
+							       (seen-lvar-p lvar))
+						     (note-lvar lvar)
+						     (setq any-lvar t)
+						     (multiple-value-bind (tag untag) (read-costs lvar dest)
+						       (incf tagged tag)
+						       (incf untagged untag))
+						     nil))
+						 ref))))))
+			     (handle-lvar (lvar)
+			       (unless (seen-lvar-p lvar)
+				 (note-lvar lvar)
+				 (setq any-lvar t)
+				 (map-all-uses (lambda (use)
+						 (cond ((combination-p use)
+							(let ((template (combination-info use)))
+							  (multiple-value-bind (tag untag) (tagged-template-results-p template)
+							    (incf tagged tag)
+							    (incf untagged untag))))
+						       ((set-p use)
+							(handle-var (set-var use)))
+						       ((and (ref-p use)
+							     (and (lambda-var-p (ref-leaf use))
+								  (seen-var-p (ref-leaf use)))))
+						       (t
+							(incf tagged))))
+					       lvar
+					       :var-home #'handle-var
+					       :sets t))))
+		      (loop for related fixnum = (vop-info-related-args tagged-template)
+			      then (ash related -1)
+			    for arg in (combination-args node)
+			    for i from 0
+			    do (unless (or (constant-lvar-p arg)
+					   (not (logbitp 0 related)))
+				 (add-arg-lvar i arg (not (eq (vop-info-tag tagged-template) :commutative)))
+				 (setf tagged 0 untagged 0)
+				 (handle-lvar arg)
+				 (when (> tagged 0)
+				   (add-edge net :tag arg (* tagged 10)))
+				 (when (> untagged 0)
+				   (add-edge net arg :untag (* untagged 10)))))
+		      ;; (TEMPLATE-CONDITIONAL-P, inline there)
+		      (unless (let ((rtypes (template-result-types tagged-template)))
+				(or (eq rtypes :conditional) (and (consp rtypes) (eq (car rtypes) :conditional))))
+			(if (zerop (tagged-template-results-p tagged-template))
+			    ;; The result is untagged for both vops, e.g. (ash fixnum positive-constant)
+			    (add-edge net result :untag 10)
+			    (progn
+			      (add-lvar result)
+			      (note-lvar result)
+			      (setq any-lvar t)
+			      (map-all-dests
+			       (lambda (dest lvar nth-value)
+				 (declare (ignorable nth-value))
+				 (cond ((constant-lvar-p lvar))
+				       ((set-p dest)
+					(handle-var (set-var dest)))
+				       (t
+					(multiple-value-bind (tag untag) (read-costs lvar dest)
+					  (incf tagged tag)
+					  (incf untagged untag))))
+				 nil)
+			       node
+			       :cast t)
+			      (when (> tagged 0)
+				(add-edge net :tag result (* tagged 10)))
+			      (when (> untagged 0)
+				(add-edge net result :untag (* untagged 10)))))))
+		    ;; Somehow all lvars are constant
+		    (unless any-lvar
+		      (setf (combination-info node)
+			    (car (combination-info node))))))))))
+	(when (> (length (net-to net)) 0)
+	  (let ((tagged-p (min-cut net)))
+	    (loop for node being the hash-key of (net-table net)
+		  do (when (combination-p node)
+		       (let ((info (combination-info node)))
+			 (aver (listp info))
+			 (let ((new (setf (combination-info node)
+					  (if (funcall tagged-p node) (first info) (second info)))))
+			   (when (eq (vop-info-tag new) :commutative)
+			     (destructuring-bind (a b) (combination-args node)
+			       (when (and (nid-p net b)
+					  (funcall tagged-p b)
+					  (not (funcall tagged-p a)))
+				 (setf (combination-args node) (list b a)))))))))))))))
+
 #+sbcl
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (sb-ext:lock-package "SB-C"))

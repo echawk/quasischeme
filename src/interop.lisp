@@ -728,7 +728,10 @@ symbol case rule: \"equal\" and 'equal both name EQUAL."
       (prim "lisp-eval-string" (string)
 	    (let ((*package* (find-package "COMMON-LISP-USER")))
 	      (eval (read-from-string string))))
-      (prim "lisp-require" (system) (load-lisp-system (lisp-name system)) qs:unspecific)
+      (prim "lisp-require" (system)
+	    ;; ASDF's names are lower case, unlike LISP-NAME's symbols
+	    (load-lisp-system (if (stringp system) system (string-downcase (symbol-name system))))
+	    qs:unspecific)
       (prim "%lisp-setf!" (accessor value &rest args) (lisp-setf accessor value args) qs:unspecific)
       ;; for lisp-macro-transformer (src/interop/lisp.sls)
       (prim "%lisp-identifier" (id macro) (lisp-identifier id macro))

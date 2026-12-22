@@ -446,10 +446,12 @@ nothing.
   `destruc`, `gcbench` the same.
 
 SBCL's compiler is also patched for big generated code
-(src/sbcl-compiler.lisp, SBCL 2.6.9 only): `sb-c::select-tagging` and
+(src/sbcl-compiler.lisp, SBCL 2.6.10 only): `sb-c::select-tagging` and
 `sb-c::map-all-dests` keep what they have seen in sets that become hash
 tables as they grow, not in lists searched with `memq`, which made
-compiling a function of thousands of local functions quadratic. In
+compiling a function of thousands of local functions quadratic, and
+`sb-c::assignment-group` visits each function once: it was cubic in the
+local functions that tail call each other. In
 src/continuations.lisp, `free-lexicals` counts bound variables in a
 table for the same reason (a body of thousands of definitions).
 
