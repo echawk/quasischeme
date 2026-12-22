@@ -37,7 +37,45 @@ def baseline(host):
     ref_limit = data.get("unguarded-sbcl-refs", 0)
     if type(ref_limit) is not int or ref_limit < 0:
         raise ValueError("invalid unguarded-sbcl-refs limit")
-    return floors, ref_limit
+    warnings = data.get("compiler-warnings", {})
+    for platform, files in warnings.items():
+        if not files or any(len(counts) != 2 or any(type(n) is not int or n < 0 for n in counts)
+                            for counts in files.values()):
+            raise ValueError(f"invalid compiler-warnings counts for {platform}")
+    return floors, ref_limit, warnings
+
+
+def warning_counts(output):
+    """Return the platform and {file: (warnings, style-warnings)} that
+    scripts/warnings.lisp printed, or None if it did not finish."""
+    summary = re.search(r"^Compiler warnings: (\d+) warnings, (\d+) style-warnings \[(\S+)\]$",
+                        output, re.MULTILINE)
+    if not summary:
+        return None
+    files = {name: (int(warnings), int(style)) for name, warnings, style in re.findall(
+        r"^(.+): (\d+) warnings, (\d+) style-warnings$", output, re.MULTILINE)}
+    if totals(files) != (int(summary[1]), int(summary[2])):
+        return None
+    return summary[3], files
+
+
+def totals(files):
+    return tuple(sum(counts[i] for counts in files.values()) for i in (0, 1))
+
+
+def baseline_entry(platform, files):
+    """The baseline's JSON for a platform, several files to a line."""
+    items = [f"{json.dumps(name)}: [{warnings}, {style}]"
+             for name, (warnings, style) in sorted(files.items())]
+    lines, line = [], ""
+    for i, item in enumerate(items):
+        item += "," if i < len(items) - 1 else ""
+        if line and len(line) + len(item) > 90:
+            lines.append(line)
+            line = ""
+        line += (" " if line else "") + item
+    lines.append(line)
+    return f"    {json.dumps(platform)}: {{\n" + "".join(f"      {line}\n" for line in lines) + "    }\n"
 
 
 def tally(name, output):
@@ -78,6 +116,21 @@ def tally(name, output):
                     errors = "R7RS reader or evaluator errors"
             return int(match[1]), int(match[2]), errors
     return None, None, "missing suite tally"
+
+
+def risen_files(files, limits, output):
+    """Say which files have more warnings than the baseline, and list theirs."""
+    for name, counts in sorted(files.items()):
+        old = limits.get(name, (0, 0))
+        if counts[0] > old[0] or counts[1] > old[1]:
+            yield (f"{name}: {old[0]} to {counts[0]} warnings, "
+                   f"{old[1]} to {counts[1]} style-warnings")
+            kinds = [kind for kind, i in (("warning", 0), ("style-warning", 1)) if counts[i] > old[i]]
+            found = [line for line in output.splitlines()
+                     if any(re.match(rf"{kind} {re.escape(name)}[: ]", line) for kind in kinds)]
+            yield from (f"  {line}" for line in found[:20])
+            if len(found) > 20:
+                yield f"  and {len(found) - 20} more in the log"
 
 
 def suite_command(host, runner):
@@ -144,10 +197,10 @@ def main():
     if not shutil.which(args.lisp):
         parser.error(f"{args.lisp} is not installed")
     try:
-        floors, ref_limit = baseline(args.lisp)
+        floors, ref_limit, warning_limits = baseline(args.lisp)
         paths = home_paths()
         ref_count = sum(1 for _ in unguarded_references(ROOT))
-    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, AttributeError, TypeError, subprocess.TimeoutExpired) as error:
         parser.error(str(error))
     if paths:
         print("Tracked files contain absolute home-directory paths:", file=sys.stderr)
@@ -194,13 +247,56 @@ def main():
             error += f" ({log.relative_to(ROOT)})"
         return name, "fail" if error else "pass", passed, total, error
 
+    lisp_env = dict(env, QUASISCHEME_LIBRARY_CACHE="0")
+    def ratchet_warnings():
+        nonlocal failed
+        result = {"ratchet": "compiler-warnings", "host": args.lisp}
+        if args.lisp != "sbcl":
+            result.update(status="skip", reason="counts are of SBCL's diagnostics")
+            print("RATCHET " + json.dumps(result, sort_keys=True), flush=True)
+            return
+        # It compiles the whole project into the cache that the suites then load.
+        status, log = run_logged(scratch, "warnings", suite_command("sbcl", ROOT / "scripts/warnings.lisp"),
+                                 480, lisp_env)
+        output = log.read_text(encoding="utf-8", errors="replace")
+        counted = warning_counts(output) if status == 0 else None
+        details = []
+        if counted is None:
+            result.update(status="fail", reason=f"no count, exit {status} ({log.relative_to(ROOT)})")
+        else:
+            platform, files = counted
+            now = totals(files)
+            result.update(platform=platform, warnings=now[0], **{"style-warnings": now[1]})
+            entry = scratch / "compiler-warnings.json"
+            entry.write_text(baseline_entry(platform, files), encoding="utf-8")
+            if platform not in warning_limits:
+                result.update(status="unrecorded",
+                              reason=f"no baseline for this platform; {entry.relative_to(ROOT)} has its entry")
+            else:
+                limits = warning_limits[platform]
+                limit = totals(limits)
+                result["limit"] = limit
+                if now[0] > limit[0] or now[1] > limit[1]:
+                    result.update(status="fail", reason=f"count rose ({log.relative_to(ROOT)})")
+                    details = risen_files(files, limits, output)
+                else:
+                    result["status"] = "pass"
+                    if now != limit:
+                        result["reason"] = f"count fell: lower the baseline to {entry.relative_to(ROOT)}"
+        if result["status"] == "fail":
+            failed = True
+        print("RATCHET " + json.dumps(result, sort_keys=True), flush=True)
+        for line in details:
+            print(line, file=sys.stderr)
+
+    ratchet_warnings()
+
     suites = list(QUICK)
     if args.full:
         suites.extend(
             name for runner in sorted((ROOT / "tests").glob("run-*-tests.lisp"))
             if (name := runner.name.removeprefix("run-").removesuffix("-tests.lisp")) not in QUICK
         )
-    lisp_env = dict(env, QUASISCHEME_LIBRARY_CACHE="0")
     def verify_lisp(name):
         if name == "sbcl" and args.lisp != "sbcl":
             return name, "skip", None, None, "suite requires SBCL"
