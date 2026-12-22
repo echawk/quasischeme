@@ -285,10 +285,14 @@ runs Scheme code starts with."
 	  (setf (symbol-value var) (acons s nil (symbol-value var))))))))
 
 (defun call-with-frame (thunk k)
-  "Call THUNK with a frame whose continuation is K, a Lisp function."
-  (let ((frame (vector :k nil k)))
-    (declare (dynamic-extent frame))
-    (multiple-value-call k (with-frame (frame) (funcall thunk)))))
+  "Call THUNK with a frame whose continuation is K, a Lisp function.  The
+frame's extent ends before the call of K, a tail call: a loop that goes
+around through call-with-values' consumer (Racket's FOR, of a body that
+may capture) mustn't deepen the stack at each iteration."
+  (multiple-value-call k
+    (let ((frame (vector :k nil k)))
+      (declare (dynamic-extent frame))
+      (with-frame (frame) (funcall thunk)))))
 
 (defun call-with-continuation-base (thunk)
   "Call THUNK as the outermost frame continuations can capture.  A
