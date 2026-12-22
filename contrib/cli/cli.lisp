@@ -568,7 +568,7 @@ and compiled; a function that runs them."
   #+sbcl
   (let ((size (main-stack-size)))
     (when (and size (plusp size))
-      (setf (sb-alien:extern-alien "thread_control_stack_size" sb-alien:unsigned) size)))
+      (setf (qs::thread-stack-size) size)))
   (setq uiop:*image-entry-point* #'run-compiled-program)
   (uiop:dump-image (or output (namestring (make-pathname :type nil :defaults file)))
 		   :executable t))

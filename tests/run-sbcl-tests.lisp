@@ -71,6 +71,27 @@
                                      (qs::set-function-cell-form name value)))))
                (when (eq status :external) (export symbol package)))))))
 
+;;; QSM-0.16: the size is a C unsigned int.  A 64-bit write cleared the
+;;; variable after it, the page size SAVE-LISP-AND-DIE divides by.
+#+sbcl
+(check "setting the thread stack size leaves the variable after it alone"
+       (flet ((next-variable ()
+                (ldb (byte 32 32)
+                     (sb-alien:extern-alien "thread_control_stack_size"
+                                            (sb-alien:unsigned 64)))))
+         (let ((size (qs::thread-stack-size))
+               (next (next-variable))
+               (smaller (* 32 1024 1024)))
+           (unwind-protect
+                (progn
+                  (qs:limit-thread-stack-size smaller)
+                  (and (= (qs::thread-stack-size) smaller)
+                       (= (next-variable) next)
+                       ;; only ever lowered
+                       (progn (qs:limit-thread-stack-size size)
+                              (= (qs::thread-stack-size) smaller))))
+             (setf (qs::thread-stack-size) size)))))
+
 ;;; A group of closures that hold each other and many variables, as
 ;;; %read's do: the delayed CLOSURE-INITs store younger siblings.
 (defun make-group (a b c d e f)
