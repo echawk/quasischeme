@@ -146,5 +146,28 @@
 		       (eq (funcall s d) p))))
 		 keep))))
 
+;;; ASSIGNMENT-GROUP (src/sbcl-compiler.lisp): SBCL 2.6.10's own takes 30
+;;; seconds for this form, the replacement 3 (400 functions: 4 s and 0.8)
+#+sbcl
+(check "local functions that tail call each other compile in reasonable time"
+       (let* ((n 400)
+	      (names (coerce (loop for i below n collect (intern (format nil "STATE-~D" i))) 'vector))
+	      (form `(lambda (x y v)
+		       (declare (fixnum x y) (simple-vector v))
+		       (labels ,(loop for i below n
+				      collect `(,(svref names i) (a b)
+						(if (typep a 'fixnum)
+						    (let ((c (logand (+ a ,i) 1023)))
+						      (if (typep b 'fixnum)
+							  (,(svref names (mod (* 7 (1+ i)) n))
+							   (logand (- c b) 4095) (svref v (logand c 7)))
+							  (,(svref names (mod (+ 3 i) n)) c 1)))
+						    (list a b))))
+			 (list ,@(loop for i below n by 5 collect `(function ,(svref names i)))
+			       (state-0 x y)))))
+	      (start (get-internal-run-time)))
+	 (compile nil form)
+	 (< (/ (- (get-internal-run-time) start) internal-time-units-per-second) 2.5)))
+
 (format t "~&SBCL: ~D of ~D tests passed.~%" *passed* *run*)
 (uiop:quit (if (= *passed* *run*) 0 1))

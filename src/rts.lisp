@@ -295,7 +295,7 @@ PARSE-INTEGER reads as Scheme does."
   (declare (special qs:scheme-report-environment))
   (case n
     ((4 5) qs:scheme-report-environment)
-    (otherwise (error "invalid scheme report" n))))
+    (otherwise (error "invalid scheme report: ~S" n))))
 
 ; NULL-ENVIRONMENT is specified to contain only the R5RS syntactic
 ; keywords, with none of the procedure bindings SCHEME-REPORT-ENVIRONMENT
@@ -308,7 +308,7 @@ PARSE-INTEGER reads as Scheme does."
   (declare (special qs:scheme-report-environment))
   (case n
     ((4 5) qs:scheme-report-environment)
-    (otherwise (error "invalid scheme report" n))))
+    (otherwise (error "invalid scheme report: ~S" n))))
 
 (defune syntax-error (message &rest irritants)
   (apply #'qs:scheme-warn message irritants))

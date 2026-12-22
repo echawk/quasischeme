@@ -17,5 +17,11 @@ mkdir -p "$OUT"
 cd "$OUT"
 [ -f Makefile ] || "$SRC/configure" --enable-standalone > configure.log 2>&1 \
   || { tail -20 configure.log >&2; exit 1; }
-make "librktio.$SFX" > make.log 2>&1 || { tail -20 make.log >&2; exit 1; }
+# On macOS the Makefile has a librktio.dylib target.  Elsewhere rktio builds
+# through libtool, whose target is librktio.la and which leaves the shared
+# library in .libs/ under a versioned name; rktio.lisp looks for the plain one.
+TARGET=librktio.$SFX
+[ "$SFX" = dylib ] || TARGET=librktio.la
+make "$TARGET" > make.log 2>&1 || { tail -20 make.log >&2; exit 1; }
+[ "$SFX" = dylib ] || cp -L .libs/librktio.so "librktio.$SFX"
 echo "librktio.$SFX is in build/external/rktio."
