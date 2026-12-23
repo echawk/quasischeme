@@ -29,7 +29,7 @@ description: Day-to-day development know-how for QuasiScheme across Common Lisp 
 5. **Never touch the untracked notes** at the repository root.
 
 ## Running suites
-- Standard suites: `sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-<name>-tests.lisp`.
+- Standard suites: `sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-<name>-tests.lisp`.
   - `<name>` is one of: syntax-case, r7rs, r5rs, r6rs, continuation,
     interop, library, reports, srfi-system, sbcl, optimizer.
   - Set `QUASISCHEME_LIBRARY_CACHE=0` so a stale cache cannot hide

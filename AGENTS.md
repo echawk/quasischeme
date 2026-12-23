@@ -177,7 +177,7 @@ The runners load `~/quicklisp/setup.lisp` (a project requirement).
 
 ```sh
 # a function, not R="sbcl ...": zsh does not word-split $R
-qsrun() { QUASISCHEME_LIBRARY_CACHE=0 sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script "$@"; }
+qsrun() { QUASISCHEME_LIBRARY_CACHE=0 sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script "$@"; }
 qsrun tests/run-syntax-case-tests.lisp   # 17/17
 qsrun tests/run-r7rs-tests.lisp          # 978/978
 qsrun tests/run-r5rs-tests.lisp          # 189/189

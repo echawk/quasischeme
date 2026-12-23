@@ -197,6 +197,6 @@ from the repository root with the same scratch environment.
 [Trace probe](../notes/QSM-0.9/trace.lisp).
 
 ```sh
-scripts/cap 90 sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+scripts/cap 90 sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
     --script notes/QSM-0.9/trace.lisp pipeline.scm
 ```

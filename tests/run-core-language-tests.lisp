@@ -7,7 +7,7 @@
 ;;;; make without a Guile or Racket installation (on SBCL: their systems
 ;;;; load nowhere else).
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-core-language-tests.lisp
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-core-language-tests.lisp
 
 (require :asdf)
 (let ((setup (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))

@@ -5,7 +5,7 @@
 ;;;; over Lisp variables, Lisp functions and Lisp data.  The answers are
 ;;;; checked against cl-kanren, a miniKanren written in Common Lisp.
 ;;;;
-;;;;   sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+;;;;   sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
 ;;;;        --script tests/programs/kanren.lisp
 
 (load (merge-pathnames "harness.lisp" (or *load-truename* *load-pathname*)))

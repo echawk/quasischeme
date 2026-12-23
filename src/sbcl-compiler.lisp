@@ -276,7 +276,8 @@
 	       (or (string= version "2.6.10")
 		   (and (> (length version) 7) (string= version "2.6.10." :end1 7))))
 	     (fboundp 'assignment-group)
-	     (equal (mapcar #'princ-to-string (sb-kernel:%fun-lambda-list #'assignment-group)) '("FUN")))
+	     (equal (mapcar #'princ-to-string (sb-kernel:%fun-lambda-list #'assignment-group)) '("FUN"))
+	     (eql local-tn-limit 64))
     (pushnew :quasischeme-sbcl-2.6.10 *features*)))
 
 #+(and sbcl quasischeme-sbcl-2.6.10)
@@ -337,6 +338,14 @@
   (defparameter *qs-external-kind*
     (loop for i below 32
 	  when (equal (decode-functional-kind-attributes (ash 1 i)) '(external))
+	    return (ash 1 i)))
+  (defparameter *qs-toplevel-kind*
+    (loop for i below 32
+	  when (equal (decode-functional-kind-attributes (ash 1 i)) '(toplevel))
+	    return (ash 1 i)))
+  (defparameter *qs-optional-kind*
+    (loop for i below 32
+	  when (equal (decode-functional-kind-attributes (ash 1 i)) '(optional))
 	    return (ash 1 i)))
   (defvar *qs-tagging-budget* nil
     "How many more nodes SELECT-TAGGING may go through in a component; NIL
@@ -563,6 +572,264 @@ outside it.")
 					  (funcall tagged-p b)
 					  (not (funcall tagged-p a)))
 				 (setf (combination-args node) (list b a)))))))))))))))
+
+;;;; FIND-DFO and SETUP-ENVIRONMENT-TN-CONFLICTS (sbcl/sbcl at tag
+;;;; sbcl-2.6.10, src/compiler/dfo.lisp and life.lisp)
+;;;;
+;;;; Both take time in the square of a component's procedures.  FIND-DFO
+;;;; walks the code from one entry point after another, and after each
+;;;; starts again at the first, asking of every one passed over what
+;;;; refers to it.  SETUP-ENVIRONMENT-TN-CONFLICTS goes over all the
+;;;; component's blocks for each variable that lives as long as its
+;;;; procedure, to find the procedure's.  A forty-line program whose macros
+;;;; make 40 GUARDs inside two loops, twice, took 70 s, 60 of them here.
+;;;; Here what can reach each entry point is found once, and so are each
+;;;; procedure's blocks.  The order they're visited in is SBCL's.
+
+#+(and sbcl quasischeme-sbcl-2.6.10)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *qs-environment-blocks* nil
+    "During LIFETIME-ANALYZE, a component and a table, environment -> its
+blocks, last first (the table made when first needed)."))
+
+#+(and sbcl quasischeme-sbcl-2.6.10)
+(sb-ext:without-package-locks
+  (handler-bind ((warning #'muffle-warning))
+    (defun qs-what-reaches (ep component)
+      "T if entry point EP of COMPONENT is reached from outside it
+(ENTRY-POINT-REACHED-P), or the blocks it's reached from once one is."
+      (let ((start (block-start-node ep)))
+	(flet ((node-block (node) (ctran-block (node-prev node))))
+	  (flet ((references (fun)	; those not to be deleted (NODE-TO-BE-DELETED-P)
+		   (loop for ref in (leaf-refs fun)
+			 for block = (node-block ref)
+			 unless (or (logtest 8 (block-flags block)) ; BLOCK-DELETE-P
+				    (logtest (functional-kind (block-home-lambda block)) *qs-deleted-kind*))
+			   collect block)))
+	    (if (bind-p start)
+		(let ((fun (bind-lambda start)))
+		  (if (logtest (functional-kind fun) *qs-toplevel-kind*)
+		      t
+		      (let ((blocks (references fun)))
+			(cond ((notevery (lambda (block) (eq (block-component block) component)) blocks) t)
+			      ((logtest (functional-kind fun) *qs-optional-kind*)
+			       (let ((dispatch (lambda-optional-dispatch fun)))
+				 (append blocks (references dispatch)
+					 (references (optional-dispatch-main-entry dispatch)))))
+			      (t blocks)))))
+		(list (node-block (cleanup-mess-up (block-start-cleanup ep)))))))))
+
+    (defun find-dfo (component &optional clean-only)
+      (clear-flags component)
+      (setf (component-reanalyze component) nil)
+      (let* ((head (component-head component))
+	     (waiting (loop for ep in (block-succ head)
+			    unless (or (logtest 8 (block-flags ep))
+				       (logtest (functional-kind (block-home-lambda ep)) *qs-deleted-kind*))
+			      collect (cons ep (qs-what-reaches ep component)))))
+	;; the first in order that is reached, until none is
+	(loop
+	  (let ((found nil) (last nil))
+	    (do ((rest waiting (cdr rest)))
+		((null rest))
+	      (destructuring-bind (ep . from) (car rest)
+		(cond ((or (block-flag ep)
+			   (and (or (eq from t) (some #'block-flag from))
+				(setf found ep)))
+		       (if last
+			   (setf (cdr last) (cdr rest))
+			   (setf waiting (cdr rest)))
+		       (when found (return)))
+		      (t (setf last rest)))))
+	    (if found
+		(find-dfo-aux found head component clean-only)
+		(return)))))
+      (let ((num 0))
+	(declare (fixnum num))
+	(do ((block (component-tail component) (block-prev block)))
+	    (nil)
+	  (if (block-flag block)
+	      (setf (block-number block) (incf num))
+	      (delete-block-lazily block))
+	  (when (eq block (component-head component)) (return)))
+	(clean-component component (component-head component)))
+      (values))
+
+    (defun setup-environment-tn-conflicts (component tn env debug-p)
+      (declare (type component component) (type tn tn) (type environment env))
+      (when (and debug-p (not (tn-global-conflicts tn)) (tn-local tn))
+	(convert-to-global tn))
+      (setf (tn-current-conflict tn) (tn-global-conflicts tn))
+      (flet ((visit (block)
+	       (let* ((2block (block-info block))
+		      (last (do ((b (ir2-block-next 2block) (ir2-block-next b))
+				 (prev 2block b))
+				((not (eq (ir2-block-block b) block)) prev))))
+		 (do ((b last (ir2-block-prev b)))
+		     ((not (eq (ir2-block-block b) block)))
+		   (setup-environment-tn-conflict tn b debug-p))))
+	     (map-blocks-backwards (function)
+	       (do ((block (block-prev (component-tail component)) (block-prev block)))
+		   ((eq block (component-head component)))
+		 (funcall function block))))
+	(let ((known *qs-environment-blocks*))
+	  (cond ((eq (car known) component)
+		 (unless (cdr known)
+		   (let ((table (make-hash-table :test 'eq)))
+		     (map-blocks-backwards
+		      (lambda (block) (push block (gethash (cached-block-environment block) table))))
+		     (maphash (lambda (env blocks) (setf (gethash env table) (nreverse blocks))) table)
+		     (setf (cdr known) table)))
+		 (mapc #'visit (gethash env (cdr known))))
+		(t (map-blocks-backwards
+		    (lambda (block)
+		      (when (eq (cached-block-environment block) env) (visit block))))))))
+      (values))
+
+    (sb-int:encapsulate 'lifetime-analyze 'quasischeme
+			(lambda (function component)
+			  (let ((*qs-environment-blocks* (list component)))
+			    (funcall function component))))))
+
+;;;; The register allocator's tables: GROW-SC, INIT-SB-VECTORS and
+;;;; ADD-LOCATION-CONFLICTS (sbcl/sbcl at tag sbcl-2.6.10,
+;;;; src/compiler/pack.lisp)
+;;;;
+;;;; For each place a value can be, a register or a stack slot, PACK has a
+;;;; bit vector for each block of the component, 32 bytes and a pointer to
+;;;; it: psyntax's image, a thousand slots by 20,000 blocks, took 900 MB,
+;;;; and so a heap past 1 GB.  Nearly all of them stay empty, or are filled
+;;;; by one variable live throughout the block.  Here those are the same
+;;;; two vectors, and the places no value has gone to share one row, whose
+;;;; last element, after the blocks', is NIL.
+
+#+(and sbcl quasischeme-sbcl-2.6.10)
+(progn
+  (declaim (type (simple-bit-vector 64) *qs-no-conflicts* *qs-all-conflicts*))
+  (sb-ext:defglobal *qs-no-conflicts*
+      (make-array 64 :element-type 'bit :initial-element 0))
+  (sb-ext:defglobal *qs-all-conflicts* ; (or'ing more bits into it changes nothing)
+      (make-array 64 :element-type 'bit :initial-element 1)))
+
+#+(and sbcl quasischeme-sbcl-2.6.10)
+(sb-ext:without-package-locks
+  (handler-bind ((warning #'muffle-warning))
+    (macrolet ((finite (accessor sb) `(,accessor (svref *finite-sbs* (finite-sb-index ,sb)))))
+      (defun qs-empty-row (nblocks)
+	(let ((row (make-array (1+ nblocks) :initial-element *qs-no-conflicts*)))
+	  (setf (svref row nblocks) nil)
+	  row))
+
+      (defun sb-regalloc::add-location-conflicts (tn sc offset)
+	(declare (type tn tn) (type storage-class sc) (type index offset))
+	(let ((confs (tn-global-conflicts tn))
+	      (sb (sc-sb sc))
+	      (kind (tn-kind tn)))
+	  (dotimes (i (sc-element-size sc))
+	    (declare (type index i))
+	    (let* ((this-offset (+ offset i))
+		   (rows (finite fsb-conflicts sb))
+		   (row (let ((row (svref rows this-offset)))
+			  (declare (type simple-vector row))
+			  (if (svref row (1- (length row)))
+			      row
+			      (let ((own (copy-seq row)))
+				(setf (svref own (1- (length own))) t
+				      (svref rows this-offset) own)))))
+		   (loc-live (svref (finite fsb-always-live sb) this-offset)))
+	      (declare (type simple-vector rows row) (type simple-bit-vector loc-live))
+	      (flet ((add (num conflicts)
+		       (declare (type index num) (type (simple-bit-vector 64) conflicts))
+		       (let ((old (svref row num)))
+			 (declare (type (simple-bit-vector 64) old))
+			 (cond ((eq old *qs-no-conflicts*)
+				(setf (svref row num) (copy-seq conflicts)))
+			       ((not (eq old *qs-all-conflicts*))
+				(bit-ior old conflicts t))))))
+		(cond
+		  ((eq kind :component)
+		   (dotimes (num (sb-regalloc::ir2-block-count *component-being-compiled*))
+		     (declare (type index num))
+		     (setf (sbit loc-live num) 1
+			   (svref row num) *qs-all-conflicts*)))
+		  (confs
+		   (do ((conf confs (global-conflicts-next-tnwise conf)))
+		       ((null conf))
+		     (let ((num (ir2-block-number (global-conflicts-block conf))))
+		       (setf (sbit loc-live num) 1)
+		       (if (eq (global-conflicts-kind conf) :live)
+			   (setf (svref row num) *qs-all-conflicts*)
+			   (add num (global-conflicts-conflicts conf))))))
+		  (t
+		   (let ((num (ir2-block-number (tn-local tn))))
+		     (setf (sbit loc-live num) 1)
+		     (add num (tn-local-conflicts tn)))))))))
+	(values))
+
+      (defun sb-regalloc::init-sb-vectors (component)
+	(let ((nblocks (sb-regalloc::ir2-block-count component)))
+	  (loop for sb across *backend-sbs*
+		do (unless (eq (sb-kind sb) :non-packed)
+		     (let* ((rows (finite fsb-conflicts sb))
+			    (always-live (finite fsb-always-live sb))
+			    (max-locs (length rows))
+			    (last-count (finite fsb-last-block-count sb)))
+		       (unless (zerop max-locs)
+			 (let ((size (1- (length (the simple-vector (svref rows 0))))))
+			   ;; made anew when too small, or far too big
+			   (if (or (> nblocks size) (> size (+ 1000 (* 8 nblocks))))
+			       (let ((new-size (if (> nblocks size)
+						   (max nblocks (min (* size 2) (+ nblocks 1000)))
+						   nblocks)))
+				 (fill rows (qs-empty-row new-size))
+				 (dotimes (i max-locs)
+				   (setf (svref always-live i)
+					 (make-array new-size :element-type 'bit :initial-element 0))))
+			       (dotimes (i (finite fsb-current-size sb))
+				 (let ((row (svref rows i)))
+				   (declare (type simple-vector row))
+				   (when (svref row size)
+				     (fill row *qs-no-conflicts* :end last-count)))
+				 (fill (the simple-bit-vector (svref always-live i)) 0)))))
+		       (setf (finite fsb-last-block-count sb) nblocks
+			     (finite fsb-current-size sb) (sb-size sb)
+			     (finite fsb-last-offset sb) 0
+			     (finite fsb-wired-map sb) 0))))))
+
+      (defun sb-regalloc::grow-sc (sc &optional (needed-size 0))
+	(declare (type storage-class sc) (type index needed-size))
+	(let* ((sb (sc-sb sc))
+	       (size (finite fsb-current-size sb))
+	       (align-mask (1- (sc-alignment sc)))
+	       (inc (max (finite-sb-size-increment sb)
+			 (+ (sc-element-size sc)
+			    (- (logandc2 (+ size align-mask) align-mask) size))
+			 (- needed-size size)))
+	       (new-size (let ((align-mask (1- (finite-sb-size-alignment sb))))
+			   (logandc2 (+ size inc align-mask) align-mask)))
+	       (rows (finite fsb-conflicts sb))
+	       (block-size (if (zerop (length rows))
+			       (sb-regalloc::ir2-block-count *component-being-compiled*)
+			       (1- (length (the simple-vector (svref rows 0))))))
+	       (padded-size (ash 1 (integer-length (1- new-size)))))
+	  (declare (type index inc new-size padded-size))
+	  (aver (eq (sb-kind sb) :unbounded))
+	  (when (> padded-size (length rows))
+	    (flet ((grown (old make)
+		     (let ((new (make-array padded-size :initial-element nil)))
+		       (replace new old)
+		       (loop for i from size below padded-size do (setf (svref new i) (funcall make)))
+		       (fill old nil)
+		       new)))
+	      (setf (finite fsb-conflicts sb)
+		    (let ((row (qs-empty-row block-size))) (grown rows (lambda () row)))
+		    (finite fsb-always-live sb)
+		    (grown (finite fsb-always-live sb)
+			   (lambda () (make-array block-size :initial-element 0 :element-type 'bit)))
+		    (finite fsb-live-tns sb)
+		    (grown (finite fsb-live-tns sb) (lambda () nil)))))
+	  (setf (finite fsb-current-size sb) new-size))
+	(values)))))
 
 #+sbcl
 (eval-when (:compile-toplevel :load-toplevel :execute)

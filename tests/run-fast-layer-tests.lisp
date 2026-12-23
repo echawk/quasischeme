@@ -9,7 +9,7 @@
 ;;;; suite again, whose sites are now marks in the code.  Elsewhere, and
 ;;;; with QUASISCHEME_FAST=0, it tests the same programs as SBCL has them.
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-fast-layer-tests.lisp
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-fast-layer-tests.lisp
 
 (require :asdf)
 

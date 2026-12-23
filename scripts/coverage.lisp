@@ -5,7 +5,7 @@
 ;;;; (docs/harness/baseline.md, "Coverage").
 ;;;;
 ;;;; Usage, from anywhere, with the cache environment of AGENTS.md:
-;;;;   sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script \
+;;;;   sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script \
 ;;;;     scripts/coverage.lisp tests/run-continuation-tests.lisp OUTPUT-DIRECTORY
 ;;;;
 ;;;; Compiles :quasischeme/api anew with coverage marks, under

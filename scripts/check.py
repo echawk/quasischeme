@@ -19,7 +19,7 @@ from sbcl_refs import unguarded_references
 ROOT = Path(__file__).resolve().parent.parent
 QUICK = ("syntax-case", "r7rs", "r5rs", "continuation", "interop")
 LISP_COMMANDS = {
-    "sbcl": ["sbcl", "--dynamic-space-size", "4GB", "--control-stack-size", "500MB", "--script"],
+    "sbcl": ["sbcl", "--dynamic-space-size", "1GB", "--control-stack-size", "64MB", "--script"],
     "ecl": ["ecl", "--norc", "--load"],
     "ccl": ["ccl", "--no-init", "--batch", "--load"],
 }

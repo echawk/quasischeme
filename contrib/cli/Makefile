@@ -6,10 +6,10 @@
 #
 # psyntax's expander recurses deeply, so the image is built with a big
 # control stack; on SBCL the saved executable keeps that setting (UIOP
-# saves runtime options for executables).  The heap limit is generous
-# (8GB, reserved, not allocated): SBCL's copying collector needs room
-# beyond the live data, and allocation-heavy programs (the paraffins and
-# mperm benchmarks) exhaust 2GB.
+# saves runtime options for executables).  Building needs 800MB.  The heap
+# limit is for programs (4GB, reserved, not allocated): SBCL's copying
+# collector needs room beyond the live data, and allocation-heavy ones (the
+# paraffins and mperm benchmarks) need 2GB, as in Chez.
 #
 # SRFI 22's script interpreters, bin/scheme-r5rs and the rest, and SRFI
 # 138's bin/compile-r7rs are links to bin/quasischeme, which looks at
@@ -19,7 +19,7 @@ LISP ?= sbcl
 ROOT := $(abspath ../..)
 # SBCL's heap limit, kept by the saved executable: more for big loads
 # (Guix's package modules: tests/guix/run.sh builds with HEAP=11GB)
-HEAP ?= 8GB
+HEAP ?= 4GB
 
 ifeq ($(LISP),sbcl)
   RUN = sbcl --dynamic-space-size $(HEAP) --control-stack-size 256MB --non-interactive --no-userinit --load

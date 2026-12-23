@@ -19,10 +19,10 @@ SBCL ?= sbcl
 # Quicklisp and C libraries, so it needs Quicklisp and is apart.  Each suite prints its tally, and the
 # make stops at the first one that fails to finish.  The compiled-library
 # cache is off, so a stale cache can't hide anything.
-SCHEME_RUN = QUASISCHEME_LIBRARY_CACHE=0 $(SBCL) --dynamic-space-size 4GB \
-	--control-stack-size 500MB --script
+SCHEME_RUN = QUASISCHEME_LIBRARY_CACHE=0 $(SBCL) --dynamic-space-size 1GB \
+	--control-stack-size 64MB --script
 
-SUITES = syntax-case core-language library interop srfi-system r5rs r7rs r6rs continuation reports report-api sbcl fast-layer guile-vops
+SUITES = syntax-case core-language library interop srfi-system r5rs r7rs r6rs continuation reports report-api sbcl optimizer fast-layer guile-vops
 
 test:
 	@# one run first, so ASDF compiles whatever is stale once

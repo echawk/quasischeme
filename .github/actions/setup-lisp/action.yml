@@ -52,7 +52,7 @@ runs:
       # Fetches the dependencies and compiles everything, so the suites
       # that run in parallel or one after another don't each do it.
       run: |
-        sbcl --dynamic-space-size 4GB --control-stack-size 500MB --non-interactive \
+        sbcl --dynamic-space-size 1GB --control-stack-size 64MB --non-interactive \
              --eval '(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))' \
              --eval "(push (truename \"./\") asdf:*central-registry*)" \
              --eval '(ql:quickload (list :quasischeme/api :bordeaux-threads) :silent t)' \

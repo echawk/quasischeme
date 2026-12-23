@@ -45,7 +45,7 @@ See boot/README.md. From Lisp, without Chez:
 (qsx:rebuild)              ; expands the sources with the current image
 ```
 
-Run SBCL with a large control stack (`--control-stack-size 500MB`):
+Run SBCL with a large control stack (`--control-stack-size 64MB`):
 the expander recurses deeply. A rebuild takes a few seconds. It names
 the image's gensyms `g$1`, `g$2`, ... in order of appearance, so a
 rebuild from a rebuilt image reproduces it byte for byte.

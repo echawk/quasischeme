@@ -76,12 +76,12 @@ case $cmd in
 (asdf:load-system :r7rs)
 (load #p"$f")
 EOF
-    capped sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script "$tmp"; rc=$?
+    capped sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script "$tmp"; rc=$?
     rm -f "$tmp"; exit $rc ;;
   suite)
     n=$1; shift
-    cd "$ROOT" && QUASISCHEME_LIBRARY_CACHE=0 capped sbcl --dynamic-space-size 4GB \
-      --control-stack-size 500MB --script "tests/run-$n-tests.lisp" "$@" ;;
+    cd "$ROOT" && QUASISCHEME_LIBRARY_CACHE=0 capped sbcl --dynamic-space-size 1GB \
+      --control-stack-size 64MB --script "tests/run-$n-tests.lisp" "$@" ;;
   smoke)
     tmp=${TMPDIR:-/tmp}/quasischeme-smoke.$$; mkdir -p "$tmp"; fail=0
     printf '(display (expt 2 100))\n' >"$tmp/a.ss"

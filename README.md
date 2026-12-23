@@ -443,15 +443,15 @@ python3 -B tests/fuzz/difftest.py --seed 42 --count 8 --configs O0,O2 \
 ```
 
 ```sh
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-r5rs-tests.lisp [--classic | --continuations=escape]
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-continuation-tests.lisp
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-r7rs-tests.lisp [-v] [--continuations=escape]
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-r6rs-tests.lisp [-v] [--continuations=escape] [name ...]
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-library-tests.lisp
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-syntax-case-tests.lisp
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-library-corpus.lisp DIR
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-interop-tests.lisp
-sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-srfi-system-tests.lisp
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-r5rs-tests.lisp [--classic | --continuations=escape]
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-continuation-tests.lisp
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-r7rs-tests.lisp [-v] [--continuations=escape]
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-r6rs-tests.lisp [-v] [--continuations=escape] [name ...]
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-library-tests.lisp
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-syntax-case-tests.lisp
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-library-corpus.lisp DIR
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-interop-tests.lisp
+sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-srfi-system-tests.lisp
 make -C contrib/cli test
 make test-srfi                           # src/srfi/tests/, 122 programs
 sh tests/run-program-tests.sh [bin/quasischeme [name ...]]   # needs Quicklisp

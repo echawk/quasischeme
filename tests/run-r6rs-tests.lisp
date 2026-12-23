@@ -6,7 +6,7 @@
 ;;;; runs in a freshly booted host, and the "N tests passed" / "F of N
 ;;;; tests failed" line it prints is tallied.
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
 ;;;;              --script tests/run-r6rs-tests.lisp [-v] [--continuations=escape] [name ...]
 ;;;; e.g. ... --script tests/run-r6rs-tests.lisp lists sorting
 

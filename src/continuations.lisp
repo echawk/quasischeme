@@ -3225,6 +3225,25 @@ its own, of the chunk's free variables."
 	 (+ (count-sites (caddr (car e))) (loop for x in (cdr e) sum (count-sites x))))
 	(t (+ (if (capturing-call-p e) 1 0) (loop for x in (cdr e) sum (count-sites x))))))
 
+(defparameter *lambdas-per-site* 5
+  "How many lambdas count as one call that may capture, for how big a
+chunk is.")
+
+(defun count-lambdas (e)
+  (let ((n 0))
+    (labels ((walk (e)
+	       (unless (quote-form-p e)
+		 (when (lambda-form-p e) (incf n))
+		 (loop while (consp e) do (walk (pop e))))))
+      (walk e))
+    n))
+
+(defun chunk-weight (e)
+  "How much of a chunk E takes: its calls that may capture, or what the
+lambdas in it are worth.  (SBCL compiles no component of more than 2047
+entry points, and a lambda here can become five.)"
+  (max (count-sites e) (floor (count-lambdas e) *lambdas-per-site*)))
+
 (defun chunk-sequences (e)
   (cond ((atomic-p e)
 	 (if (lambda-form-p e)
@@ -3232,11 +3251,11 @@ its own, of the chunk's free variables."
 	     e))
 	((keyword-p (car e) "BEGIN")
 	 (let* ((elements (mapcar #'chunk-sequences (cdr e)))
-		(counts (mapcar #'count-sites elements)))
+		(counts (mapcar #'chunk-weight elements)))
 	   (if (<= (reduce #'+ counts) (* 2 *chunk-sites*))
 	       `(,(car e) ,@elements)
 	       (let ((prefix '()) (chunks '()) (chunk '()) (n 0))
-		 (loop while (and elements (zerop (car counts)))
+		 (loop while (and elements (zerop (count-sites (car elements))))
 		       do (push (pop elements) prefix) (pop counts))
 		 (loop for x in elements for c in counts
 		       do (when (and chunk (> (+ n c) *chunk-sites*))

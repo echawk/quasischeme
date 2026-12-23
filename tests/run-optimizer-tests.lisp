@@ -3,7 +3,7 @@
 ;;;; cpcommonize (src/cpcommonize.lisp), which merges a letrec's
 ;;;; procedures that differ only in their variables' names.
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-optimizer-tests.lisp
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-optimizer-tests.lisp
 
 (require :asdf)
 (let ((setup (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
@@ -143,6 +143,8 @@ named X becomes (sym \"x\")."
 (check "a loop assigned to is left alone"
        (null (sink '(lambda () (letrec ((inner (lambda (j) (values)))) (begin (set! inner g) (inner 0)))) '(lambda () (loop i)))))
 
+(qs:disable-float-traps)			; as a program runs: NaN's comparisons
+
 ;;; the inline flonum, fixnum and bitwise operations (*INLINE-PRIMITIVES*):
 ;;; the value the procedure gives (called through a variable it isn't
 ;;; inlined), for every pair of these arguments, and its error
@@ -181,7 +183,7 @@ named X becomes (sym \"x\")."
 		 ...)
 	       values))))
 	 (define flonums (list 0.0 -0.0 1.5 -2.25 1e308 -1e308 5e-324 +inf.0 -inf.0 +nan.0 3 'x))
-	 (define integers (list 0 1 -1 5 -7 30 31 32 60 61 62 1000000007
+	 (define integers (list 0 1 -1 5 -7 30 31 32 60 61 62 1000007 ; (a shift by it too: 125 KB)
 				(greatest-fixnum) (least-fixnum) (+ 1 (greatest-fixnum)) 2.0 'x))
 	 (two flonums fl+ fl- fl* fl/ fl=? fl<? fl>? fl<=? fl>=? flmin flmax)
 	 (one flonums fl- flabs flsqrt flonum? fixnum->flonum)
@@ -192,12 +194,11 @@ named X becomes (sym \"x\")."
 	 (list wrong (fl+ 1.0 2.0 3.0) (fl- 1.0 2.0 3.0) (fl* 2.0 3.0 4.0) (fl/ 1.0 2.0 4.0)
 	       (result (fl+ 1.0 2.0 3)) (eqv? (fl- 0.0) -0.0))"))
   (let ((got (r7rs:eval program)))
+    (check "a program of many GUARDs is compiled, not interpreted" (null qsx::*compile-error*))
     (check (format nil "inline arithmetic agrees with the procedures: ~S" got)
 	   (equal (rest got) (rest (r7rs:eval "(list '() 6.0 -4.0 24.0 0.125 'error #t)"))))
     (check (format nil "... for every pair of arguments: ~S" (first got)) (null (first got)))))
 
-
-(qs:disable-float-traps)			; as a program runs: NaN's comparisons
 
 ;;; quotient, remainder, modulo and the comparisons, inline for fixnums
 ;;; and flonums: as the procedures and as exact arithmetic have them

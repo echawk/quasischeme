@@ -10,7 +10,7 @@
 ;;;; and groups made under frequent collections, with the collector
 ;;;; verifying the heap, stay intact.
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-sbcl-tests.lisp
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-sbcl-tests.lisp
 
 (require :asdf)
 

@@ -5,7 +5,7 @@
 ;;;; call-with-values.  Each case is evaluated at the R7RS REPL with
 ;;;; full continuations on, and its written value compared.
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
 ;;;;              --script tests/run-continuation-tests.lisp [-v]
 
 (require :asdf)
