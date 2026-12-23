@@ -1669,6 +1669,96 @@ are Lisp symbols are the transformation's own, or the translator's."
 	(t (let ((name (primitive-name operator)))
 	     (or (null name) (member name *calling-primitives* :test #'string=))))))
 
+;;; Programs that can't capture.  A program is a closed form: nothing
+;;; else can call its procedures or give it others, but the libraries it
+;;; imports.  If it has no call/cc but as an escape, and nothing it
+;;; imports could make a full continuation either, no call in it is a
+;;; site, whatever procedure is called.
+
+(defvar *closed-program* nil
+  "True for the one form a program is (HOST-EVAL-PROGRAM), until its
+transformation starts.")
+
+(defvar *no-captures* nil
+  "True while such a program that can't capture is transformed.")
+
+(defparameter *capturing-primitives*
+  '("call-with-current-continuation" "call/cc" "%full-call/cc" "call-with-prompt" "abort-to-prompt"
+    "eval" "load" "r6rs:eval" "r7rs:eval-at-repl" "r7rs:load")
+  "Primitives of R6RS and R7RS that can capture or run code that does, but
+by calling a procedure they're given.")
+
+(defun never-captures-p (form)
+  "Whether nothing FORM refers to can capture (or run code that isn't
+here): its own variables, primitives and locations so marked, if there
+is no call/cc in it but as an escape.  Unsure is no."
+  (let ((bound (make-hash-table :test 'eq))
+	(*known-procedures* nil) (*downward-parameters* nil))
+    (labels ((bind (vs) (dolist (v (formal-variables vs)) (setf (gethash v bound) t)))
+	     (find-bound (e)
+	       (cond ((atom e))
+		     ((quote-form-p e))
+		     (t (cond ((lambda-form-p e) (bind (cadr e)))
+			      ((keyword-p (car e) "CASE-LAMBDA") (dolist (c (cdr e)) (bind (car c))))
+			      ((keyword-p (car e) "LETREC") (dolist (b (cadr e)) (bind (list (car b)))))
+			      ;; a definition of its own (HOIST-DEFINITIONS)
+			      ((and (keyword-p (car e) "DEFINE") (symbolp (cadr e))) (bind (list (cadr e)))))
+			(loop for x on e while (consp x) do (find-bound (car x))))))
+	     (known-p (x)
+	       (cond ((gethash x bound) t)
+		     ((get x 'never-captures) t)
+		     (t (let ((name (primitive-name x)))
+			  ;; not Chez's (chez:...), the transformation's own
+			  ;; (%...) or (quasischeme lisp)'s
+			  (and name
+			       (or (not (find #\: name)) (eql 0 (search "r6rs:" name)) (eql 0 (search "r7rs:" name)))
+			       (or (not (char= (char name 0) #\%)) (eql 0 (search "%cp-" name)))
+			       (not (eql 0 (search "lisp" name)))
+			       (not (member name *capturing-primitives* :test #'string=)))))))
+	     (ok-p (e)
+	       (cond ((null e) t)
+		     ((symbolp e) (or (not (scheme-symbol-p e)) (known-p e)))
+		     ((atom e) t)
+		     ((quote-form-p e) t)
+		     ((keyword-p (car e) "PRIMITIVE") (known-p (cadr e)))
+		     ((lambda-form-p e) (every #'ok-p (cddr e)))
+		     ((keyword-p (car e) "CASE-LAMBDA")
+		      (every (lambda (c) (every #'ok-p (cdr c))) (cdr e)))
+		     ((keyword-p (car e) "LETREC")
+		      (and (every (lambda (b) (ok-p (cadr b))) (cadr e)) (every #'ok-p (cddr e))))
+		     ((or (keyword-p (car e) "SET!") (keyword-p (car e) "DEFINE"))
+		      (and (symbolp (cadr e))
+			   (or (gethash (cadr e) bound) (get (cadr e) 'library-location))
+			   (every #'ok-p (cddr e))))
+		     ((or (keyword-p (car e) "IF") (keyword-p (car e) "BEGIN")) (every #'ok-p (cdr e)))
+		     ((eq (escape-call/cc-p e) t) (ok-p (caddr (cadr e))))
+		     (t (and (null (cdr (last e))) (every #'ok-p e))))))
+      (find-bound form)
+      (ok-p form))))
+
+(defun note-captureless-locations (locations)
+  "Mark LOCATIONS as a library's that can't capture but by a procedure it's
+given (NEVER-CAPTURES-P)."
+  (dolist (l locations) (setf (get l 'never-captures) t)))
+
+(defvar *noted-captureless-locations* '()
+  "Those of the library whose invoke code was transformed last.")
+
+(defun find-captureless-locations (form)
+  "FORM a library's invoke code: mark the locations it assigns, if nothing
+in it can capture."
+  (setq *noted-captureless-locations* '())
+  (when (never-captures-p form)
+    (labels ((walk (e)
+	       (cond ((atom e))
+		     ((quote-form-p e))
+		     (t (when (and (or (keyword-p (car e) "SET!") (keyword-p (car e) "DEFINE"))
+				   (symbolp (cadr e)) (get (cadr e) 'library-location))
+			  (pushnew (cadr e) *noted-captureless-locations*))
+			(loop for x on e while (consp x) do (walk (car x)))))))
+      (walk form))
+    (note-captureless-locations *noted-captureless-locations*)))
+
 ;;; Procedures that can't capture.  A call is a site only because the
 ;;; callee might, through some chain of calls, reach call/cc, so a call
 ;;; to a procedure known never to needs no frame.  Within one top-level form
@@ -2405,7 +2495,7 @@ when the procedures passed them are, src/racket/linklet/compiler.lisp).")
 
 (defun capturing-call-p (call)
   "Whether CALL, a combination, may capture."
-  (and (calling-call-p (car call)) (not (safe-primitive-call-p call))
+  (and (not *no-captures*) (calling-call-p (car call)) (not (safe-primitive-call-p call))
        (not (and *safe-call-hook* (funcall *safe-call-hook* call)))))
 
 (defun may-capture-p (e)
@@ -3490,7 +3580,11 @@ all its variables saved at each call that may capture, so what it makes
 grows as their product: SRFI 226's, 24,000 conses, made one function of
 128,000, half a gigabyte to compile.  Such a body is run once: its
 definitions are hoisted, as a bigger one's are, and it's many forms."
-  (let* ((opened (open-top-level form))
+  (let* ((closed (shiftf *closed-program* nil))
+	 (*no-captures* (and closed (never-captures-p form)))
+	 (opened (open-top-level form))
+	 ;; an escape that only returned is gone now
+	 (*no-captures* (or *no-captures* (and closed (never-captures-p (return-continuations opened)))))
 	 (transformed (cc-transform opened))
 	 (size (tree-size transformed)))
     (if (and (> size *grown-form-limit*) (> size (* 3 (tree-size opened)))

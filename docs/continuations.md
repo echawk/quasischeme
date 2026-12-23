@@ -722,6 +722,17 @@ Apple M4, in loops of 10⁸ calls:
 
 So a site costs about 2.4 ns, and most calls aren't sites.
 
+**A program that can't capture has no sites.** A program run from a file
+is one closed form: only the libraries it imports can call its procedures
+or give it others. If the only `call/cc`s in it are escapes, and
+everything it imports is R6RS's or R7RS's own or a library of which the
+same is true (`never-captures-p`; the library cache keeps it with the
+library), then no call can capture, whatever is called, and the program
+is compiled as with `--continuations=escape`. In bench/, `matrix` and
+`scheme`, which call closures they were given, take 25% and 15% less time.
+A `guard` is a full `call/cc` (its re-raise goes back into the handler's
+context), so a program with one isn't such a program.
+
 **Most calls aren't sites.** Within a top-level form (a program's or a
 library's body is one, its definitions a `letrec`), the transformation
 finds the calls that can't reach `call/cc`:
@@ -981,8 +992,8 @@ re-entry, which logs `(in out in body out)`, nested tags, and a loop of
   another library are unknown, and so are sites. Each exported
   procedure's safety could be recorded with the library (the
   compiled-library cache stores its export environment already) and
-  trusted for bindings that can't be assigned. That is most of what
-  remains in the closure-heavy benchmarks.
+  trusted for bindings that can't be assigned. (Procedures that can't
+  capture whatever they're given are, and whole libraries: above.)
 - **Calls of procedure parameters** (`(f x)` with `f` a parameter) are
   sites even when every caller passes a safe procedure. Specializing,
   or a flag on safe closures checked at run time, could help.

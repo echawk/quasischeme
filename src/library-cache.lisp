@@ -336,8 +336,10 @@ expanded against is the same from session to session."
 		 (visit (thunk-form visit-core))
 		 (*noted-safe-locations* '())
 		 (invoke-core (funcall invoke-thunk))
-		 (invoke (thunk-form invoke-core))
-		 (compiled (write-compiled-library key text data visit invoke *noted-safe-locations*)))
+		 (invoke (progn (find-captureless-locations invoke-core)
+				(thunk-form invoke-core)))
+		 (compiled (write-compiled-library key text data visit invoke *noted-safe-locations*
+						   *noted-captureless-locations*)))
 	    (if compiled
 		(setf (gethash id *cached-ids*) t)
 		;; evaluated as psyntax would, whatever SBCL can't compile
@@ -412,10 +414,11 @@ is too; each has the LOCALLY's DECLARATIONS."
 	`(lambda () (call-with-continuation-base (lambda () ,body)))
 	`(lambda () ,body))))
 
-(defun write-compiled-library (key text data visit invoke &optional safe-locations)
+(defun write-compiled-library (key text data visit invoke &optional safe-locations captureless)
   "Compile a library into its fasl and load it: what it registers, or
 NIL if that didn't work.  SAFE-LOCATIONS are its exports' locations
-that hold procedures that can't capture (see FIND-SAFE-LOCATIONS)."
+that hold procedures that can't capture (see FIND-SAFE-LOCATIONS), and
+CAPTURELESS all its locations, if nothing in it can (NEVER-CAPTURES-P)."
   (let* ((fasl (library-fasl key))
 	 (temp (format nil "~A-~36R" key (random (expt 36 8) (make-random-state t))))
 	 (lisp (make-pathname :name temp :type "lisp" :defaults fasl))
@@ -424,6 +427,7 @@ that hold procedures that can't capture (see FIND-SAFE-LOCATIONS)."
 	(handler-case
 	    (let ((code `(progn
 			   ,@(and safe-locations `((note-safe-locations ',safe-locations)))
+			   ,@(and captureless `((note-captureless-locations ',captureless)))
 			   (register-compiled-library
 			    ',text ,@(mapcar (lambda (x) `',x) data) ,visit ,invoke))))
 	      (ensure-directories-exist lisp)

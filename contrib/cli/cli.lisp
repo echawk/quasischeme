@@ -406,7 +406,8 @@ function of no arguments that runs it as HOST-EVAL would."
 a function that invokes its libraries and runs it."
   (let* ((expanded (funcall (qsx:host-ref "psyntax:expand-r6rs-top-level") forms))
 	 (names (mapcar #'second (first expanded)))
-	 (thunks (mapcar #'compile-thunk (qsx::translate-top-level (second expanded)))))
+	 (thunks (mapcar #'compile-thunk (let ((qsx::*closed-program* t))
+					   (qsx::translate-top-level (second expanded))))))
     (lambda ()
       (invoke-libraries names)
       (run-compiled-forms thunks))))

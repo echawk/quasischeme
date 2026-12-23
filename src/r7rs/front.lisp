@@ -630,7 +630,8 @@ R7RS REPL's."
       (setq value (eval-at-top-level top-level form)))))
 
 (defun load-file (path)
-  (let ((*include-directory* (make-pathname :name nil :type nil :defaults (pathname path))))
+  (let ((*include-directory* (make-pathname :name nil :type nil :defaults (pathname path)))
+	(qsx::*program-value-unused* t))
     (eval-forms (read-forms path))))
 
 (defmacro with-psyntax-parameter ((name value) &body body)
