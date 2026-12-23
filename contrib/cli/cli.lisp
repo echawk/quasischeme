@@ -621,13 +621,47 @@ proportion (qs:limit-thread-stack-size)."
   (let ((mb (or (ignore-errors (parse-integer (uiop:getenv "QUASISCHEME_THREAD_STACK_SIZE"))) 32)))
     (qs:limit-thread-stack-size (* mb 1024 1024))))
 
+#+linux
+(defconstant +nursery-size+ (* 64 1024 1024)
+  "Bytes allocated between collections while little is live.")
+
+#+linux
+(defvar *largest-nursery* +nursery-size+
+  "SBCL's own size for it, a twentieth of the heap: ADJUST-NURSERY's limit.")
+
+#+linux
+(defun adjust-nursery ()
+  "After a collection: the next comes after half as much is allocated as is
+live, but not before +NURSERY-SIZE+.  A program with a lot live collects
+no more often than it would have."
+  #+sbcl (setf (sb-ext:bytes-consed-between-gcs)
+	       (min *largest-nursery* (max +nursery-size+ (floor (sb-kernel:dynamic-usage) 2)))))
+
 (defun set-nursery ()
-  "QUASISCHEME_NURSERY kilobytes allocated between collections, if set:
-small, a collection is frequent, to find what goes wrong across one
-(tests/fuzz/difftest.py's gc-stress)."
+  "How much is allocated between collections: QUASISCHEME_NURSERY
+kilobytes, if set (small, a collection is frequent, to find what goes
+wrong across one: tests/fuzz/difftest.py's gc-stress), or else, on Linux,
+ADJUST-NURSERY's.  SBCL's 400 MB, of an 8 GB heap, is so much that most
+programs end before the first collection, each page they allocate being
+a page fault, which zeroes it (2 microseconds for 4 KB) and isn't in the
+processor's cache: a third of the time of programs that allocate
+steadily.  And the heap is made of 2 MB pages where the kernel leaves
+that to the program (transparent huge pages, madvise).  On macOS a
+smaller nursery cost more than it saved (docs/optimizations.md)."
   (let ((kb (ignore-errors (parse-integer (uiop:getenv "QUASISCHEME_NURSERY")))))
-    (when (and kb (plusp kb))
-      #+sbcl (setf (sb-ext:bytes-consed-between-gcs) (* kb 1024)))))
+    #+sbcl
+    (cond ((and kb (plusp kb))
+	   (setf (sb-ext:bytes-consed-between-gcs) (* kb 1024)))
+	  #+linux
+	  (t (setf *largest-nursery* (max +nursery-size+ (sb-ext:bytes-consed-between-gcs)))
+	     (pushnew 'adjust-nursery sb-ext:*after-gc-hooks*)
+	     (adjust-nursery)))
+    #+(and sbcl linux)
+    (sb-alien:alien-funcall
+     (sb-alien:extern-alien "madvise" (function sb-alien:int sb-alien:unsigned-long sb-alien:unsigned-long sb-alien:int))
+     sb-vm:dynamic-space-start (sb-ext:dynamic-space-size)
+     14)				; MADV_HUGEPAGE; refused, it changes nothing
+    kb))
 
 (defun set-program-arguments (argv0 args)
   "What (command-line), Guile's (program-arguments) and Racket's

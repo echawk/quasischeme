@@ -724,6 +724,32 @@ bindings, whose variables are its own (every lexical is bound once)."
 	   (loop for x = e then (cdr x)
 		 while (consp x) thereis (binds-variables-p (car x))))))
 
+(defvar *returned-counts* '()
+  "While SINK-CONSUMER goes into a letrec: its variables bound to lambdas
+that always return the same number of values, each with the number.")
+
+(defun returned-count (e self)
+  "How many values core form E returns: a number, :SELF if it only ever
+goes on to a call of SELF, or NIL when that isn't known."
+  (flet ((both (a b) (cond ((eq a :self) b) ((eq b :self) a) ((eql a b) a))))
+    (cond ((or (constant-p e) (and (symbolp e) (vi e))) 1)
+	  ((atom e) nil)
+	  ((eq (car e) self) :self)
+	  ((equal (primitive-call-name e) "values") (length (cdr e)))
+	  ((assoc (car e) *returned-counts*) (cdr (assoc (car e) *returned-counts*)))
+	  ((cp-lambda-p (car e)) (returned-count (car (last (car e))) self))
+	  (t (case (cp-keyword (car e))
+	       ((:begin :letrec :letrec*) (returned-count (car (last e)) self))
+	       (:if (and (= (length e) 4)
+			 (both (returned-count (third e) self) (returned-count (fourth e) self)))))))))
+
+(defun counts-of-letrec (bindings)
+  "*RETURNED-COUNTS* in the scope of a letrec's BINDINGS."
+  (append (loop for (v e) in bindings
+		for count = (and (cp-lambda-p e) (vi v) (not (assigned-p v)) (returned-count (car (last e)) v))
+		when (integerp count) collect (cons v count))
+	  *returned-counts*))
+
 (defun sink-consumer (body consumer)
   "BODY, a list of forms, with the values of the last passed to CONSUMER,
 a lambda; or NIL if it isn't known to return as many as it takes."
@@ -738,13 +764,20 @@ a lambda; or NIL if it isn't known to return as many as it takes."
 		 ((or (constant-p end) (and (symbolp end) (vi end)))
 		  (and (= (length formals) 1) (list consumer end)))
 		 ((atom end) nil)
+		 ;; a loop that returns as many: FOR*'s inner one, whose value is (values)
+		 ((and (null (cdr formals))
+		       (eql (cdr (assoc (car end) *returned-counts*)) (length formals)))
+		  (if formals
+		      (list consumer end)
+		      (make-sequence-form (cons end (cddr consumer)))))
 		 ((cp-lambda-p (car end))
 		  (let ((inner (sink-consumer (cddr (car end)) consumer)))
 		    (and inner (cons (list (car (car end)) (cadr (car end)) inner) (cdr end)))))
 		 (t (case (cp-keyword (car end))
 		      (:begin (sink-consumer (cdr end) consumer))
 		      ((:letrec :letrec*)
-		       (let ((inner (sink-consumer (cddr end) consumer)))
+		       (let ((inner (let ((*returned-counts* (counts-of-letrec (cadr end))))
+				      (sink-consumer (cddr end) consumer))))
 			 (and inner (list (car end) (cadr end) inner))))
 		      (:if
 		       (and (= (length end) 4) (<= (tree-size consumer) *sink-size-limit*)

@@ -150,6 +150,10 @@ union-find past the budget."
 
 (defun equal-hash* (x &optional (depth 0))
   (cond ((> depth 16) 0)
+	;; scattered, for MIX: a table of near integers only uses them as
+	;; they are (RACKET-EQUAL-HASH)
+	((typep x 'fixnum) (logand (sxhash (the fixnum x)) most-positive-fixnum))
+	((symbolp x) (eq-hash x))
 	((consp x) (mix (equal-hash* (car x) (1+ depth)) (equal-hash* (cdr x) (1+ depth))))
 	((stringp x) (logand (sxhash (coerce x 'simple-string)) most-positive-fixnum))
 	((simple-vector-p x)
@@ -167,7 +171,7 @@ union-find past the budget."
 	   h))
 	((typep x 'fxvector)
 	 (let ((h (mix 19 (length (fxvector-items x)))))
-	   (loop for e across (fxvector-items x) for i below 8 do (setq h (mix h (eqv-hash e))))
+	   (loop for e across (fxvector-items x) for i below 8 do (setq h (mix h (equal-hash* e))))
 	   h))
 	((typep x '(simple-array double-float (*)))
 	 (let ((h (mix 23 (length x))))

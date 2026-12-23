@@ -51,6 +51,10 @@
 (NOTE-SAFE-LOCAL-STRUCTS), whose references are (racket:safe-ref lexical);
 each to its operation (STRUCT-SAFE-IDS), whose type is a lexical too.")
 
+(defvar *local-struct-types* '()
+  "Lexicals bound to struct types without guards, by the same: an alist to
+(fields in all . ancestors).")
+
 (defvar *lambda-depth* 0
   "How many lambdas the expression being lowered is in: 0 at a linklet's
 outer level, whose code runs once.")
@@ -359,7 +363,10 @@ encodings, [ and ])."
   "CORE, a lowered expression; if it is a lambda (or a case-lambda's
 racket:with-arity), with '(:racket-name . ID) first in its body: the
 name Racket infers for a procedure a let binds, which object-name
-returns (TRANSLATE-CORE makes it the function's name)."
+returns (TRANSLATE-CORE makes it the function's name).  An uninterned
+one is named by the interned symbol: its identity means nothing here, and
+the code couldn't be cached with it (UNDUMPABLE-LITERAL-P)."
+  (when (null (symbol-package id)) (setq id (rsym (rname id))))
   (cond ((and (zerop *lambda-depth*)
 	      (or (qsx::lambda-form-p core) (and (consp core) (eq (car core) (core "racket:with-arity")))))
 	 ;; at the outer level, which runs once: named as it's made, which
@@ -372,6 +379,37 @@ returns (TRANSLATE-CORE makes it the function's name)."
 	 (list* (car core) (cadr core) (name-lambda (caddr core) id) (cdddr core)))
 	(t core)))
 
+(defun unnamed-lambda (core)
+  "CORE without the (racket:named 'NAME ...) that NAME-LAMBDA put around
+a procedure of the outer level, NAME in the lambda's body instead; and
+NAME.  For a procedure that's bound: the analyses that find what a
+variable is bound to (which procedures can't capture a continuation, and
+which calls are of a known one) look for a lambda, and
+RACKET:NAMED, given the variable, names it as well (NAMED-AFTER)."
+  (if (and (consp core) (eq (car core) (core "racket:named")))
+      (destructuring-bind (name f) (cdr core)
+	(values (let ((*lambda-depth* (1+ *lambda-depth*))) (name-lambda f (cadr name)))
+		(cadr name)))
+      core))
+
+(defun operand-p (v x)
+  "Is variable V in core form X anywhere but as a call's operator?"
+  (cond ((eq x v) t)
+	((atom x) nil)
+	((eq (car x) (core "quote")) nil)
+	(t (or (and (consp (car x)) (operand-p v (car x)))
+	       (loop for tail = (cdr x) then (cdr tail)
+		     while (consp tail) thereis (operand-p v (car tail)))))))
+
+(defun named-after (names body scope)
+  "BODY with each of NAMES, (variable . name), given its procedure's name
+first; but not one that SCOPE, a list of forms, only calls, whose name
+nothing can ask for."
+  (let ((named (loop for (v . name) in names
+		     when (and name (operand-p v scope))
+		       collect (list (core "racket:named") (quoted name) v))))
+    (if named (cons (core "begin") (append named (list body))) body)))
+
 (defun note-safe-local-structs (bindings body env)
   "Mark in *SAFE-LOCALS* the lexicals (in ENV) that BINDINGS bind to struct
 procedures (STRUCT-SAFE-IDS), when nothing assigns them."
@@ -382,11 +420,19 @@ procedures (STRUCT-SAFE-IDS), when nothing assigns them."
 		 (and (not (assigned-p id body))
 		      (notany (lambda (b2) (assigned-p id (cadr b2))) bindings)
 		      (cdr (assoc id env)))))
-	  (loop for (id . operation) in (struct-safe-ids (list (rsym "define-values") ids rhs) '())
-		for l = (lexical id)
-		for type = (and operation (car operation) (lexical (car operation)))
-		when l do (setf (gethash l *safe-locals*)
-				(and type (cons type (cdr operation))))))))))
+	  (multiple-value-bind (safe type)
+	      (struct-safe-ids (list (rsym "define-values") ids rhs)
+			       (and *local-struct-types*
+				    (loop for (id . l) in env
+					  for known = (cdr (assoc l *local-struct-types*))
+					  when known collect (cons id known))))
+	    (let ((l (and type (lexical (car type)))))
+	      (when l (push (cons l (cdr type)) *local-struct-types*)))
+	    (loop for (id . operation) in safe
+		  for l = (lexical id)
+		  for type = (and operation (car operation) (lexical (car operation)))
+		  when l do (setf (gethash l *safe-locals*)
+				  (and type (cons type (cdr operation)))))))))))
 
 (defun lower-let-values (bindings body env &optional recursive)
   "let-values: each right-hand side in the outer ENV, then all bound.
@@ -401,10 +447,15 @@ assigned as its right-hand side returns)."
 	;; every right-hand side a lambda, none assigned: a letrec the
 	;; translator makes into labels, whose calls SBCL compiles as local
 	;; ones (a named let's loop, say)
-	(list (core "letrec")
-	      (loop for (ids rhs) in bindings
-		    collect (list (cdr (assoc (car ids) env)) (lower-expr rhs env)))
-	      (lower-body body env))
+	(let* ((names '())
+	       (bindings (loop for (ids rhs) in bindings
+			       for v = (cdr (assoc (car ids) env))
+			       collect (multiple-value-bind (f name) (unnamed-lambda (lower-expr rhs env))
+					 (push (cons v name) names)
+					 (list v f))))
+	       (body (lower-body body env)))
+	  (list (core "letrec") bindings
+		(named-after names body (cons body (mapcar #'second bindings)))))
 	(cons (list (core "lambda") vars
 		    (cons (core "begin")
 			  (append (loop for (ids rhs) in bindings
@@ -418,8 +469,12 @@ assigned as its right-hand side returns)."
 		       (multiple-value-bind (inner-env formals) (bind ids inner-env)
 			 (note-safe-local-structs (list (list ids rhs)) body inner-env)
 			 (if (and (consp ids) (null (cdr ids)))
-			     (list (list (core "lambda") formals (nest more inner-env))
-				   (name-lambda (lower-expr rhs env) (car ids)))
+			     (multiple-value-bind (value name)
+				 (unnamed-lambda (name-lambda (lower-expr rhs env) (car ids)))
+			       (let ((body (nest more inner-env)))
+				 (list (list (core "lambda") formals
+					     (named-after (list (cons (car formals) name)) body (list body)))
+				       value)))
 			     (list (core "call-with-values")
 				   (list (core "lambda") '() (lower-expr rhs env))
 				   (list (core "lambda") formals (nest more inner-env)))))))))
@@ -458,31 +513,32 @@ call of the procedure?"
 
 (defun lower-self-procedure (id rhs env)
   "RHS, a lambda, lowered as (letrec ((SELF lambda)) SELF), its calls of
-ID being calls of SELF."
+ID being calls of SELF; and the name UNNAMED-LAMBDA took off it."
   (let* ((self (fresh-lexical (rname id)))
 	 (*self-call* (cons id self)))
-    (list (core "letrec") (list (list self (lower-expr rhs env))) self)))
+    (multiple-value-bind (value name) (unnamed-lambda (lower-expr rhs env))
+      (values (list (core "letrec") (list (list self value)) self) name))))
 
-(defun object-named (id rhs set env)
+(defun object-named (id rhs set env name)
   "SET, the lowered assignment of ID, a top-level definition, to RHS; and
-when RHS is a lambda, (racket:named 'ID ID) after it: the procedure's
-object-name, which compiled code doesn't keep when the continuation
+when RHS is a lambda, (racket:named 'NAME ID) after it, NAME being ID if
+RHS has no name of its own: the procedure's object-name, which compiled code doesn't keep when the continuation
 transformation makes it a state machine behind an anonymous wrapper.
 After the assignment, so that analyses still see the lambda assigned."
   (if (and (not (assoc id env)) (or (form-p rhs "lambda") (form-p rhs "case-lambda")))
-      (list (core "begin") set (list (core "racket:named") (quoted id) (lookup id env)))
-      set))
+      (list (core "begin") set (list (core "racket:named") (quoted (or name id)) (lookup id env)))
+      ;; an inner definition's, at the outer level
+      (if name (list (core "begin") set (list (core "racket:named") (quoted name) (lookup id env))) set)))
 
 (defun lower-assignment (ids rhs env)
   "IDS (already bound in ENV) assigned RHS's values."
   (if (and (consp ids) (null (cdr ids)))
-      (object-named (car ids) rhs
-		    (lower-set (car ids)
-			       (if (self-call-p (car ids) rhs env)
-				   (lower-self-procedure (car ids) rhs env)
-				   (named (car ids) rhs (lower-expr rhs env) env))
-			       env t)
-		    env)
+      (multiple-value-bind (value name)
+	  (if (self-call-p (car ids) rhs env)
+	      (lower-self-procedure (car ids) rhs env)
+	      (multiple-value-bind (value name) (unnamed-lambda (lower-expr rhs env))
+		(values (named (car ids) rhs value env) name)))
+	(object-named (car ids) rhs (lower-set (car ids) value env t) env name))
       (let ((temps (loop repeat (length ids) collect (fresh-lexical "v"))))
 	(list (core "call-with-values")
 	      (list (core "lambda") '() (lower-expr rhs env))
@@ -615,6 +671,12 @@ NOTE-INLINE-PROCEDURE remembered, with as many arguments as it takes."
 		    (if args (quoted (car args)) (quoted qs:false))))
 	     (:define-values
 	      (error "compile-linklet: define-values not at a linklet's top level: ~S" x)))))
+	;; (variable-reference-from-unsafe? (#%variable-reference)), what FOR
+	;; asks before it checks its arguments: no module is compiled unsafe
+	((and (form-p x "variable-reference-from-unsafe?") (not (assoc (car x) env))
+	      (not (gethash (car x) (linklet-info-variables *info*)))
+	      (consp (cdr x)) (form-p (cadr x) "#%variable-reference"))
+	 (quoted qs:false))
 	((and *self-call* (eq (car x) (car *self-call*)) (not (assoc (car x) env)))
 	 (cons (cdr *self-call*) (mapcar (lambda (y) (lower-expr y env)) (cdr x))))
 	;; (equal? x 'datum) of a datum equal? to only itself, as case makes
@@ -640,9 +702,9 @@ NOTE-INLINE-PROCEDURE remembered, with as many arguments as it takes."
 	(t (mapcar (lambda (y) (lower-expr y env)) x))))
 
 ;;; A call of a struct procedure whose operation is known (STRUCT-SAFE-IDS):
-;;; its work on a plain instance of the type itself done here, and the
-;;; procedure called for anything else -- an instance of a subtype, a
-;;; chaperone, an applicable instance, or no instance, an error.  The type
+;;; its work on a plain instance of the type or a subtype done here, and the
+;;; procedure called for anything else -- a chaperone, an applicable
+;;; instance, or no instance, an error.  The type
 ;;; is its variable's value: before the definition has run it's no struct
 ;;; type, and the procedure's reference is the error it was.  The
 ;;; operations: native/structs.lisp's, through inline.lisp's primitives.
@@ -663,7 +725,7 @@ with the right number of arguments; or NIL."
 			    ;; cell's reference, which is a call
 			    (and tv (not (variable-info-mutated tv)) (variable-info-core tv)))))))
       (when type
-	(destructuring-bind (kind n) (cdr operation)
+	(destructuring-bind (kind n depth) (cdr operation)
 	  (when (and (= (length (cdr x)) (ecase kind (:constructor n) ((:predicate :accessor) 1) (:mutator 2)))
 		     (or (not (eq kind :constructor)) (<= n *max-inline-fields*)))
 	    (let* ((procedure (lookup (car x) env))
@@ -678,17 +740,17 @@ with the right number of arguments; or NIL."
 				   (apply #'op "plain-new" type vars)
 				   (cons procedure vars)))
 			     (:predicate
-			      (if* (op "plain-instance?" s type)
+			      (if* (op "plain-instance?" s type (quoted depth))
 				   (quoted qs:true)
 				   (if* (op "never-instance?" s type)
 					(quoted qs:false)
 					(list procedure s))))
 			     (:accessor
-			      (if* (op "plain-instance?" s type)
+			      (if* (op "plain-instance?" s type (quoted depth))
 				   (op "plain-ref" s (quoted n))
 				   (list procedure s)))
 			     (:mutator
-			      (if* (op "plain-instance?" s type)
+			      (if* (op "plain-instance?" s type (quoted depth))
 				   (op "plain-set!" s (quoted n) (second vars))
 				   (list procedure s (second vars)))))))
 		   (new (loop for a in args for v in vars unless (eq a v) collect (list v a))))
@@ -778,11 +840,12 @@ one definition is a lambda."
 
 (defun struct-safe-ids (form guard-free-types)
   "For a definition of FORM's shape (above): the ids that are safe struct
-procedures, each with its operation -- (id type kind n), KIND the
+procedures, each with its operation -- (id type kind n depth), KIND the
 :constructor of N fields, the :predicate, or the :accessor or :mutator of
-field N, counting the ancestors' -- or alone, when a number isn't known;
-and the struct type's (id . fields in all) if its type has no guard; or
-NIL.  GUARD-FREE-TYPES are such pairs."
+field N, counting the ancestors', and DEPTH how many ancestors -- or
+alone, when a number isn't known; and the struct type's (id fields-in-all
+. depth) if its type has no guard; or NIL.  GUARD-FREE-TYPES is a list of
+such."
   (when (and (form-p form "define-values") (consp (cadr form)))
     (let ((ids (cadr form)) (rhs (caddr form)))
       (when (and (form-p rhs "let-values") (= (length (cadr rhs)) 1) (null (cdddr rhs)))
@@ -798,7 +861,8 @@ NIL.  GUARD-FREE-TYPES are such pairs."
 		    (let* ((safe '())
 			   (type (loop for id in ids for v in (cdr vals) when (eq v s) return id))
 			   ;; the fields: the ancestors', this type's, and in all
-			   (before (if (false-literal-p parent) 0 (cdr (assoc parent guard-free-types))))
+			   (before (if (false-literal-p parent) 0 (cadr (assoc parent guard-free-types))))
+			   (depth (if (false-literal-p parent) 0 (1+ (cddr (assoc parent guard-free-types)))))
 			   (own (let ((init (literal-value (nth 3 make))) (auto (literal-value (nth 4 make))))
 				  (and (typep init 'fixnum) (typep auto 'fixnum) (+ init auto))))
 			   (total (and before own (+ before own)))
@@ -807,7 +871,7 @@ NIL.  GUARD-FREE-TYPES are such pairs."
 					     (if known l :unknown))
 					   '())))
 		      (flet ((note (id kind n)
-			       (push (if (and type n) (list id type kind n) (list id)) safe))
+			       (push (if (and type n) (list id type kind n depth) (list id)) safe))
 			     (field (v)
 			       (let ((i (literal-value (caddr v))))
 				 (and total (typep i 'fixnum) (< -1 i own) i))))
@@ -820,7 +884,7 @@ NIL.  GUARD-FREE-TYPES are such pairs."
 					(let ((i (field v)))
 					  (note id :mutator (and i (listp immutables) (not (member i immutables))
 								 (+ before i))))))))
-		      (values safe (and type (cons type total))))))))))))))
+		      (values safe (and type (list* type total depth))))))))))))))
 
 (defun safe-struct-procedures (parsed info)
   "Mark as :SAFE-STRUCT each defined variable, never assigned, that
@@ -1082,16 +1146,20 @@ continuation transformation: a call of a known procedure."
   '("racket:raise" "racket:error" "racket:raise-argument-error" "racket:raise-arguments-error"
     "racket:raise-type-error" "racket:raise-range-error" "racket:raise-result-error"
     "racket:raise-mismatch-error" "racket:raise-arity-error" "racket:raise-syntax-error"
-    "racket:raise-user-error")
+    "racket:raise-user-error" "racket:raise-argument-error*" "racket:raise-arguments-error*"
+    "racket:raise-range-error*" "racket:raise-type-error*" "racket:raise-mismatch-error*")
   "Primitives that raise a non-continuable exception: a continuation
 captured in its handler can't return through their caller (the handler
 returning is itself an error), so to SAFE-EXPORTS a call of one isn't a
 capture site.")
 
 (defun raising-call-p (call)
-  (let ((op (car call)))
-    (and (symbolp op) (qsx::scheme-symbol-p op)
-	 (member (qs:scheme-symbol-name op) *raising-natives* :test #'string=))))
+  "Whether CALL is of one of *RAISING-NATIVES*, itself or by apply."
+  (flet ((raising-p (op)
+	   (and (symbolp op) (qsx::scheme-symbol-p op)
+		(member (qs:scheme-symbol-name op) *raising-natives* :test #'string=))))
+    (or (raising-p (car call))
+	(and (eq (car call) (core "apply")) (consp (cdr call)) (raising-p (cadr call))))))
 
 (defparameter *table-natives*
   '("racket:hash-ref" "racket:hash-has-key?" "racket:hash-set!" "racket:hash-set" "racket:hash-remove"
@@ -1303,6 +1371,7 @@ uninterned-literal quick.  SPLIT: split, whatever its size."
   (declare (ignore options))
   (let* ((*split-size* (if split -1 *split-size*))
 	 (*safe-locals* (make-hash-table :test 'eq))
+	 (*local-struct-types* '())
 	 (*inline-procedures* (make-hash-table :test 'eq))
 	 (info (make-linklet-info))
 	 (parsed (analyse (parse-linklet (decorrelate form info)) info imports-known))

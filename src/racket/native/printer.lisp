@@ -499,7 +499,7 @@ not given."
   (let ((port (make-routport (rsym "string"))))
     (funcall f x port mode)
     ;; a port holds bytes, the characters' UTF-8
-    (sb-ext:octets-to-string (coerce (routport-buffer port) '(simple-array (unsigned-byte 8) (*)))
+    (sb-ext:octets-to-string (routport-contents port)
 			     :external-format '(:utf-8 :replacement #\?))))
 
 (defun write-with-mode (x port mode lisp-mode)

@@ -73,3 +73,16 @@
                          (load-cached-zo #'evaluation-failure :cached nil :source current-eval)
                        (error (e) (princ-to-string e)))))))
 (format t "~&RACKET-CACHE-LOAD: PASS~%")
+
+;; a linklet keeps in its .zo what it was compiled knowing of its imports,
+;; so that compiling it again makes the same code
+(let* ((*zo-forms* (make-array 0 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer t))
+       (known (list (list (rsym "f") (list (rsym "g") 0 2) (list (rsym "map2") :host "map"))))
+       (linklet (compile-linklet (with-input-from-string (in "(linklet ((g)) (f) (define-values (f) (lambda (x) (g (g x)))))") (read-racket in))
+				 (rsym "keeps") nil known))
+       (encoded (zo-encode linklet))
+       (*zo-bytes* (cons (coerce *zo-forms* '(simple-array (unsigned-byte 8) (*))) 0))
+       (read-back (zo-decode encoded)))
+  (assert (equal known (compiled-linklet-imports-known linklet)))
+  (assert (equal known (compiled-linklet-imports-known read-back))))
+(format t "~&RACKET-CACHE-IMPORTS: PASS~%")

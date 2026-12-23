@@ -43,11 +43,12 @@ strategy is linklet/no-constants (LINKLET-KEY).")
 
 (defvar *racket-signature* nil)
 
-(defparameter *expansion-revision* 2
+(defparameter *expansion-revision* 3
   "Raised when a native's change alters what expansion leaves in a .zo or
 a linklet's constants, or the .zo encoding changes (1: a prefab key
 names its parents' field counts, (v w 2); 2: a .zo keeps lambdas'
-names and locations): the natives aren't in the signature otherwise.")
+names and locations; 3: a .zo keeps what a linklet was compiled knowing
+of its imports): the natives aren't in the signature otherwise.")
 
 (defun racket-signature ()
   "What compiled linklets depend on besides their source
@@ -196,26 +197,31 @@ runs it in SBCL's interpreter instead (sb-fasteval, if SBCL has it)."
     :close-stream
     (uiop:rename-file-overwriting-target temp file)))
 
+(defun meta-count-p (n)
+  (and (typep n 'fixnum) (not (minusp n))))
+
+(defun safe-exports-p (safe)
+  "Whether SAFE is a list as SAFE-EXPORTS makes."
+  (flet ((safe-export-p (entry)
+           (or (symbolp entry)
+               (and (consp entry) (symbolp (car entry)) (list-length entry)
+                    (if (eq (second entry) :host)
+                        (and (= (length entry) 3) (stringp (third entry)))
+                        (every #'meta-count-p (cdr entry)))))))
+    (and (list-length safe) (every #'safe-export-p safe))))
+
 (defun linklet-meta-p (meta)
   "Whether META has all the lists and counts used to instantiate a linklet."
-  (labels ((names-p (names)
-             (and (list-length names) (every #'symbolp names)))
-           (count-p (n)
-             (and (typep n 'fixnum) (not (minusp n))))
-           (safe-export-p (entry)
-             (or (symbolp entry)
-                 (and (consp entry) (symbolp (car entry)) (list-length entry)
-                      (if (eq (second entry) :host)
-                          (and (= (length entry) 3) (stringp (third entry)))
-                          (every #'count-p (cdr entry)))))))
+  (flet ((names-p (names)
+           (and (list-length names) (every #'symbolp names))))
     (when (eql (list-length meta) 5)
       (destructuring-bind (imports exports internals safe shape) meta
         (and (list-length imports) (every #'names-p imports)
              (names-p exports) (names-p internals) (= (length exports) (length internals))
-             (list-length safe) (every #'safe-export-p safe)
+             (safe-exports-p safe)
              (or (equal shape '(:whole))
                  (and (eql (list-length shape) 3) (eq (first shape) :split)
-                      (count-p (second shape)) (count-p (third shape)))))))))
+                      (meta-count-p (second shape)) (meta-count-p (third shape)))))))))
 
 (defun read-linklet-meta (file)
   "Read a complete metadata record from FILE, or return NIL on a miss."
@@ -312,7 +318,7 @@ there is one, else compiled now, into the cache if COMPILED has a key."
 ;;; After the expander's header: a 4-byte length (little-endian) of the
 ;;; rest, a 4-byte length of the bundle, then the bundle as Racket data in
 ;;; UTF-8, (#%quasischeme-bundle (key . value) ...), then its linklets'
-;;; forms.  A linklet is (#%quasischeme-linklet name start end key): its
+;;; forms.  A linklet is (#%quasischeme-linklet name start end key known): its
 ;;; form as the expander gave it, decorrelated, is the text from START to
 ;;; END of what follows the bundle, read only if it's needed (its machine
 ;;; code or meta file is missing): at start, reading every linklet's form
@@ -320,7 +326,10 @@ there is one, else compiled now, into the cache if COMPILED has a key."
 ;;; (a number): reading it compiles it again, which finds its machine
 ;;; code in the fasl cache under that key.  (Hashing what is read
 ;;; back wouldn't do: it isn't the form that was hashed, so the code
-;;; compiled as the .zo was written would be compiled again.)  Our
+;;; compiled as the .zo was written would be compiled again.)  KNOWN, if
+;;; anything was, is what it was compiled knowing of its imports, which
+;;; ones can't capture: the key is of code compiled so, and compiled again
+;;; without it, it would be cached under the same key, twice as slow.  Our
 ;;; values without a Racket syntax are tagged lists: (#%quasischeme-void), (#%quasischeme-path "..."),
 ;;; (#%quasischeme-srcloc source line column position span), and
 ;;; (#%quasischeme-prefab key field ...) for a prefab struct (the
@@ -352,6 +361,22 @@ loaded from its .zo compiles as it did from source."
 		     (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d))))
 	(t (correlated->datum x))))
 
+(defun imports-known-text (known)
+  "KNOWN, per import set its safe exports (IMPORTS-SAFE-EXPORTS), as text
+that READ-IMPORTS-KNOWN reads; or NIL if there is nothing in it.  Lisp's
+syntax and not Racket's, which has no keywords like :HOST."
+  (when (and (some #'identity known) (meta-symbols-p known))
+    (with-standard-io-syntax
+      (let ((*package* (find-package "SCHEME")) (*print-readably* t))
+	(prin1-to-string known)))))
+
+(defun read-imports-known (text)
+  (with-standard-io-syntax
+    (let* ((*package* (find-package "SCHEME")) (*read-eval* nil)
+	   (known (ignore-errors (read-from-string text))))
+      (and (listp known) (list-length known) (every (lambda (safe) (and (listp safe) (safe-exports-p safe))) known)
+	   known))))
+
 (defun zo-encode (x)
   (cond ((compiled-linklet-p x)
 	 ;; with its cache key, a digest of the linklet before this round
@@ -362,7 +387,9 @@ loaded from its .zo compiles as it did from source."
 	   (loop for b across text do (vector-push-extend b *zo-forms*))
 	   (list* (rsym "#%quasischeme-linklet") (or (compiled-linklet-name x) qs:false)
 		  start (fill-pointer *zo-forms*)
-		  (and (integerp key) (list key)))))
+		  (and (integerp key) key)
+		  (let ((known (imports-known-text (compiled-linklet-imports-known x))))
+		    (and known (list known))))))
 	((eq x *void*) (list (rsym "#%quasischeme-void")))
 	((eq x qs:eof-object) (list (rsym "#%quasischeme-eof")))
 	((rpath-p x) (list (rsym "#%quasischeme-path") (rpath-string x)))
@@ -419,8 +446,9 @@ bundle being decoded (*ZO-BYTES*)."
   (cond ((and (consp x) (symbolp (car x)))
 	 (let ((head (rname (car x))))
 	   (cond ((string= head "#%quasischeme-linklet")
-		  (destructuring-bind (name start end &optional key) (cdr x)
-		    (compile-linklet (zo-form-reader start end) (zo-decode name) key)))
+		  (destructuring-bind (name start end &optional key known) (cdr x)
+		    (compile-linklet (zo-form-reader start end) (zo-decode name) key
+				     (and known (read-imports-known known)))))
 		 ((string= head "#%quasischeme-void") *void*)
 		 ((string= head "#%quasischeme-eof") qs:eof-object)
 		 ((string= head "#%quasischeme-path") (make-rpath (second x)))

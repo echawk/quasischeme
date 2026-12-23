@@ -389,4 +389,4 @@ NAME_EXT.zo, DIR being SOURCE's directory less its leading /."
         (port (make-routport (rsym "zo"))))
     (funcall (native-function (gethash "write" *natives*)) compiled port)
     (write-racket-cache-file path '(unsigned-byte 8)
-                             (lambda (out) (write-sequence (routport-buffer port) out)))))
+                             (lambda (out) (write-sequence (routport-contents port) out)))))

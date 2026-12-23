@@ -320,18 +320,18 @@ compute an exact one in single floats."
 ;;; quotient, remainder, modulo and zero?: CL's TRUNCATE, REM, MOD and
 ;;; ZEROP, called out of line unless the arguments' types are known;
 ;;; so inline when they are fixnums, as the operations above are.
-(macrolet ((def-integer-op (name lambda-list form)
+(macrolet ((def-integer-op (name lambda-list form &optional (fixnums form))
 	     `(progn
 		(defun ,name ,lambda-list ,form)
 		(define-compiler-macro ,name ,lambda-list
 		  (let ((vars (list ,@(mapcar (lambda (v) `(gensym ,(symbol-name v))) lambda-list))))
 		    `(let ,(mapcar #'list vars (list ,@lambda-list))
 		       (if (and ,@(mapcar (lambda (v) `(typep ,v 'fixnum)) vars))
-			   ,(sublis (mapcar #'cons ',lambda-list vars) ',form)
+			   ,(sublis (mapcar #'cons ',lambda-list vars) ',fixnums)
 			   ,(sublis (mapcar #'cons ',lambda-list vars) ',form))))))))
-  (def-integer-op scheme-quotient (a b) (integer-division #'truncate a b))
-  (def-integer-op scheme-remainder (a b) (integer-division #'rem a b))
-  (def-integer-op scheme-modulo (a b) (integer-division #'mod a b))
+  (def-integer-op scheme-quotient (a b) (integer-division #'truncate a b) (values (truncate a b)))
+  (def-integer-op scheme-remainder (a b) (integer-division #'rem a b) (rem a b))
+  (def-integer-op scheme-modulo (a b) (integer-division #'mod a b) (mod a b))
   (def-integer-op scheme-zerop (a) (zerop a)))
 
 ;;; Comparisons.  CL compares a rational with a float by converting the
@@ -346,14 +346,35 @@ the same side of every finite OTHER."
 	((rationalp other) (if (> x 0) (1+ (abs other)) (- (1+ (abs other)))))
 	(t x)))
 
+(declaim (inline compare-flonums))
+(defun compare-flonums (op a b)
+  "OP of flonums A and B: false of a NaN, asked first, since comparing
+one is an error where the caller has invalid operations trap."
+  (declare (double-float a b))
+  (and (not (nan-p a)) (not (nan-p b))
+       (ecase op (= (= a b)) (< (< a b)) (> (> a b)) (<= (<= a b)) (>= (>= a b)))))
+
 (defun compare2 (op a b)
-  (cond ((or (nan-p a) (nan-p b)) nil)
+  "Whether OP, a comparison, is true of numbers A and B, in the cases it
+isn't compiled inline for."
+  (cond ;; a flonum and a fixnum a flonum holds exactly
+	((and (typep a 'double-float) (typep b '(signed-byte 53)))
+	 (compare-flonums op a (coerce b 'double-float)))
+	((and (typep b 'double-float) (typep a '(signed-byte 53)))
+	 (compare-flonums op (coerce a 'double-float) b))
+	((or (nan-p a) (nan-p b)) nil)
 	((and (realp a) (realp b)
 	      (or (and (infinite-p a) (rationalp b)) (and (infinite-p b) (rationalp a))))
 	 (if (eq op '=)
 	     nil
 	     (funcall op (finite-stand-in a b) (finite-stand-in b a))))
 	(t (funcall op a b))))
+
+(defmacro compare-inline (op a b)
+  "(OP A B), A and B variables: fixnums and flonums here, others by COMPARE2."
+  `(cond ((and (typep ,a 'fixnum) (typep ,b 'fixnum)) (,op ,a ,b))
+	 ((and (typep ,a 'double-float) (typep ,b 'double-float)) (compare-flonums ',op ,a ,b))
+	 (t (compare2 ',op ,a ,b))))
 
 (defmacro def-compare (name op)
   `(progn
@@ -362,10 +383,10 @@ the same side of every finite OTHER."
        ;; Racket's and Chez's are
        (if (not b-p)
 	   (if (,(if (eq op '=) 'numberp 'realp) a) t (error 'type-error :datum a :expected-type 'real))
-	   (and (compare2 ',op a b)
+	   (and (compare-inline ,op a b)
 		(loop for (x y) on (cons b more)
 		      while y
-		      always (compare2 ',op x y)))))
+		      always (compare-inline ,op x y)))))
      ;; Two arguments, both fixnums or both double-floats: CL's own
      ;; comparison, inline (IEEE comparisons are already false for NaN
      ;; and order infinities).  The translator integrates (< a b) as a

@@ -130,6 +130,18 @@ named X becomes (sym \"x\")."
        (null (sink '(lambda () (begin (f) (values 1))) '(lambda () (loop i)))))
 (check "an unknown number of values is left alone"
        (null (sink '(lambda () (begin (f) (g))) '(lambda () (loop i)))))
+(check "a loop that ends in no values: a sequence, as for*'s inner loop is"
+       (equal (sink '(lambda () (letrec ((inner (lambda (j) (if (f j) (begin (g j) (inner (h j))) (values))))) (inner 0)))
+		    '(lambda () (loop i)))
+	      (core '(letrec ((inner (lambda (j) (if (f j) (begin (g j) (inner (h j))) (values))))) (begin (inner 0) (loop i))))))
+(check "a loop that ends in one value"
+       (equal (sink '(lambda () (letrec ((inner (lambda (j) (if (f j) (inner (h j)) j)))) (inner 0))) '(lambda (x) (loop x)))
+	      (core '(letrec ((inner (lambda (j) (if (f j) (inner (h j)) j)))) ((lambda (x) (loop x)) (inner 0))))))
+(check "a loop that ends in two ways, a call or an endless one is left alone"
+       (loop for body in '((if (f j) (values) (values 1 2)) (if (f j) (g j) (values)) (inner j) (begin (values) (g j)))
+	     always (null (sink `(lambda () (letrec ((inner (lambda (j) ,body))) (inner 0))) '(lambda () (loop i))))))
+(check "a loop assigned to is left alone"
+       (null (sink '(lambda () (letrec ((inner (lambda (j) (values)))) (begin (set! inner g) (inner 0)))) '(lambda () (loop i)))))
 
 ;;; the inline flonum, fixnum and bitwise operations (*INLINE-PRIMITIVES*):
 ;;; the value the procedure gives (called through a variable it isn't
@@ -183,6 +195,70 @@ named X becomes (sym \"x\")."
     (check (format nil "inline arithmetic agrees with the procedures: ~S" got)
 	   (equal (rest got) (rest (r7rs:eval "(list '() 6.0 -4.0 24.0 0.125 'error #t)"))))
     (check (format nil "... for every pair of arguments: ~S" (first got)) (null (first got)))))
+
+
+(qs:disable-float-traps)			; as a program runs: NaN's comparisons
+
+;;; quotient, remainder, modulo and the comparisons, inline for fixnums
+;;; and flonums: as the procedures and as exact arithmetic have them
+(let ((got (r7rs:eval
+	    "(import (scheme base) (scheme inexact) (rnrs arithmetic fixnums (6)))
+	     (define-syntax result
+	       (syntax-rules () ((_ e) (guard (x (#t 'error)) e))))
+	     (define wrong '())
+	     (define (note! . l) (set! wrong (cons l wrong)))
+	     (define procedure (vector #f))
+	     (define integers (list 0 1 -1 2 7 -7 10 (greatest-fixnum) (least-fixnum) (+ 1 (greatest-fixnum)) (- (expt 10 30)) 2.0 -7.0 1.5 'x))
+	     (define-syntax same
+	       (syntax-rules ()
+		 ((_ values op ...)
+		  (for-each
+		   (lambda (a)
+		     (for-each
+		      (lambda (b)
+			(begin
+			  (vector-set! procedure 0 op)
+			  (unless (eqv? (result (op a b)) (result ((vector-ref procedure 0) a b)))
+			    (note! 'op a b)))
+			...)
+		      values))
+		   values))))
+	     (same integers quotient remainder modulo)
+	     (for-each
+	      (lambda (a)
+		(for-each
+		 (lambda (b)
+		   (when (and (exact-integer? a) (exact-integer? b) (not (zero? b)))
+		     (unless (and (= a (+ (* b (quotient a b)) (remainder a b)))
+				  (< (abs (remainder a b)) (abs b)) (< (abs (modulo a b)) (abs b))
+				  (or (zero? (remainder a b)) (eqv? (negative? (remainder a b)) (negative? a)))
+				  (or (zero? (modulo a b)) (eqv? (negative? (modulo a b)) (negative? b)))
+				  (zero? (remainder (- a (modulo a b)) b)))
+		       (note! 'division a b))))
+		 integers))
+	      integers)
+	     (define reals (list 0 -1 5 1/2 (expt 2 53) (+ 1 (expt 2 53)) (greatest-fixnum) (least-fixnum) (expt 2 70)
+				 0.0 -0.0 -1.0 5.5 9007199254740992.0 1e300 +inf.0 -inf.0 +nan.0 'x))
+	     (same reals = < > <= >=)
+	     (for-each
+	      (lambda (a)
+		(for-each
+		 (lambda (b)
+		   (when (and (real? a) (real? b) (not (nan? a)) (not (nan? b)) (not (infinite? a)) (not (infinite? b)))
+		     (let ((d (- (exact a) (exact b))))
+		       (unless (and (eqv? (= a b) (zero? d)) (eqv? (< a b) (negative? d)) (eqv? (> a b) (positive? d))
+				    (eqv? (<= a b) (not (positive? d))) (eqv? (>= a b) (not (negative? d))))
+			 (note! 'order a b)))))
+		 reals))
+	      reals)
+	     (list wrong (result (quotient 1 0)) (result (modulo 1 0)) (quotient (least-fixnum) -1)
+		   (map (lambda (f) (list (f 1) (f 1 2 3) (f 3 2.0 1) (f 1 1.0 1) (f 1 +nan.0))) (list = < > <= >=)))")))
+  (check (format nil "integer division and comparisons agree with the procedures: ~S" (first got)) (null (first got)))
+  (check (format nil "... and their errors, limits and other numbers of arguments: ~S" (rest got))
+	 (equal (rest got)
+		(rest (r7rs:eval "(list 0 'error 'error 4611686018427387904
+					(list (list #t #f #f #t #f) (list #t #t #f #f #f) (list #t #f #t #f #f)
+					      (list #t #t #f #t #f) (list #t #f #t #t #f)))")))))
 
 ;;; the clock: SBCL's own moves every 4 ms on Linux
 (check "current-jiffy tells a tenth of a millisecond"

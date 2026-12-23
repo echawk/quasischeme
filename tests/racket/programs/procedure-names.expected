@@ -1,0 +1,13 @@
+f
+h
+k
+#f
+f
+h
+zz
+top
+top
+(with-case #(struct:arity-at-least 0))
+(next 1 2)
+(changed #t)
+#<procedure:next>

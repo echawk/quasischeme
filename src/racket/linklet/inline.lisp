@@ -77,16 +77,17 @@ layout, so neither a chaperone (CSTRUCT) nor applicable."
 					:call)))
     ;; A struct type TY's operations.  TY is the variable the type is
     ;; defined in, which may not be set yet: it's no RSTRUCT's type then.
-    ("plain-instance?" (x ty)		; of TY itself, not a subtype
-     (if (and (%plain-rstruct-p x) (eq (%plain-rstruct-type x) ty)) t qs:false))
+    ("plain-instance?" (x ty depth)	; of TY, which has DEPTH ancestors, or a subtype
+     (if (and (%plain-rstruct-p x)
+	      (or (eq (%plain-rstruct-type x) ty)
+		  (let ((all (struct-type-ancestors (%known struct-type (%plain-rstruct-type x)))))
+		    (and (> (length all) depth) (eq (svref all depth) ty)))))
+	 t qs:false))
     ("never-instance?" (x ty)
      ;; surely no instance of TY, which X isn't a plain one of: X is no
-     ;; instance at all, or a plain one of a type with no parent
+     ;; instance at all, or a plain one of another type
      (if (and (struct-type-p ty)
-	      (if (%maybe-instance-p x)
-		  (and (%plain-rstruct-p x)
-		       (null (struct-type-parent (%known struct-type (%plain-rstruct-type x)))))
-		  (not (functionp x))))
+	      (if (%maybe-instance-p x) (%plain-rstruct-p x) (not (functionp x))))
 	 t qs:false))
     ("plain-ref" (x i) (%plain-rstruct-field x i))
     ("plain-set!" (x i v) (progn (setf (%plain-rstruct-field x i) v) *void*))
@@ -98,7 +99,9 @@ layout, so neither a chaperone (CSTRUCT) nor applicable."
 
 (defun install-racket-inline-primitives ()
   ;; the ones only the compiler emits: called, they do the same
-  (qsx:defhost "racket:plain-instance?" (x ty) (bool (and (%plain-rstruct-p x) (eq (%plain-rstruct-type x) ty))))
+  (qsx:defhost "racket:plain-instance?" (x ty depth)
+    (declare (ignore depth))
+    (bool (and (%plain-rstruct-p x) (subtype-p (%plain-rstruct-type x) ty))))
   (qsx:defhost "racket:never-instance?" (x ty)
     (bool (and (struct-type-p ty) (not (struct-instance-p x)))))
   (qsx:defhost "racket:plain-ref" (x i) (struct-field x i))
