@@ -1029,6 +1029,16 @@ for system in $systems ; do
                   EXTENSIONCOMP="slfasl"
                   ;;
 
+        # QUASISCHEME: Chez with its own procedures under R7RS's names
+        # (bench/chez-native), and no prelude.
+        chez-native) NAME='ChezNative'
+               CHEZ_LIBDIRS="${CHEZ_NATIVE_LIBDIRS:-$(cd .. && pwd)/chez-native}"
+               COMP=chez_comp
+               EXEC=chez_exec
+               EXTENSION="scm"
+               EXTENSIONCOMP="scm"
+               ;;
+
         # QUASISCHEME: Chez with Akku's R7RS libraries (akku-r7rs) on
         # CHEZ_LIBDIRS, and no prelude (Chez takes one import per program).
         chez-akku) NAME='ChezAkku'
