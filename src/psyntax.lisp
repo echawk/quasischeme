@@ -360,7 +360,11 @@ circular, R7RS 2.4)."
     (dolist (name (all-primitive-names)) (setf (gethash name *primitive-symbols*) t))
     ;; and the optimizer's own, which it emits and then analyzes again
     ;; (src/cptypes.lisp)
-    (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-assume-fixnum")) (setf (gethash (sym name) *primitive-symbols*) t)))
+    (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-assume-fixnum"
+		    ;; EXPOSE-RECORDS (src/cplibrary.lisp)
+		    "r7rs:record-ref" "r7rs:record-set!" "r7rs:record?" "r7rs:make-record"
+		    "make-record-type-descriptor" "make-record-constructor-descriptor"
+		    "record-constructor" "record-predicate" "record-accessor" "record-mutator")) (setf (gethash (sym name) *primitive-symbols*) t)))
   (gethash x *primitive-symbols*))
 
 ;;; R6RS's restriction on letrec and letrec* (11.4.6): it must be

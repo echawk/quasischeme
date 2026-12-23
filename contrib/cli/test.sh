@@ -299,5 +299,20 @@ for cache in 1 0; do
   check "a program that can't capture (cache $cache)" "(-3 4 #f 1)" env QUASISCHEME_LIBRARY_CACHE=$cache $PS -L $tmp/lib $tmp/closed.scm
 done
 
+# a library's small procedures, constants and record operations in line in
+# the program (src/cplibrary.lisp), first from the library's source, then
+# from the cache; and after the library changes, the program too
+inlines=$root/tests/library-inlines
+for i in 0 1 1; do
+  check "library inlining ($i)" "$(cat $inlines/expected.txt)" env QUASISCHEME_LIBRARY_INLINES=$i QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/icache$i $PS --r6rs -L $inlines $inlines/use.sps
+done
+mkdir -p $tmp/ilib/one
+for limit in 10 20; do
+  echo "(library (one limit) (export limit under) (import (rnrs)) (define limit $limit) (define (under x) (< x $limit)))" > $tmp/ilib/one/limit.sls
+  echo "(library (one user) (export f) (import (rnrs) (one limit)) (define (f x) (list limit (under x))))" > $tmp/ilib/one/user.sls
+  echo "(import (rnrs) (one user) (one limit)) (write (list (f 15) limit (under 15)))" > $tmp/ilib/use.sps
+  check "a library inlined elsewhere changes ($limit)" "$([ $limit = 10 ] && echo '((10 #f) 10 #f)' || echo '((20 #t) 20 #t)')" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/icache $PS --r6rs -L $tmp/ilib $tmp/ilib/use.sps
+done
+
 echo "$((n-fail)) of $n CLI tests passed"
 [ $fail = 0 ]

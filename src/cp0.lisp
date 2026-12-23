@@ -311,7 +311,7 @@ terminate)."
   (cond ((symbolp e)
 	 (if (vi e)
 	     (let ((i (vi e))) (or (eq (vi-kind i) :param) (vi-lambda-letrec i)))
-	     (cp-primitive-p e)))
+	     (or (cp-primitive-p e) (and (library-inline e) t))))
 	((atom e) t)
 	((quote-p e) t)
 	((member (cp-keyword (car e)) '(:lambda :case-lambda :primitive)) t)
@@ -333,6 +333,7 @@ terminate)."
 (defvar *inline-depth* 0)		; inlined calls being optimized
 (defvar *effort*)			; inlines left for this form
 (defvar *cp-counter* 0)
+(defvar *imported-procedures*)		; a library's location -> CPB (src/cplibrary.lisp)
 
 (defparameter *inline-size-limit* 60
   "The biggest lambda, in conses, inlined at a call.")
@@ -398,7 +399,9 @@ NIL if nothing of E need remain."
   (let ((b (gethash x *env*)))
     (cond ((null b)
 	   ;; free: a primitive, or a top-level variable (which may be unbound)
-	   (if (and (eq ctx :effect) (cp-primitive-p x)) nil x))
+	   (cond ((and (eq ctx :effect) (or (cp-primitive-p x) (library-inline x))) nil)
+		 ((imported-constant x))
+		 (t x)))
 	  ((member (cpb-kind b) '(:const :copy))
 	   (if (eq ctx :effect) nil (cpb-value b)))
 	  ((and (eq ctx :effect) (pure-p x)) nil)
@@ -600,6 +603,7 @@ a constant, a primitive, or an unassigned variable whose reference can't
 raise an error."
   (or (constant-p x)
       (cp-primitive-p x)
+      (and (symbolp x) (not (vi x)) (library-inline x))
       (and (symbolp x) (vi x) (not (assigned-p x)) (pure-p x))))
 
 (defun cp-bind (formals body args sources ctx)
@@ -652,7 +656,12 @@ with NARGS arguments, if it takes exactly NARGS fixed arguments."
       ((and (cp-lambda-p op) (proper-list-p (cadr op)) (= (length (cadr op)) (length sources)))
        (cp-bind (cadr op) (cddr op) (mapcar (lambda (a) (cp a :value)) sources) sources ctx))
       (t
-       (let* ((b (and (symbolp op) (gethash op *env*)))
+       (let* ((b (and (symbolp op)
+		      (let ((b (gethash op *env*)))
+			;; a parameter given a library's procedure is a call of that
+			(if (or (null b) (and (eq (cpb-kind b) :copy) (symbolp (cpb-value b))))
+			    (or (imported-procedure (if b (cpb-value b) op)) b)
+			    b))))
 	      (args (mapcar (lambda (a) (cp a :value)) sources)))
 	 (or (and b (eq (cpb-kind b) :lambda) (cp-inline b args sources ctx))
 	     (cp-primitive-call (cp op :value) args ctx)))))))
@@ -886,6 +895,8 @@ pass doesn't know."
 		    (if (not (unique-binders-p))
 			(cp-bail "names not unique")
 			(let* ((*env* (make-hash-table :test 'eq))
+			       (*imported-procedures* (make-hash-table :test 'eq))
+			       (form (expose-records form))
 			       (*effort* *inline-effort*)
 			       (*inline-stack* '())
 			       (out (or (cp form :value) (cp-void))))
@@ -893,6 +904,7 @@ pass doesn't know."
 				do (multiple-value-bind (new changed) (drop-dead-bindings out)
 				     (setq out new)
 				     (unless changed (return))))
+			  (note-library-inlines out)
 			  (when (>= level 2)
 			    (setq out (cpdx (cpcommonize (cptypes out)))))
 			  (incf (first *cp0-stats*))

@@ -1,0 +1,26 @@
+(1 7 3 9 5 red)
+(#t #t #f #t #f #f)
+12
+8
+25
+1/4
+9
+(3)
+(10 shapes 6.25 "hello" ())
+#t
+7
+81
+(2 3 4)
+(0 1 2 2)
+done
+(1 2)
+(10 y)
+(later 3)
+assertion
+assertion
+assertion
+assertion
+assertion
+assertion
+assertion
+(1000 998001)
