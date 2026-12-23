@@ -1881,7 +1881,21 @@ define-library forms (src/r7rs/front.lisp).")
 
 (defun eval-program (forms)
   "Run an R6RS top-level program: FORMS begin with (import ...)."
-  (funcall (entry "psyntax:eval-r6rs-top-level") forms))
+  (destructuring-bind (libraries core) (funcall (entry "psyntax:expand-r6rs-top-level") forms)
+    (dolist (spec libraries)		; (id name version): this invokes it
+      (funcall (entry "psyntax:library-export-bindings") (second spec)))
+    (host-eval-program core)))
+
+(defvar *closed-program*)		; src/continuations.lisp
+
+(defvar *program-value-unused* nil
+  "True for a program run from a file: nothing gets its last value, which
+could be one of its procedures.")
+
+(defun host-eval-program (core)
+  "HOST-EVAL of a program's CORE form, which is all there is of it."
+  (let ((*closed-program* (shiftf *program-value-unused* nil)))
+    (host-eval-1 (checked-core core))))
 
 (defun eval-library (form)
   "Expand, install and (lazily) instantiate an R6RS (library ...) form."
@@ -1920,7 +1934,8 @@ installed, and what follows them, if anything, is run as a program."
     result))
 
 (defun load-file (path)
-  (eval-forms (read-file-forms path)))
+  (let ((*program-value-unused* t))
+    (eval-forms (read-file-forms path))))
 
 
 

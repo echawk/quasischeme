@@ -92,7 +92,10 @@
   "The Scheme name of SYMBOL: made once and kept, as a symbol's name is
 (the browse benchmark spent a third of its time making it again).  Not
 to be changed: SYMBOL->STRING gives a program a copy."
-  (or (get symbol *scheme-name-key*)
+  (or (let ((plist (symbol-plist symbol))) ; most have no other property
+	(if (and (consp plist) (eq (car plist) *scheme-name-key*))
+	    (cadr (the cons plist))
+	    (get symbol *scheme-name-key*)))
       (let ((scheme (invert-case (symbol-name symbol)))
 	    (package (symbol-package symbol)))
 	;; kept only on symbols of our own (a keyword's or CL's plist isn't)
@@ -579,6 +582,18 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
                    (setf (,fdefn-fun ,cell) ,value))
                  (when (,fdefn-fun ,cell)
                    (,unbind-fdefn ,cell))))))))
+  ;; SBCL 2.6.10 has no FDEFN-MAKUNBOUND: what the symbol has is
+  ;; looked at, and only a change goes the long way (0.2 us).  A variable
+  ;; assigned again and again holds data, most often, before and after.
+  #+sbcl
+  (multiple-value-bind (symbol-function status) (find-symbol "%SYMBOL-FUNCTION" "SB-KERNEL")
+    (when (and (eq status :external) (fboundp symbol-function))
+      (return-from set-function-cell-form
+	`(if (procedurep ,value)
+	     (unless (eq (,symbol-function ,cl-sym) ,value)
+	       (setf (symbol-function ,cl-sym) ,value))
+	     (when (,symbol-function ,cl-sym)
+	       (fmakunbound ,cl-sym))))))
   `(if (procedurep ,value)
        (setf (symbol-function ,cl-sym) ,value)
        (fmakunbound ,cl-sym)))
@@ -716,6 +731,7 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
 ;; classes.  That is a bisimulation check, which is what EQUAL? means for
 ;; graphs, in time linear in their size, shared substructure included.
 
+;; no more: a cycle through cars is recursion as deep, and the stack 64 MB
 (defvar *equal-budget* 100000)
 
 (defvar *bytevector-type* nil
@@ -757,11 +773,28 @@ STRING='s dispatch on its arguments' kinds and its bounds."
     (declare (fixnum budget))
     (block bounded
       (labels ((walk (a b)
-		 (when (minusp (decf budget)) (return-from bounded nil))
-		 (cond ((eq a b) t)
-		       ((consp a)
-			(and (consp b) (walk (car a) (car b)) (walk (cdr a) (cdr b))))
-		       (t (equal-step a b #'walk)))))
+		 ;; round the loop for a cdr, not a call: a list's elements
+		 ;; are most often settled by EQ or their types
+		 (loop
+		   (when (eq a b) (return t))
+		   (when (minusp (decf budget)) (return-from bounded nil))
+		   (cond ((consp a)
+			  (unless (and (consp b)
+				       (let ((x (car a)) (y (car b))) (or (eq x y) (walk x y))))
+			    (return nil))
+			  (setq a (cdr a) b (cdr b)))
+			 ((simple-vector-p a)
+			  (return
+			    (and (simple-vector-p b) (= (length a) (length b))
+				 (loop for x across a for y across b
+				       always (or (eq x y) (walk x y))))))
+			 ((typep a 'double-float) (return (eql a b)))
+			 ((and (typep a '(simple-array character (*))) (typep b '(simple-array character (*))))
+			  (return (character-strings-equal a b)))
+			 ;; not EQ
+			 ((or (typep a '(or fixnum character symbol)) (typep b '(or fixnum character symbol)))
+			  (return nil))
+			 (t (return (equal-step a b #'walk)))))))
 	(return-from scheme-equal-p (walk obj1 obj2))))
     (let ((parents (make-hash-table :test 'eq)))
       (labels ((class-root (x)

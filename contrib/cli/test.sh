@@ -261,5 +261,43 @@ if command -v guild >/dev/null 2>&1; then
   check "guile: GO=user skips a stale .go" "source" env GUILE_LOAD_COMPILED_PATH=$tmp/ggo QUASISCHEME_GUILE_GO=user $PS --guile -L $tmp/gsrc -c '(use-modules (gdemo which)) (display (which))'
 fi
 
+# a program with no call/cc needn't be able to be captured, unless a
+# library it calls captures: this generator goes back into the program's
+# WALK, in the middle of a call of a procedure the program doesn't know
+cat > $tmp/lib/my/gen.sld <<'S'
+(define-library (my gen) (export make-generator) (import (scheme base))
+  (begin (define (make-generator walk)
+    (define return #f)
+    (define (resume x)
+      (walk (lambda (x) (call/cc (lambda (k) (set! resume k) (return x)))))
+      (return 'done))
+    (lambda () (call/cc (lambda (r) (set! return r) (resume #f)))))))
+S
+cat > $tmp/lib/my/fold.sld <<'S'
+(define-library (my fold) (export fold) (import (scheme base))
+  (begin (define (fold f a l) (if (null? l) a (fold f (f (car l) a) (cdr l))))))
+S
+cat > $tmp/gen.scm <<'S'
+(import (scheme base) (scheme write) (my gen) (my fold))
+(define (walker tree)
+  (lambda (visit) (let loop ((t tree)) (if (pair? t) (begin (loop (car t)) (loop (cdr t))) (if (not (null? t)) (begin (visit t) t))))))
+(define g (make-generator (walker '((1 2) (3 (4)) 5))))
+(define (all g) (let ((x (g))) (if (eq? x 'done) '() (cons x (all g)))))
+(define (compose f g) (lambda (x) (+ 1 (f (g x)))))
+(write (fold + 0 (map (compose - abs) (all g))))
+S
+cat > $tmp/closed.scm <<'S'
+(import (scheme base) (scheme write) (my fold))
+(define (compose f g) (lambda (x) (+ 1 (f (g x)))))
+(define (find p l) (call/cc (lambda (return) (for-each (lambda (x) (if (p x) (return x))) l) #f)))
+(define (twice p) (call-with-values (lambda () (values (p) (p))) (lambda (a b) (list a b p))))
+(write (list (fold + 0 (map (compose - abs) '(1 2 3))) (find even? '(1 4 5)) (find even? '(1 5))
+	     (let ((n 0)) (car (twice (lambda () (set! n (+ n 1)) n))))))
+S
+for cache in 1 0; do
+  check "a library that captures the program (cache $cache)" "-10" env QUASISCHEME_LIBRARY_CACHE=$cache $PS -L $tmp/lib $tmp/gen.scm
+  check "a program that can't capture (cache $cache)" "(-3 4 #f 1)" env QUASISCHEME_LIBRARY_CACHE=$cache $PS -L $tmp/lib $tmp/closed.scm
+done
+
 echo "$((n-fail)) of $n CLI tests passed"
 [ $fail = 0 ]

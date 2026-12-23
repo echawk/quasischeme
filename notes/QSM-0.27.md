@@ -23,7 +23,7 @@ inlining, and number types are the big easy wins". In r7rs-benchmarks,
 | | before | now | Chez or Racket CS |
 |---|---:|---:|---:|
 | `ctak` 32 16 8 | 2.9 s | 0.13 s | 0.54 s |
-| `fib` with `fibc`'s continuations, 27 | 0.35 s | 0.005 s | 0.1 s |
+| `fibc` 30, 10 times | 1.4 s | 0.24 s | 0.45 s |
 | 100 threads built on `call/cc`, a switch | 3.0 µs | 0.5 µs | 0.05 µs |
 | Racket: `let/ec` around a named `let` | 1.02 µs | 0.02 µs | 0.09 µs |
 | Racket: `let/ec` around a `for` | 0.97 µs | 0.28 µs | 0.12 µs |

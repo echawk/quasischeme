@@ -907,6 +907,16 @@ its letrec, and each call of it testing its arguments (see above)."
 			 (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) 2))
 			     `(,op ,type ,(second form))
 			     form))))))
+    ;; a symbol's name for a primitive that only reads it (cp0's
+    ;; *STRING-READERS*): SYMBOL->STRING's value, not copied when it's ours
+    (push "%cp-symbol-name" names)
+    (let ((symbol->string (host-ref "symbol->string")))
+      (declare (type function symbol->string))
+      (host-set! "%cp-symbol-name"
+		 (lambda (x)
+		   (if (and (symbolp x) (eq (symbol-package x) qs:scheme-package))
+		       (qs:scheme-symbol-name x)
+		       (funcall symbol->string x)))))
     ;; the test of a flonum version's calls (ADD-FLONUM-VERSIONS)
     (push "%cp-flonum?" names)
     (host-set! "%cp-flonum?" (lambda (x) (if (typep x 'double-float) t qs:false)))

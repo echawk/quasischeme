@@ -687,11 +687,17 @@ with NARGS arguments, if it takes exactly NARGS fixed arguments."
 	    (make-sequence-form (remove nil (mapcar #'cp-effect-of args)))
 	    (cons op args)))))
 
+(defparameter *string-readers*
+  '("string-ref" "string-length" "string=?" "string<?" "string>?" "string<=?" "string>=?"
+    "string-ci=?" "string-append" "substring" "string-copy" "string->list" "string->number")
+  "Primitives that only read the strings they're given, and return none of
+them: symbol->string needn't copy a symbol's name for them.")
+
 (defun simplify-primitive-call (name op args)
   "A simpler form for the primitive call (OP . ARGS) to NAME, or NIL:
 (car (cons a b)) is a when b is pure, (cdr (cons a b)) likewise, and
-(apply f (list a ...)) is (f a ...)."
-  (declare (ignore op))
+(apply f (list a ...)) is (f a ...); and (string-ref (symbol->string s)
+i) reads S's name itself, not a copy."
   (let ((arg (first args)))
     (cond ((and (member name '("car" "cdr") :test #'string=) (= (length args) 1)
 		(equal (primitive-call-name arg) "cons") (= (length arg) 3))
@@ -700,7 +706,14 @@ with NARGS arguments, if it takes exactly NARGS fixed arguments."
 	     (and (pure-p drop) keep)))
 	  ((and (string= name "apply") (= (length args) 2)
 		(equal (primitive-call-name (second args)) "list"))
-	   (cons arg (cdr (second args)))))))
+	   (cons arg (cdr (second args))))
+	  ((and (some (lambda (a) (equal (primitive-call-name a) "symbol->string")) args)
+		(member name *string-readers* :test #'string=))
+	   (cons op (mapcar (lambda (a)
+			      (if (and (equal (primitive-call-name a) "symbol->string") (= (length a) 2))
+				  (list (sym "%cp-symbol-name") (second a))
+				  a))
+			    args))))))
 
 (defparameter *sink-size-limit* 30
   "A consumer bigger than this isn't copied into both branches of an IF.")
