@@ -332,7 +332,7 @@ form, translated to an R6RS library, or NIL."
 	(when form (return-from locate-library-form form))))
     (dolist (stem (stems name))
       (dolist (path (qsx:candidate-files stem))
-	(when (probe-file path)
+	(when (qsx::existing-file-p path)
 	  (let ((form (library-form-from-file path name)))
 	    (when form (return-from locate-library-form form))))))
     (srfi-alias-form name)))

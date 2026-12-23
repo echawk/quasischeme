@@ -257,9 +257,10 @@ named X becomes (sym \"x\")."
   (check (format nil "integer division and comparisons agree with the procedures: ~S" (first got)) (null (first got)))
   (check (format nil "... and their errors, limits and other numbers of arguments: ~S" (rest got))
 	 (equal (rest got)
-		(rest (r7rs:eval "(list 0 'error 'error 4611686018427387904
+		(rest (r7rs:eval (format nil "(list 0 'error 'error ~D
 					(list (list #t #f #f #t #f) (list #t #t #f #f #f) (list #t #f #t #f #f)
-					      (list #t #t #f #t #f) (list #t #f #t #t #f)))")))))
+					      (list #t #t #f #t #f) (list #t #f #t #t #f)))"
+						 (1+ most-positive-fixnum)))))))
 
 ;;; Loops and recursion that step an integer (cptypes's fixnum versions),
 ;;; from numbers nothing's known of: across the ends of the fixnums, and
@@ -304,7 +305,15 @@ named X becomes (sym \"x\")."
 	      (digits (args least)) (digits (args (+ most 1))) (nested (args 6)) (nested (args 3.0))
 	      (hits (args (vector 1 2 1)) (args 1))
 	      (result (lambda () (up (args 'a) 1))) (result (lambda () (fact (args \"no\"))))))")
-      (expected "(4611686018427387906 4611686018427387903 4611686018427387906 -4611686018427387901 -4611686018427387907 4611686018427387900 7/2 3.5 4611686018427387908 4611686018427387905 55 60.5 4611686018427387918 (4611686018427387906 18446744073709551604) (10 20.0) 610 13.0 -3 2 error 15511210043330985984000000 120.0 9 -10 (-4 -6 -1 -1 -6 -8 -6 0 -1 -8 -4 -2 -7 -3 -8 -7 -9 0 -4) (4 6 1 1 6 8 6 0 1 8 4 2 7 3 8 7 9 0 4) 147 24.0 2 error error)"))
+      ;; the fixnums are the host's: 62 bits in SBCL, 61 in CCL and ECL
+      (expected
+	(let* ((most most-positive-fixnum)
+	       (least most-negative-fixnum)
+	       (digits (map 'list #'digit-char-p (princ-to-string (1+ most)))))
+	  (format nil "(~D ~D ~D ~D ~D ~D 7/2 3.5 ~D ~D 55 60.5 ~D (~D ~D) (10 20.0) 610 13.0 -3 2 error 15511210043330985984000000 120.0 9 -10 (~{~D~^ ~}) (~{~D~^ ~}) 147 24.0 2 error error)"
+		  (+ most 3) most (+ most 3) (+ least 3) (- least 3) (- most 3)
+		  (+ most 5) (+ most 2) (+ most 15) (+ most 3) (- (* 4 most) 8)
+		  (mapcar #'- digits) digits))))
   (r7rs:eval "(import (rnrs))")
   (dolist (versions '(t nil))
     (setf qsx::*fixnum-versions* versions)

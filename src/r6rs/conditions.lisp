@@ -193,7 +193,7 @@ an identifier, or the identifier in its car."
 			 (funcall (prim "make-message-condition") message))))
    nil))
 
-(defvar *foreign-originals* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
+(defvar *foreign-originals* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "R6RS condition made by FOREIGN-CONDITION -> the Lisp condition it
 stands for, which it is again when passed back to Lisp (src/interop.lisp).")
 

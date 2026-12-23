@@ -70,7 +70,7 @@
 	   (handler-case
 	       ;; WITH-TIMEOUT interrupts even a CPU-bound loop (a
 	       ;; deadline only covers blocking operations).
-	       (bt:with-timeout (60)
+	       (bt:with-timeout ((if (eq (uiop:implementation-type) :sbcl) 60 600))	; ECL compiles a library to C
 		 (let ((*standard-output* out)
 		       (qsx:*library-path* (list (namestring *root*)))
 		       ;; The io tests create files: keep them out of the repo.

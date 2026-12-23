@@ -42,14 +42,14 @@
 (defun float-quotient (x y)
   "x/y for a flonum argument, IEEE-style: a NaN or infinity when the
 quotient isn't finite, else NIL to say \"go on\"."
-  (let ((q (qs:call-with-ieee-arithmetic (lambda () (/ (float x 1d0) (float y 1d0))))))
+  (let ((q (qs:call-with-ieee-arithmetic (lambda () (/ (qs::real-double x) (qs::real-double y))))))
     (values (and (or (qs:nan-p q) (qs:infinite-p q)) q) q)))
 
 (defun div-of (x y)
   (if (or (floatp x) (floatp y))
       (multiple-value-bind (special q) (float-quotient x y)
 	(or special (if (> y 0) (ffloor q) (fceiling q))))
-      (values (if (> y 0) (floor x y) (ceiling x y)))))
+      (values (if (> y 0) (floor x y) (qs::exact-ceiling x y)))))
 
 (defun div0-of (x y)
   (if (or (floatp x) (floatp y))
@@ -62,15 +62,15 @@ quotient isn't finite, else NIL to say \"go on\"."
   `(progn
      (defprim ,name-div (x y)
        (check-real ,name-div x) (check-real ,name-div y)
-       (when (zerop y) (qs:scheme-error "~A: division by zero" ,name-div))
+       (when (qs::scheme-zerop y) (qs:scheme-error "~A: division by zero" ,name-div))
        (values (,fn x y)))
      (defprim ,name-mod (x y)
        (check-real ,name-mod x) (check-real ,name-mod y)
-       (when (zerop y) (qs:scheme-error "~A: division by zero" ,name-mod))
+       (when (qs::scheme-zerop y) (qs:scheme-error "~A: division by zero" ,name-mod))
        (qs:call-with-ieee-arithmetic (lambda () (- x (* y (,fn x y))))))
      (defprim ,name-both (x y)
        (check-real ,name-both x) (check-real ,name-both y)
-       (when (zerop y) (qs:scheme-error "~A: division by zero" ,name-both))
+       (when (qs::scheme-zerop y) (qs:scheme-error "~A: division by zero" ,name-both))
        (let ((q (,fn x y)))
 	 (values q (qs:call-with-ieee-arithmetic (lambda () (- x (* y q)))))))))
 

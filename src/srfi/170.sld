@@ -228,12 +228,16 @@
     (define %make-fd-stream
       (lisp-eval-string
        "(lambda (fd direction element-type)
+          #+ccl (ccl::make-fd-stream fd :direction direction :element-type element-type
+                                        :interactive nil :sharing :lock :auto-close t
+                                        :encoding (if (eq element-type 'character) :utf-8))
+          #-ccl
           (if (fboundp 'osicat::make-fd-stream)
               (osicat::make-fd-stream fd :direction direction :element-type element-type
                                          :external-format :utf-8)
               (open (format nil \"/dev/fd/~D\" fd) :direction direction
                     :element-type element-type :external-format :utf-8
-                    :if-exists :append)))"))
+                    :if-exists (if (eq direction :io) :overwrite :append))))"))
 
     ;; Ports made here -> their descriptors (the custom binary ports
     ;; are not fd streams).

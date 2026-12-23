@@ -476,7 +476,7 @@
 	  (funcall (prim "transcoded-port") binary tc)
 	  binary))))
 
-(defvar *buffer-modes* (trivial-garbage:make-weak-hash-table :weakness :key)
+(defvar *buffer-modes* (qs::make-shared-hash-table :weakness :key)
   "The buffer mode each file port was opened with.")
 
 (defun with-buffer-mode (port mode)
@@ -495,17 +495,27 @@
 ;;; the textual (current-output-port) etc. still use, so they wrap a
 ;;; shared fd stream and closing only closes the wrapper.
 
+(defun descriptor-stream (fd direction)
+  "A stream of octets on the file descriptor FD, for a DIRECTION of :INPUT,
+:OUTPUT or :IO."
+  #+sbcl (sb-sys:make-fd-stream fd :element-type '(unsigned-byte 8)
+				   :input (member direction '(:input :io))
+				   :output (member direction '(:output :io))
+				   :buffering :full)
+  #+ccl (ccl::make-fd-stream fd :direction direction :element-type '(unsigned-byte 8)
+				:interactive nil :sharing :lock)
+  #+ecl (ext:make-stream-from-fd fd direction :element-type '(unsigned-byte 8))
+  ;; Elsewhere, reopen the descriptor (Unix).
+  #-(or sbcl ccl ecl)
+  (open (format nil "/dev/fd/~D" fd) :element-type '(unsigned-byte 8)
+	:direction direction :if-exists (if (eq direction :io) :overwrite :append)))
+
 (defvar *fd-streams* (make-hash-table))
 
 (defun fd-stream (fd direction)
   (or (gethash fd *fd-streams*)
       (setf (gethash fd *fd-streams*)
-	    #+sbcl (sb-sys:make-fd-stream fd :element-type '(unsigned-byte 8)
-					     :input (eq direction :input) :output (eq direction :output)
-					     :buffering :full)
-	    ;; Elsewhere, reopen the descriptor (Unix).
-	    #-sbcl (open (format nil "/dev/fd/~D" fd) :element-type '(unsigned-byte 8)
-			 :direction direction :if-exists :append))))
+	    (descriptor-stream fd direction))))
 
 (defclass standard-binary-output-port (binary-output-port)
   ((stream :initarg :stream :reader underlying)

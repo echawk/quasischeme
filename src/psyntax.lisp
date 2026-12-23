@@ -1105,7 +1105,43 @@ form bigger than *INTERPRET-LIMIT* is interpreted, and so is one
 			 (tree-size form) *compile-error*))
 	       (let ((sb-ext:*evaluator-mode* :interpret))
 		 (eval form))))))
-  #-sbcl (eval form))
+  #+ecl (evaluate-in-ecl form)
+  #-(or sbcl ecl) (eval form))
+
+#+ecl
+(defun evaluate-in-ecl (form)
+  "FORM's values: as bytecode, or through C if it's past what a bytecode
+jump reaches (32 K words: one procedure of Chez mode's libraries)."
+  (let ((form (call-literal-functions form)))
+    (flet ((past-reach-p (c)
+	     ;; its arguments are the form, the message and the message's own
+	     (member (second (simple-condition-format-arguments c))
+		     '("Too large jump" "Argument to bytecode is too large") :test #'equal)))
+      (block nil
+	(tagbody
+	   (handler-bind ((program-error (lambda (c)
+					   (when (and (typep c 'simple-condition) (past-reach-p c))
+					     (go compile)))))
+	     (return (eval form)))
+	 compile
+	   (return
+	     (funcall (call-with-host-compiler-options
+		       (lambda ()
+			 (let ((*error-output* (make-broadcast-stream)))
+			   (handler-bind ((warning #'muffle-warning))
+			     (compile nil `(lambda () ,form)))))))))))))
+
+#+ecl
+(defun call-literal-functions (form)
+  "FORM with (funcall '#<function> ...) made one ECL's evaluator takes: it
+reads a quoted constant in operator position as a function's name (ECL
+26.5.5).  Lisp macros called from Scheme are such calls."
+  (cond ((or (atom form) (eq (car form) 'quote)) form)
+	((and (eq (car form) 'funcall) (consp (cdr form)) (consp (cadr form))
+	      (eq (car (cadr form)) 'quote) (functionp (cadr (cadr form))))
+	 (list* 'funcall (list 'the 'function (cadr form)) (call-literal-functions (cddr form))))
+	(t (let ((a (call-literal-functions (car form))) (d (call-literal-functions (cdr form))))
+	     (if (and (eq a (car form)) (eq d (cdr form))) form (cons a d))))))
 
 #+sbcl
 (defun compiled-or-nil (form)
@@ -1444,13 +1480,13 @@ the command line and exits; DROP-LAST skips it.)"
     ("fixnum->flonum" (a) (if (typep a 'fixnum) (coerce a 'double-float) (the double-float :call)))
     ,@(loop for (name op) in '(("fl=?" =) ("fl<?" <) ("fl>?" >) ("fl<=?" <=) ("fl>=?" >=))
 	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
-				      (if (,op a b) t qs:false)
+				      (if (qs::flonum-compare ,op a b) t qs:false)
 				      :call)))
     ;; (the second of equal ones, as Chez and Racket have it, and a NaN if
     ;; either is one: SBCL takes (>= A B) to follow from (NOT (< A B)))
     ,@(loop for (name op) in '(("flmin" <) ("flmax" >))
 	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
-				      (if (or (,op a b) (/= a a)) a b)
+				      (if (or (qs::flonum-compare ,op a b) (qs::flonum-compare /= a a)) a b)
 				      (the double-float :call))))
     ("flonum?" (a) (if (typep a 'double-float) t qs:false))
     ;; vectors of flonums: SRFI 4's f64vectors, which are Chez's and Racket's
@@ -1592,7 +1628,11 @@ body), one for each number of arguments it's inlined at."
 	  (destructuring-bind (params body) entry
 	    (let ((vars (mapcar (lambda (p) (gensym (symbol-name p))) params)))
 	      `(let ,(mapcar #'list vars args)
-		 ,(sublis (acons :call `(funcall #',global ,@vars)
+		 ,(sublis (acons :call
+				 ;; the full call, not this expansion again: CCL makes
+				 ;; (funcall #'f x) (f x) and expands that
+				 #+sbcl `(funcall #',global ,@vars)
+				 #-sbcl `(locally (declare (notinline ,global)) (,global ,@vars))
 				 (mapcar #'cons params vars))
 			  body))))))))
 
@@ -1637,6 +1677,31 @@ body), one for each number of arguments it's inlined at."
   "What compiled code depends on in a host: which primitives are R5RS's
 own bindings, and so open-coded."
   (sort (mapcar #'qs:scheme-symbol-name *shared-primitives*) #'string<))
+
+(defun call-with-host-compiler-options (thunk)
+  "Call THUNK, which compiles a file of ours: psyntax's image or a
+library.  In ECL that's one C file, of 8 MB for the image: with the usual
+-g -O2 GCC takes three minutes over it and writes 100 MB; with -O1 and
+no debugging information, one minute and 5 MB.  Its compiler also binds
+specials as it goes down a form, deeper than its binding stack is."
+  #-(or ccl ecl) (funcall thunk)
+  ;; CCL keeps its warnings of undefined functions for the end of the
+  ;; compilation unit, which may be a whole ASDF operation: thousands of
+  ;; lines about names the image defines as it loads
+  #+ccl
+  (let ((*error-output* (make-broadcast-stream)))
+    (with-compilation-unit (:override t) (funcall thunk)))
+  #+ecl
+  (progn
+    (require :cmp)
+    (ext:set-limit 'ext:binding-stack (max 262144 (ext:get-limit 'ext:binding-stack)))
+    (progv (list (uiop:find-symbol* "*CC-FLAGS*" "C") (uiop:find-symbol* "*CC-OPTIMIZE*" "C"))
+	(list (format nil "~{~A~^ ~}"
+		      (remove-if (lambda (flag) (member flag '("-g" "-O2" "") :test #'string=))
+				 (uiop:split-string
+				  (symbol-value (uiop:find-symbol* "*CC-FLAGS*" "C")))))
+	      "-O1")
+      (funcall thunk))))
 
 (defun compile-image (image fasl)
   "Translate the psyntax IMAGE (a .pp file) to Lisp and compile it into
@@ -1690,7 +1755,8 @@ written with the real host package's name."
     (handler-bind ((warning #'muffle-warning))
       (with-standard-io-syntax
 	(let ((*package* (find-package "SCHEME")))
-	  (compile-file lisp :output-file temp-fasl))))
+	  (call-with-host-compiler-options
+	   (lambda () (compile-file lisp :output-file temp-fasl))))))
     (delete-file lisp)
     (uiop:rename-file-overwriting-target temp-fasl fasl)
     fasl))
@@ -1811,6 +1877,11 @@ nearly every Akku package has one, and src/chez/ supplies the
 file names, like and-let*.sls, are just characters)."
   (uiop:parse-native-namestring string))
 
+(defun existing-file-p (path)
+  "Whether there's a file at PATH.  ECL and ABCL take a * in a name for a
+wildcard even so, and asking about one is an error: no file of ours."
+  (handler-case (probe-file path) (file-error () nil)))
+
 (defun candidate-files (stem
                         &optional (dirs (append *library-path*
                                                 (list (cons "srfi" (qs::installed-file "src/srfi/"))))))
@@ -1869,7 +1940,7 @@ define-library forms (src/r7rs/front.lisp).")
   "psyntax's FILE-LOCATOR: a file name for library NAME, or #f."
   (let ((stem (library-name-file-stem name)))
     (or (loop for path in (candidate-files stem)
-	      when (probe-file path) return (namestring path))
+	      when (existing-file-p path) return (namestring path))
 	qs:false)))
 
 ;;; ------------------------------------------------------------------

@@ -20,6 +20,7 @@ and checks invalid arguments. Results on macOS arm64, 2026-12-02:
 | SBCL 2.6.10 | 3/3 |
 | ECL 26.5.5 | 3/3 |
 | ABCL 1.9.2, Java 25, JNA 5.13.0 | 3/3 |
+| CCL 1.13 linuxx8664 (2026-12-24) | 3/3 |
 | CCL 1.14 darwinarm64 | ARM64 compiler error in the psyntax image, reproduced with a standalone closure |
 | Clasp | Unavailable on the test machine |
 
@@ -152,23 +153,31 @@ scripts/cap 480 sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
     "syntax-case": 17,
     "r7rs": 978,
     "r5rs": 189,
-    "continuation": 45,
-    "fast-layer": 17,
+    "continuation": 75,
+    "fast-layer": 20,
     "interop": 116,
     "host-load": 1,
     "library": 85,
     "core-language": 223,
-    "optimizer": 11,
+    "optimizer": 30,
     "r6rs": 8902,
     "reports": 993,
     "report-api": 3,
-    "sbcl": 4,
+    "sbcl": 6,
     "srfi-system": 62,
-    "cli": 51,
+    "cli": 70,
     "srfi-programs": 130,
     "difftest": 8
   },
-  "ecl": {"host-load": 1, "report-api": 3, "r5rs": 189, "r7rs": 978},
-  "ccl": {"host-load": 1}
+  "ecl": {
+    "host-load": 1, "report-api": 3, "syntax-case": 17, "r5rs": 189, "r7rs": 978, "r6rs": 8902,
+    "reports": 993, "continuation": 75, "core-language": 134, "library": 85, "interop": 116,
+    "optimizer": 30, "srfi-system": 61
+  },
+  "ccl": {
+    "host-load": 1, "report-api": 3, "syntax-case": 17, "r5rs": 189, "r7rs": 978, "r6rs": 8902,
+    "reports": 993, "continuation": 75, "core-language": 134, "library": 85, "interop": 116,
+    "optimizer": 30, "srfi-system": 62
+  }
 }
 ```

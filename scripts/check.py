@@ -303,7 +303,8 @@ def main():
         runner = ROOT / f"tests/run-{name}-tests.lisp"
         if args.lisp == "ecl":
             # QSM-0.7a: the first ECL suite builds the native expander.
-            timeout = 480 if name == QUICK[0] else 180
+            # library's compiles two of Chez mode's procedures through C.
+            timeout = 600 if name == QUICK[0] else 480 if name == "library" else 240
         else:
             timeout = 180 if args.full else (120 if name == QUICK[0] else 90)
         return verify(name, suite_command(args.lisp, runner), timeout, lisp_env)

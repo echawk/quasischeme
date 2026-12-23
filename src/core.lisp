@@ -311,7 +311,7 @@ made of annotated parts) replaced by their stripped data."
 ;;; gensym of that unique name, the same one each time.
 
 (defvar *gensyms-by-unique-name*
-  (trivial-garbage:make-weak-hash-table :test 'equal :weakness :value))
+  (make-shared-hash-table :test 'equal :weakness :value))
 
 (defun make-gensym-with-unique-name (pretty unique)
   "For the reader's #{pretty unique}: the gensym whose unique name is
@@ -524,10 +524,34 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
 		 (= code #x2028) (= code #x2029) (= code #x202F)
 		 (= code #x205F) (= code #x3000))))))
 
+;; DIGIT-CHAR-P recognizes the Unicode decimal digits (Nd) on SBCL and
+;; ECL; elsewhere it may know only ASCII's.  Each script's ten digits are
+;; consecutive characters, so their zeros say everything.
+#-(or sbcl ecl)
+(defparameter *unicode-zeros*
+  (coerce '(1632 1776 1984 2406 2534 2662 2790 2918 3046 3174 3302 3430
+	    3558 3664 3792 3872 4160 4240 6112 6160 6470 6608 6784 6800 6992
+	    7088 7232 7248 42528 43216 43264 43472 43504 43600 44016 65296
+	    66720 68912 68928 69734 69872 69942 70096 70384 70736 70864 71248
+	    71360 71376 71386 71472 71904 72016 72688 72784 73040 73120 73184
+	    73552 90416 92768 92864 93008 93552 118000 120782 120792 120802
+	    120812 120822 123200 123632 124144 124401 125264 130032)
+	  'simple-vector)
+  "The code points of the decimal digits zero past ASCII, in order.")
+
+(defun decimal-digit-value (char)
+  "CHAR's value as a decimal digit of any script, or NIL."
+  #+(or sbcl ecl) (digit-char-p char)
+  #-(or sbcl ecl)
+  (let ((code (char-code char)))
+    (if (< code 128)
+	(digit-char-p char)
+	(let ((zero (find code *unicode-zeros* :test #'>= :from-end t)))
+	  (and zero (< (- code zero) 10) (- code zero))))))
+
 (defun char-numeric-p (char)
-  ;; R7RS's char-numeric? is #t, not the digit's weight.  DIGIT-CHAR-P
-  ;; recognizes the Unicode decimal digits (Nd) on SBCL.
-  (and (digit-char-p char) t))
+  ;; R7RS's char-numeric? is #t, not the digit's weight
+  (and (decimal-digit-value char) t))
 
 (defun input-port-p (obj)
   (and (streamp obj)
@@ -791,9 +815,9 @@ STRING='s dispatch on its arguments' kinds and its bounds."
 			 ((typep a 'double-float) (return (eql a b)))
 			 ((and (typep a '(simple-array character (*))) (typep b '(simple-array character (*))))
 			  (return (character-strings-equal a b)))
-			 ;; not EQ
+			 ;; not EQ (a fixnum may be an object elsewhere: ABCL's are)
 			 ((or (typep a '(or fixnum character symbol)) (typep b '(or fixnum character symbol)))
-			  (return nil))
+			  (return #+sbcl nil #-sbcl (eql a b)))
 			 (t (return (equal-step a b #'walk)))))))
 	(return-from scheme-equal-p (walk obj1 obj2))))
     (let ((parents (make-hash-table :test 'eq)))
@@ -890,7 +914,7 @@ STRING='s dispatch on its arguments' kinds and its bounds."
 ;;; State the reader keeps across one datum, or for a port.
 
 (defvar *port-fold-case*
-  (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq)
+  (make-shared-hash-table :weakness :key :test 'eq)
   "Ports from which a #!fold-case or #!no-fold-case directive was read,
 and whether it was #!fold-case.  Other ports fold as *FOLD-CASE* says.")
 
@@ -987,7 +1011,7 @@ true if it wrote the object.")
 ;;; Chez Scheme's #!r6rs: after it, a port's syntax must be R6RS's
 ;;; (src/read.scm), in --chez mode; #!chezscheme lifts that.
 
-(defvar *port-r6rs* (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq))
+(defvar *port-r6rs* (make-shared-hash-table :weakness :key :test 'eq))
 
 (defun set-port-r6rs (port r6rs)
   (when *chez-reader*
@@ -1031,7 +1055,7 @@ allows anywhere in the datum being read?")
   (datum nil) (defined nil))
 
 (defvar *port-keywords*
-  (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq)
+  (make-shared-hash-table :weakness :key :test 'eq)
   "Ports from which a #!srfi-88 directive was read: foo: is a keyword.")
 
 (defvar *keywords* nil "Is foo: a keyword (SRFI 88) here?")
@@ -1045,7 +1069,7 @@ allows anywhere in the datum being read?")
 ;;; the ordinary reader itself, which then reads as usual.
 
 (defvar *port-readers*
-  (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq)
+  (make-shared-hash-table :weakness :key :test 'eq)
   "Ports read by an alternative reader, and the reader.")
 
 (defvar *reader-directives* '()
@@ -1118,7 +1142,7 @@ braces; or with PORT's alternative reader, if it has one."
 (defstruct (keyword-object (:constructor %make-keyword-object (name)))
   (name "" :type string :read-only t))
 
-(defvar *keyword-objects* (trivial-garbage:make-weak-hash-table :weakness :value :test 'equal))
+(defvar *keyword-objects* (make-shared-hash-table :weakness :value :test 'equal))
 
 (defun intern-keyword-object (name)
   (or (gethash name *keyword-objects*)
