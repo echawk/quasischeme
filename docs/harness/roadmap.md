@@ -525,7 +525,7 @@ The current design is described in `docs/continuations.md`.
   5. one dynamic environment, so capturing it is O(1) (QSM-2.5);
   6. let-bound locals (QSM-2.6).
 - **Host-specific work, each with a portable fallback:**
-  - stack sites on x86-64 (QSM-2.7a/b);
+  - stack sites and the other VOPs on x86-64 (QSM-2.7a to d);
   - a cheaper portable frame stack (QSM-2.8);
   - a spike on copying SBCL's stack directly (QSM-2.9).
 - **Properties every change keeps:**
@@ -655,6 +655,8 @@ baseline on SBCL, ECL and CCL; CI green.
 | QSM-2.6 | Let-bound locals in machines | Only variables live across a label are hoisted; others stay let-bound (quoting `next-steps.txt`: "let-bound locals instead of pre-binding them to `'qs:false` and assigning them with `SETQ`"); benchmark table shows the change; suites pass. | bench subset and `scripts/check.sh --full` |
 | QSM-2.7a | Spike: stack sites on x86-64 | Report on porting the arm64 site marks (`src/sbcl-vops.lisp`, `docs/continuations.md` "Stack sites") to SBCL x86-64, the CI architecture: go/no-go with an estimate. | report |
 | QSM-2.7b | Stack sites on x86-64 | (Only on a "go".) x86-64 sites with the same marks and `QUASISCHEME_STACK_SITES=0` fallback; suites pass on x86-64 in CI. | CI, `scripts/check.sh --full` |
+| QSM-2.7c | The fast layer's other VOPs on x86-64 | Fixnum addition and subtraction on tagged words, self-recursion without the return-address stack and the frame pointer after a local call have x86-64 versions with the same switches, in the baseline instruction set (anything newer only behind a run-time check); `tests/run-fast-layer-tests.lisp` runs them and the continuation suite in CI; arm64's code is unchanged. | CI, `tests/run-fast-layer-tests.lisp`, `bench/workloads.py` |
+| QSM-2.7d | Guile's VM: VOPs on x86-64 | `src/guile/vm-vops.lisp`'s VOPs have x86-64 versions and `vop` is the default backend there; `tests/run-guile-vops-tests.lisp` compares each with Lisp's arithmetic in CI; `tests/guile-vm/bench.sh` before and after. | CI, `tests/guile-vm/bench.sh` |
 | QSM-2.8 | Cheaper portable frame pushes | A per-thread frame stack (vector plus fill pointer) replaces the special binding per site on the portable path (`docs/continuations.md` "Cheaper portable frame pushes"); faster on ECL and CCL and with `QUASISCHEME_STACK_SITES=0` on SBCL; suites pass on all three hosts. | `scripts/check.sh --full --lisp ecl` |
 | QSM-2.9 | Spike: copying SBCL's control stack | Report on capturing and reinstating SBCL control-stack segments directly (arm64), within the no-CPS invariant and with the portable fallback intact; go/no-go with measurements from a prototype kept out of `main`. | report |
 

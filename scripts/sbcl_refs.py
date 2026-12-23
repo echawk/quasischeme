@@ -17,7 +17,7 @@ TOKEN = re.compile(
 )
 BLOCK = re.compile(r"#\||\|#")
 PACKAGE = re.compile(r"(?:sb-[\w-]+|\|sb-[\w-]+\|):", re.IGNORECASE)
-HOST_FILES = {"sbcl-compiler.lisp", "sbcl-vops.lisp"}
+HOST_FILES = {"sbcl-compiler.lisp", "sbcl-vops.lisp", "sbcl-vops-x86-64.lisp"}
 
 
 def tokens(source):

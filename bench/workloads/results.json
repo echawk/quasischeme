@@ -1,449 +1,449 @@
 {
- "machine": "Intel(R) Xeon(R) Processor @ 2.80GHz, Linux x86_64",
+ "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz, Linux x86_64",
  "times": {
   "ack": {
-   "quasischeme": 1.0015,
-   "racket": 0.33973
+   "quasischeme": 0.511,
+   "racket": 0.36897
   },
   "array1": {
-   "quasischeme": 6.328,
-   "racket": 16.30255
+   "quasischeme": 5.988,
+   "racket": 17.23536
   },
   "ary": {
-   "quasischeme": 1.109,
-   "racket": 1.76221
+   "quasischeme": 1.105,
+   "racket": 1.9725
   },
   "binarytrees": {
-   "quasischeme": 3.4935,
-   "racket": 2.18586
+   "quasischeme": 3.1955,
+   "racket": 1.73919
   },
   "binarytrees-struct": {
-   "quasischeme": 4.8755,
-   "racket": 2.94608
+   "quasischeme": 5.602,
+   "racket": 2.35685
   },
   "browse": {
-   "quasischeme": 4.0425,
-   "racket": 3.70239
+   "quasischeme": 4.1335,
+   "racket": 3.38575
   },
   "bv2string": {
-   "quasischeme": 1.089,
-   "racket": 0.91825
+   "quasischeme": 1.03,
+   "racket": 1.03928
   },
   "cat": {
-   "quasischeme": 0.3465,
-   "racket": 0.31368
+   "quasischeme": 0.33,
+   "racket": 0.36143
   },
   "chudnovsky": {
-   "quasischeme": 0.015,
-   "racket": 0.00896
+   "quasischeme": 0.012,
+   "racket": 0.00872
   },
   "collatz": {
-   "quasischeme": 1.9795,
-   "racket": 1.5128
+   "quasischeme": 2.21,
+   "racket": 1.65592
   },
   "collatz-div": {
-   "quasischeme": 3.018,
-   "racket": 1.85918
+   "quasischeme": 3.3375,
+   "racket": 2.12802
   },
   "collatz-q": {
-   "quasischeme": 1.9285,
-   "racket": 1.74323
+   "quasischeme": 2.237,
+   "racket": 1.94101
   },
   "combinators": {
-   "quasischeme": 3.779,
-   "racket": 1.88218
+   "quasischeme": 2.73,
+   "racket": 1.26388
   },
   "conform": {
-   "quasischeme": 3.5805,
-   "racket": 3.44637
+   "quasischeme": 3.5645,
+   "racket": 3.43345
   },
   "counters": {
-   "quasischeme": 4.218,
-   "racket": 1.80153
+   "quasischeme": 3.487,
+   "racket": 1.6354
   },
   "cps-fib": {
-   "quasischeme": 2.6745,
-   "racket": 1.10942
+   "quasischeme": 2.348,
+   "racket": 1.14471
   },
   "cpstak": {
-   "quasischeme": 4.596,
-   "racket": 2.85479
+   "quasischeme": 4.6395,
+   "racket": 2.42341
   },
   "dderiv": {
-   "quasischeme": 3.9235,
-   "racket": 1.77193
+   "quasischeme": 3.8725,
+   "racket": 1.39883
   },
   "deriv": {
-   "quasischeme": 2.96,
-   "racket": 1.43687
+   "quasischeme": 2.7795,
+   "racket": 1.1863
   },
   "destruc": {
-   "quasischeme": 1.032,
-   "racket": 0.79486
+   "quasischeme": 1.066,
+   "racket": 0.86019
   },
   "diviter": {
-   "quasischeme": 0.869,
-   "racket": 0.55266
+   "quasischeme": 0.839,
+   "racket": 0.5644
   },
   "divrec": {
-   "quasischeme": 1.697,
-   "racket": 0.69335
+   "quasischeme": 1.1015,
+   "racket": 0.72014
   },
   "dynamic": {
-   "quasischeme": 1.9105,
-   "racket": 1.50485
+   "quasischeme": 1.9185,
+   "racket": 1.40692
   },
   "dynamic2": {
-   "quasischeme": 339.5115,
-   "racket": 313.95218
+   "quasischeme": 311.7395,
+   "racket": 353.1588
   },
   "earley": {
-   "quasischeme": 2.1215,
-   "racket": 2.85733
+   "quasischeme": 2.1335,
+   "racket": 2.69357
   },
   "egcd": {
-   "quasischeme": 0.7675,
-   "racket": 0.7796
+   "quasischeme": 0.8355,
+   "racket": 0.82895
   },
   "equal": {
-   "quasischeme": 0.968,
-   "racket": 6.39439
+   "quasischeme": 0.7955,
+   "racket": 6.6335
   },
   "except": {
-   "quasischeme": 3.471,
-   "racket": 2.46851
+   "quasischeme": 2.722,
+   "racket": 1.92488
   },
   "fannkuch": {
-   "quasischeme": 5.055,
-   "racket": 5.06383
+   "quasischeme": 5.4795,
+   "racket": 5.82294
   },
   "fannkuch-redux": {
-   "quasischeme": 10.178,
-   "racket": 4.57315
+   "quasischeme": 10.626,
+   "racket": 4.97041
   },
   "fft": {
-   "quasischeme": 4.0405,
-   "racket": 3.80387
+   "quasischeme": 3.844,
+   "racket": 3.4004
   },
   "fib": {
-   "quasischeme": 0.63,
-   "racket": 0.41601
+   "quasischeme": 0.619,
+   "racket": 0.44989
   },
   "fibfp": {
-   "quasischeme": 1.301,
-   "racket": 1.90621
+   "quasischeme": 1.2135,
+   "racket": 1.86119
   },
   "fibo": {
-   "quasischeme": 0.606,
-   "racket": 0.43737
+   "quasischeme": 0.7985,
+   "racket": 0.44716
   },
   "gcbench": {
-   "quasischeme": 2.2945,
-   "racket": 1.34918
+   "quasischeme": 2.059,
+   "racket": 0.94488
   },
   "graphs": {
-   "quasischeme": 1.39,
-   "racket": 0.96781
+   "quasischeme": 1.18,
+   "racket": 0.76336
   },
   "hash": {
-   "quasischeme": 1.5645,
-   "racket": 1.15216
+   "quasischeme": 1.2925,
+   "racket": 1.11939
   },
   "hash-iterate": {
-   "quasischeme": 0.3975,
-   "racket": 0.58157
+   "quasischeme": 0.3665,
+   "racket": 0.54846
   },
   "hash-ref-large": {
-   "quasischeme": 1.842,
-   "racket": 1.63545
+   "quasischeme": 1.8505,
+   "racket": 1.75831
   },
   "hash-remove": {
-   "quasischeme": 0.176,
-   "racket": 0.0934
+   "quasischeme": 0.145,
+   "racket": 0.11763
   },
   "hash2": {
-   "quasischeme": 5.9,
-   "racket": 11.30986
+   "quasischeme": 5.3675,
+   "racket": 10.58005
   },
   "hasheq-adds": {
-   "quasischeme": 0.685,
-   "racket": 0.36445
+   "quasischeme": 0.6435,
+   "racket": 0.27704
   },
   "heapsort": {
-   "quasischeme": 2.565,
-   "racket": 1.05822
+   "quasischeme": 2.4385,
+   "racket": 1.23563
   },
   "kanren": {
-   "quasischeme": 1.28,
-   "racket": 0.46276
+   "quasischeme": 1.0865,
+   "racket": 0.4478
   },
   "kd-tree": {
-   "quasischeme": 2.0905,
-   "racket": 2.14462
+   "quasischeme": 2.239,
+   "racket": 2.09843
   },
   "lattice2": {
-   "quasischeme": 911.9705,
-   "racket": 308.54253
+   "quasischeme": 686.8585,
+   "racket": 351.05885
   },
   "lazy-sieve": {
-   "quasischeme": 4.6175,
-   "racket": 1.59531
+   "quasischeme": 4.4435,
+   "racket": 1.18578
   },
   "lists": {
-   "quasischeme": 0.233,
-   "racket": 0.30957
+   "quasischeme": 0.263,
+   "racket": 0.28272
   },
   "mandelbrot-generic": {
-   "quasischeme": 9.15,
-   "racket": 9.34478
+   "quasischeme": 7.8145,
+   "racket": 7.85536
   },
   "matmul": {
-   "quasischeme": 2.6625,
-   "racket": 2.42945
+   "quasischeme": 2.2595,
+   "racket": 1.70157
   },
   "matrix": {
-   "quasischeme": 3.6735,
-   "racket": 3.9972
+   "quasischeme": 3.1955,
+   "racket": 4.12796
   },
   "mazefun": {
-   "quasischeme": 12.911,
-   "racket": 12.0546
+   "quasischeme": 14.147,
+   "racket": 12.08595
   },
   "mbrot": {
-   "quasischeme": 0.779,
-   "racket": 6.30123
+   "quasischeme": 0.644,
+   "racket": 5.31088
   },
   "mbrot-z": {
-   "quasischeme": 7.0795,
-   "racket": 4.91708
+   "quasischeme": 6.8775,
+   "racket": 5.06709
   },
   "mergesort": {
-   "quasischeme": 1.2935,
-   "racket": 0.85436
+   "quasischeme": 1.4815,
+   "racket": 0.87342
   },
   "meteor": {
-   "quasischeme": 5.513,
-   "racket": 5.07839
+   "quasischeme": 5.939,
+   "racket": 5.69691
   },
   "moments": {
-   "quasischeme": 1.0245,
-   "racket": 1.08784
+   "quasischeme": 1.053,
+   "racket": 1.15612
   },
   "mperm": {
-   "quasischeme": 4.3005,
-   "racket": 4.37047
+   "quasischeme": 4.328,
+   "racket": 4.31565
   },
   "nbody": {
-   "quasischeme": 1.6485,
-   "racket": 1.78429
+   "quasischeme": 1.5865,
+   "racket": 1.56738
   },
   "nbody-flvector": {
-   "quasischeme": 0.2165,
-   "racket": 0.22756
+   "quasischeme": 0.231,
+   "racket": 0.25167
   },
   "nbody-struct": {
-   "quasischeme": 1.526,
-   "racket": 1.33616
+   "quasischeme": 1.5325,
+   "racket": 1.22573
   },
   "nboyer": {
-   "quasischeme": 2.9215,
-   "racket": 2.61232
+   "quasischeme": 2.8545,
+   "racket": 2.43411
   },
   "nestedloop": {
-   "quasischeme": 1.184,
-   "racket": 1.17765
+   "quasischeme": 1.0865,
+   "racket": 1.28292
   },
   "nfa": {
-   "quasischeme": 29.2325,
-   "racket": 9.78629
+   "quasischeme": 24.969,
+   "racket": 11.41135
   },
   "nqueens": {
-   "quasischeme": 3.7295,
-   "racket": 2.53719
+   "quasischeme": 3.4935,
+   "racket": 2.57455
   },
   "nsieve": {
-   "quasischeme": 1.7875,
-   "racket": 1.58426
+   "quasischeme": 1.848,
+   "racket": 1.62737
   },
   "nsievebits": {
-   "quasischeme": 2.977,
-   "racket": 3.47356
+   "quasischeme": 3.5115,
+   "racket": 3.85497
   },
   "ntakl": {
-   "quasischeme": 3.929,
-   "racket": 8.59012
+   "quasischeme": 4.543,
+   "racket": 8.04075
   },
   "nucleic": {
-   "quasischeme": 50.4075,
-   "racket": 46.42964
+   "quasischeme": 48.519,
+   "racket": 38.2013
   },
   "paraffins": {
-   "quasischeme": 5.1155,
-   "racket": 3.7428
+   "quasischeme": 4.684,
+   "racket": 3.33089
   },
   "param-bind-loop": {
    "quasischeme": 0.031,
-   "racket": 0.03946
+   "racket": 0.03606
   },
   "partialsums": {
-   "quasischeme": 5.963,
-   "racket": 3.17425
+   "quasischeme": 5.401,
+   "racket": 3.18375
   },
   "peval": {
-   "quasischeme": 1.3415,
-   "racket": 0.6832
+   "quasischeme": 1.1915,
+   "racket": 0.69861
   },
   "pi": {
    "quasischeme": 0.064,
-   "racket": 0.15941
+   "racket": 0.1505
   },
   "pidigits": {
-   "quasischeme": 0.693,
-   "racket": 0.56482
+   "quasischeme": 0.696,
+   "racket": 0.56787
   },
   "pnpoly": {
-   "quasischeme": 0.512,
-   "racket": 2.96779
+   "quasischeme": 0.507,
+   "racket": 3.40095
   },
   "primes": {
-   "quasischeme": 1.835,
-   "racket": 0.9919
+   "quasischeme": 1.2075,
+   "racket": 0.8602
   },
   "puzzle": {
-   "quasischeme": 1.876,
-   "racket": 2.66229
+   "quasischeme": 1.771,
+   "racket": 2.80576
   },
   "quicksort": {
-   "quasischeme": 4.6245,
-   "racket": 2.71361
+   "quasischeme": 4.8225,
+   "racket": 3.05066
   },
   "random": {
-   "quasischeme": 0.5215,
-   "racket": 0.46111
+   "quasischeme": 0.409,
+   "racket": 0.5256
   },
   "range-query": {
-   "quasischeme": 6.442,
-   "racket": 2.78472
+   "quasischeme": 5.3905,
+   "racket": 2.91531
   },
   "ray": {
-   "quasischeme": 17.8595,
-   "racket": 13.75764
+   "quasischeme": 16.8525,
+   "racket": 13.93188
   },
   "read1": {
-   "quasischeme": 0.4635,
-   "racket": 2.20943
+   "quasischeme": 0.433,
+   "racket": 2.18067
   },
   "sboyer": {
-   "quasischeme": 2.869,
-   "racket": 2.15553
+   "quasischeme": 2.7445,
+   "racket": 2.48639
   },
   "scheduler": {
-   "quasischeme": 1.4905,
-   "racket": 1.74243
+   "quasischeme": 1.2565,
+   "racket": 1.85414
   },
   "scheme-c": {
-   "quasischeme": 2.465,
-   "racket": 0.77702
+   "quasischeme": 1.8735,
+   "racket": 0.83389
   },
   "scheme-c2": {
-   "quasischeme": 8.3925,
-   "racket": 2.26005
+   "quasischeme": 5.6045,
+   "racket": 2.40237
   },
   "scheme-i": {
-   "quasischeme": 5.491,
-   "racket": 1.77252
+   "quasischeme": 4.609,
+   "racket": 1.93024
   },
   "scheme-i2": {
-   "quasischeme": 7.437,
-   "racket": 4.63107
+   "quasischeme": 7.456,
+   "racket": 4.63147
   },
   "scheme2": {
-   "quasischeme": 1.0565,
-   "racket": 0.39109
+   "quasischeme": 0.753,
+   "racket": 0.40067
   },
   "sieve": {
-   "quasischeme": 0.7015,
-   "racket": 1.11074
+   "quasischeme": 0.774,
+   "racket": 1.20815
   },
   "simplex": {
-   "quasischeme": 0.8215,
-   "racket": 0.78009
+   "quasischeme": 0.759,
+   "racket": 0.66768
   },
   "simpson": {
-   "quasischeme": 3.9165,
-   "racket": 2.65579
+   "quasischeme": 3.251,
+   "racket": 2.79433
   },
   "sparse-mv": {
-   "quasischeme": 2.261,
-   "racket": 2.22832
+   "quasischeme": 2.023,
+   "racket": 2.01436
   },
   "spectralnorm": {
-   "quasischeme": 11.052,
-   "racket": 7.59807
+   "quasischeme": 10.0985,
+   "racket": 8.07086
   },
   "stencil": {
-   "quasischeme": 2.8335,
-   "racket": 4.44094
+   "quasischeme": 2.3965,
+   "racket": 4.52561
   },
   "strcat": {
-   "quasischeme": 0.2055,
-   "racket": 0.13302
+   "quasischeme": 0.201,
+   "racket": 0.15087
   },
   "string-grow": {
-   "quasischeme": 5.2975,
-   "racket": 7.82873
+   "quasischeme": 4.806,
+   "racket": 5.72047
   },
   "sum": {
-   "quasischeme": 0.6015,
-   "racket": 0.2536
+   "quasischeme": 0.311,
+   "racket": 0.29701
   },
   "sum1": {
-   "quasischeme": 1.1895,
-   "racket": 0.45092
+   "quasischeme": 1.037,
+   "racket": 0.41344
   },
   "sumfp": {
-   "quasischeme": 0.3195,
-   "racket": 1.65898
+   "quasischeme": 0.1395,
+   "racket": 1.45263
   },
   "tail": {
-   "quasischeme": 0.1315,
-   "racket": 0.14321
+   "quasischeme": 0.122,
+   "racket": 0.15287
   },
   "tak": {
-   "quasischeme": 1.2375,
-   "racket": 0.88293
+   "quasischeme": 1.512,
+   "racket": 0.7858
   },
   "takl": {
-   "quasischeme": 4.8525,
-   "racket": 8.54912
+   "quasischeme": 5.721,
+   "racket": 8.15837
   },
   "takr": {
-   "quasischeme": 2.498,
-   "racket": 3.03592
+   "quasischeme": 2.2965,
+   "racket": 3.47975
   },
   "takr2": {
-   "quasischeme": 1.611,
-   "racket": 2.97779
+   "quasischeme": 1.576,
+   "racket": 3.57595
   },
   "transducers": {
-   "quasischeme": 1.521,
-   "racket": 0.83417
+   "quasischeme": 1.089,
+   "racket": 0.90825
   },
   "traverse": {
-   "quasischeme": 2.0105,
-   "racket": 2.40232
+   "quasischeme": 1.8805,
+   "racket": 2.60514
   },
   "triangle": {
-   "quasischeme": 46.3685,
-   "racket": 47.14882
+   "quasischeme": 41.439,
+   "racket": 47.2185
   },
   "wc": {
-   "quasischeme": 0.065,
-   "racket": 0.16185
+   "quasischeme": 0.061,
+   "racket": 0.17927
   }
  },
  "versions": {
-  "quasischeme": "1.0 QSM-0.22 SBCL 2.6.10.HEAD.1-ee8952a X86-64 Linux",
+  "quasischeme": "1.0 QSM-2.7d SBCL 2.6.10.HEAD.1-ee8952a X86-64 Linux",
   "racket": "Welcome to Racket v9.3 [cs]."
  }
 }

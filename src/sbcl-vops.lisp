@@ -9,10 +9,13 @@
 ;;;; and without it is as correct, and goes together.
 ;;;;
 ;;;; For SBCL on arm64, written against 2.6.9 (sbcl/sbcl at tag
-;;;; sbcl-2.6.9): on when the internals it uses are there, whatever the
-;;;; release; elsewhere it does nothing.
+;;;; sbcl-2.6.9), and on x86-64, against 2.6.10: on when the internals it
+;;;; uses are there, whatever the release; elsewhere it does nothing.
+;;;; This file has what the two share (which calls, functions and frames
+;;;; each part is for, and the switches) and arm64's VOPs and
+;;;; instructions; x86-64's are in src/sbcl-vops-x86-64.lisp.
 ;;;;
-;;;; A small stack vector, inline.  A frame (src/continuations.lisp,
+;;;; A small stack vector, inline (arm64; SBCL does it on x86-64).  A frame (src/continuations.lisp,
 ;;;; %SITE) is (vector ...) declared DYNAMIC-EXTENT, which SBCL compiles
 ;;;; on arm64 to a call of the assembly routine ALLOCATE-VECTOR-ON-STACK
 ;;;; (src/assembly/arm64/array.lisp), whatever the length; with a
@@ -62,6 +65,39 @@
 	       (gethash (find-symbol "BL" "SB-ARM64-ASM") sb-assem::*inst-encoder*))
       (pushnew :quasischeme-sbcl-vops *features*))))
 
+#+(and sbcl x86-64)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; the same for x86-64, whose VOPs are in src/sbcl-vops-x86-64.lisp
+  (flet ((there-p (package names)
+	   (every (lambda (name)
+		    (let ((s (find-symbol name package)))
+		      (and s (or (fboundp s) (boundp s) (char= (char name 0) #\*)))))
+		  names)))
+    (when (and (there-p "SB-ASSEM" '("*CURRENT-VOP*" "*INST-ENCODER*" "%EMIT-LABEL" "LABEL-P"
+				     "LABEL-POSITION" "EMIT-BACK-PATCH" "EMIT-BYTE"))
+	       (there-p "SB-C" '("BASIC-COMBINATION-FUN" "BASIC-COMBINATION-INFO"
+				 "BASIC-COMBINATION-KIND" "BASIC-COMBINATION-P"
+				 "BLOCK-COMPONENT" "BLOCK-HOME-LAMBDA" "BLOCK-INFO"
+				 "BLOCK-NEXT" "BLOCK-START" "BLOCK-SUCC" "COMBINATION-LAMBDA"
+				 "COMBINATION-P" "COMPONENT-HEAD" "COMPONENT-TAIL"
+				 "CONSTANT-P" "CONSTANT-VALUE" "CTRAN-NEXT"
+				 "IR2-BLOCK-BLOCK" "IR2-BLOCK-NEXT" "IR2-BLOCK-START-VOP"
+				 "LAMBDA-COMPONENT" "LEAF-REFS" "LVAR-DEST" "LVAR-FUN-NAME"
+				 "MV-COMBINATION-P" "NODE-DERIVED-TYPE" "NODE-HOME-LAMBDA"
+				 "NODE-LVAR" "NODE-NEXT" "NODE-STACK-ALLOCATE-P" "NODE-TAIL-P"
+				 "REGISTER-INLINE-CONSTANT" "SB-ALLOCATED-SIZE" "SB-KIND" "SC-NAME" "SC-NUMBER" "SC-SB" "TN-LEAF" "TN-OFFSET"
+				 "TN-REF-ACROSS" "TN-REF-NEXT" "TN-REF-TN" "TN-REF-VOP"
+				 "TN-SAVE-TN" "TN-SC" "TN-WRITES" "VALUED-NODE-P" "VOP-ARGS"
+				 "VOP-BLOCK" "VOP-CODEGEN-INFO" "VOP-INFO" "VOP-INFO-NAME"
+				 "VOP-INFO-SAVE-P" "VOP-NAME" "VOP-NEXT" "VOP-NODE" "VOP-P"))
+	       (there-p "SB-VM" '("*REGISTER-ARG-OFFSETS*" "EA" "FRAME-BYTE-OFFSET"
+				  "SIGNED=>BIGNUM-IN-REG" "SP->FP-OFFSET"))
+	       (find-package "SB-X86-64-ASM")
+	       (there-p "SB-X86-64-ASM" '("EA-DISP" "TN-REG"))
+	       (boundp 'sb-assem::*inst-encoder*)
+	       (gethash (find-symbol "CALL" "SB-X86-64-ASM") sb-assem::*inst-encoder*))
+      (pushnew :quasischeme-sbcl-vops *features*))))
+
 (defvar cl-user::*quasischeme-fast* :unknown
   "Whether this layer is on: QUASISCHEME_FAST=0 turns it off.  Read once
 per process.")
@@ -78,6 +114,7 @@ per process.")
   (sb-ext:unlock-package "SB-VM")
   (sb-ext:unlock-package "SB-C")
 
+  #+arm64
   (defun qs-elements-stored-p (vop length)
     "Whether the VOPs after VOP, which makes a simple vector of LENGTH, in
 its block store each of its elements, by a constant index, before
@@ -110,6 +147,7 @@ anything else uses it (but moves of it): (VECTOR A B ...)'s stores."
   ;; conservatively, so a word not yet stored is no harm to the GC
   ;; (SBCL's own stack vectors are words on the stack before they are
   ;; zeroed, too)
+  #+arm64
   (define-vop (qs-allocate-small-vector-on-stack)
     (:info type length words)
     (:arg-types (:constant fixnum) (:constant fixnum) (:constant fixnum))
@@ -165,7 +203,8 @@ where its source is."
       (cond ((and loc (= (sb-c::sc-number (sb-c::tn-sc loc)) control-stack-sc-number))
 	     ;; 4: a control-stack slot, as its byte offset from the frame
 	     ;; pointer (STACK-FRAME-VALUE's fast case, decoded here)
-	     (values 4 (* n-word-bytes (sb-c::tn-offset loc))))
+	     (values 4 #+arm64 (* n-word-bytes (sb-c::tn-offset loc))
+		       #-arm64 (frame-byte-offset (sb-c::tn-offset loc))))
 	    (loc
 	     (values 0 (sb-c:make-sc+offset (sb-c::sc-number (sb-c::tn-sc loc)) (sb-c::tn-offset loc))))
 	    ((sb-c::constant-p (sb-c::tn-leaf tn))
@@ -188,6 +227,7 @@ where its source is."
 		      (and (/= k 3) (return-from qs-site-location (values k p)))))))
 	    (t (values 3 0)))))
 
+  #+arm64
   (defun qs-emit-site-mark (vop site nparams)
     (let ((over (gen-label))
 	  (locs (loop for r = (sb-c::vop-args vop) then (sb-c::tn-ref-across r)
@@ -236,6 +276,7 @@ where its source is."
   ;; mark after the call refers to the copies, which SBCL saves on the
   ;; stack across the call as it saves any value live across one.  A move
   ;; and a store a value.
+  #+arm64
   (macrolet ((def (n)
 	       (let ((name (intern (format nil "QS-STACK-COPY-~D" n) "SB-VM"))
 		     (args (loop for i below n collect (intern (format nil "A~D" i) "SB-VM")))
@@ -280,6 +321,7 @@ where its source is."
 	    (not (equal (uiop:getenv "QUASISCHEME_FIXNUM_VOPS") "0"))))
     (and cl-user::*quasischeme-fixnum-vops* (quasischeme-fast-p)))
 
+  #+arm64
   (macrolet ((overflow-bignum ()
 	       ;; LOW, the untagged result, as a one-digit bignum in R
 	       ;; (WITH-FIXED-ALLOCATION and STOREW-PAIR aren't in a built
@@ -364,6 +406,7 @@ where its source is."
 
   ;; ALLOCATE-VECTOR's LTN-ANNOTATE optimizer chooses its VOP: this one
   ;; for a small constant vector on the stack, else SBCL's
+  #+arm64
   (let ((info (sb-c::fun-info-or-lose 'allocate-vector)))
     (unless (get 'allocate-vector 'qs-original-ltn-annotate)
       (setf (get 'allocate-vector 'qs-original-ltn-annotate) (sb-c::fun-info-ltn-annotate info)))
@@ -384,8 +427,10 @@ where its source is."
 
   ;; so that its elements are stored without GC card marks, as those of
   ;; SBCL's stack vectors are (STACK-CONSED-P knows its VOP by name)
+  #+arm64
   (unless (get 'stack-consed-p 'qs-original)
     (setf (get 'stack-consed-p 'qs-original) #'stack-consed-p))
+  #+arm64
   (sb-ext:without-package-locks
     (handler-bind ((warning #'muffle-warning))
       (let ((original (get 'stack-consed-p 'qs-original)))
@@ -492,6 +537,7 @@ return after it)."
 			(incf n))))
 		  (and (= n 1) (not (qs-tail-calls-another-p lambda))))))))
 
+  #+arm64
   (defun qs-emit-word (segment word)
     "Emit the instruction WORD (little-endian)."
     (dotimes (i 4) (sb-assem:emit-byte segment (ldb (byte 8 (* 8 i)) word))))
@@ -545,10 +591,14 @@ return after it)."
       "UNWIND-TO-FRAME-AND-CALL" "UWP-ENTRY-BLOCK" "MULTIPLE-CALL-LOCAL" "MULTIPLE-CALL"
       "MULTIPLE-CALL-NAMED" "MULTIPLE-CALL-VARIABLE" "CURRENT-STACK-POINTER"
       "ALLOCATE-VECTOR-ON-STACK" "QS-ALLOCATE-SMALL-VECTOR-ON-STACK" "MAKE-UNWIND-BLOCK"
-      "MAKE-CATCH-BLOCK" "SET-UNWIND-PROTECT" "%CATCH-BLOCK" "%UNWIND-PROTECT")
+      "MAKE-CATCH-BLOCK" "SET-UNWIND-PROTECT" "%CATCH-BLOCK" "%UNWIND-PROTECT"
+      #+x86-64 "NLX-ENTRY-SINGLE" #+x86-64 "FIXED-ALLOC-TO-STACK"
+      #+x86-64 "ALLOC-NUMBER-STACK-SPACE" #+x86-64 "UWP-ENTRY")
     "VOPs that leave something on the stack above a frame.")
 
-  (defparameter *qs-maybe-stack-vops* '("LIST" "LIST*" "CONS" "ACONS" "MAKE-CLOSURE" "FIXED-ALLOC" "VAR-ALLOC")
+  (defparameter *qs-maybe-stack-vops*
+    '("LIST" "LIST*" "CONS" "ACONS" "MAKE-CLOSURE" "FIXED-ALLOC" "VAR-ALLOC"
+      #+x86-64 "CONS-2" #+x86-64 "MAKE-VALUE-CELL" #+x86-64 "MAKE-ARRAY-HEADER")
     "VOPs that do when they allocate on the stack.")
 
   (defun qs-stack-vop-p (v)
@@ -557,7 +607,12 @@ return after it)."
 	  (search "ON-STACK" name)
 	  (search "STACK-ALLOC" name)
 	  (and (member name *qs-maybe-stack-vops* :test #'string=)
-	       (or (member t (sb-c::vop-codegen-info v))
+	       (or #-x86-64 (member t (sb-c::vop-codegen-info v))
+		   ;; STACK-ALLOCATE-P is the last, and any true value
+		   #+x86-64
+		   (and (member name '("MAKE-CLOSURE" "FIXED-ALLOC" "VAR-ALLOC" "MAKE-VALUE-CELL")
+				:test #'string=)
+			(car (last (sb-c::vop-codegen-info v))))
 		   (let ((node (sb-c::vop-node v)))
 		     (and node (sb-c::valued-node-p node)
 			  (sb-c::node-stack-allocate-p node))))))))
@@ -608,6 +663,7 @@ above their frame: those a stack-moving VOP is in (by its block)."
   ;; component -> its QS-DIRTY-LAMBDAS
   (defvar *qs-dirty-lambdas* (make-hash-table :test 'eq :weakness :key :synchronized t))
 
+  #+arm64
   (defun qs-emit-frame-pointer-restore (segment)
     (let* ((vop (and (boundp 'sb-assem::*current-vop*) sb-assem::*current-vop*))
 	   (name (and (sb-c::vop-p vop) (symbol-name (sb-c::vop-name vop)))))
@@ -635,6 +691,7 @@ above their frame: those a stack-moving VOP is in (by its block)."
 						  (ash ocfp-offset 5) tmp-offset))
 		    (qs-emit-word segment (sub-imm cfp-offset tmp-offset))))))))))
 
+  #+arm64
   (macrolet ((adr (rd offset)		; OFFSET from this instruction
 	       `(logior #x10000000 (ash (ldb (byte 2 0) ,offset) 29) (ash (ldb (byte 19 2) ,offset) 5) ,rd))
 	     (sub (rd rn rm) `(logior #xCB000000 (ash ,rm 16) (ash ,rn 5) ,rd))

@@ -108,13 +108,13 @@ QUASISCHEME_SITE_CLOSURES=1.  Read once per process.")
     (setq *site-closures* (equal (uiop:getenv "QUASISCHEME_SITE_CLOSURES") "1")))
   *site-closures*))
 
-;;; Stack sites.  With SBCL's VOPs (src/sbcl-vops.lisp, on arm64) a
+;;; Stack sites.  With SBCL's VOPs (src/sbcl-vops.lisp) a
 ;;; capture site needn't make a frame: the call's own Lisp frame can
 ;;; hold what the frame would.  Before the call, QS-STACK-COPY-n stores
 ;;; the machine, NIL (its cache: no capture has copied this frame) and
 ;;; the live variables in stack slots of the frame, and after it
-;;; QS-SITE-MARK-n leaves in the code where each is.  A capture walks the control stack's frames from the
-;;; innermost out to the base, finds each site by its call's return
+;;; QS-SITE-MARK-n leaves in the code where each is.  A capture walks
+;;; the control stack's frames from the innermost out to the base, finds each site by its call's return
 ;;; address, and reads the values: the frame it makes is the one the
 ;;; portable sites push, which RESUME-FRAME resumes alike.  Frames of the
 ;;; run time (winders, prompts, barriers) are still pushed on *FSTACK*,
@@ -705,31 +705,53 @@ a base."
 
 ;;; The frames of stack sites, and the others in order with them
 
+#+sbcl (declaim (inline outside-p))
+#+sbcl
+(defun outside-p (a b)
+  "Whether stack address A is in a frame outside B's: the stack grows
+down on x86-64, up on arm64."
+  (declare (type sb-ext:word a b))
+  #+x86-64 (> a b) #-x86-64 (< a b))
+
+#+sbcl (declaim (inline on-control-stack-p))
+#+sbcl
+(defun on-control-stack-p (address)
+  (declare (type sb-ext:word address))
+  (let ((start (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-control-stack-start-slot)))
+	(end (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-control-stack-end-slot))))
+    (<= start address end)))
+
 (defstruct (stack-frame (:constructor make-stack-frame (fp data)))
   fp		; the machine's frame pointer
   data)		; the address of its site's QS-SITE-MARK-n data
 
-(defun current-frames (&optional to-promoted)
+(defun current-frames (&optional to-promoted inside)
   "The current frames, innermost first: *FSTACK*'s (to :BASE, if it's
 reached), and the stack sites' as STACK-FRAMEs, in order by address;
 second, true if the walk of the stack didn't reach the base.  With
 TO-PROMOTED, only as far as the first frame a capture has promoted,
 or :BASE (CAPTURE-FRAMES stops there): not the whole stack and
 *FSTACK* at every capture, which made a capture in a deep stack of
-promoted frames (Guile's runtime under a program) cost their number."
-  #-sbcl (progn to-promoted (values *fstack* nil))
+promoted frames (Guile's runtime under a program) cost their number.
+With INSIDE, a prompt's frame, those inside it may be all there are."
+  #-sbcl (progn to-promoted inside (values *fstack* nil))
   #+sbcl
   (if (not (stack-walk-p))
       (values *fstack* nil)
-      (multiple-value-bind (stack broken) (stack-site-frames to-promoted)
+      (multiple-value-bind (stack broken)
+	  (stack-site-frames to-promoted
+			     (let ((cell (and inside (member inside *fstack* :test #'eq))))
+			       (if cell (sb-kernel:get-lisp-obj-address cell) 0)))
 	(let ((out '()))
+	  (when (and inside (null stack))
+	    (return-from current-frames (values *fstack* broken)))
 	  (flet ((done-p (frame)
 		   (and to-promoted (or (eq frame :base) (frame-promoted frame)))))
 	    (do ((s *fstack* (cdr s)))
 		((null s))
 	      (let ((cell-address (sb-kernel:get-lisp-obj-address s)))
 		(loop while (and stack (on-control-stack-p cell-address)
-				 (> (stack-frame-fp (car stack)) cell-address))
+				 (outside-p cell-address (stack-frame-fp (car stack))))
 		      do (let ((frame (pop stack)))
 			   (push frame out)
 			   (when (done-p frame) (return-from current-frames (values (nreverse out) broken)))))
@@ -750,12 +772,6 @@ promoted frames (Guile's runtime under a program) cost their number."
 
 #+sbcl
 (progn
-  (defun on-control-stack-p (address)
-    (declare (type sb-ext:word address))
-    (let ((start (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-control-stack-start-slot)))
-	  (end (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-control-stack-end-slot))))
-      (<= start address end)))
-
   (defvar *site-magic* nil "SB-VM::+QS-SITE-MAGIC+, once looked up.")
 
   (sb-ext:defglobal **site-data-cache** (make-array 1024 :initial-element nil)
@@ -766,7 +782,9 @@ Emptied when a collection has run since (code can move): its epoch is
   (sb-ext:defglobal **site-data-epoch** nil)
   (declaim (type simple-vector **site-data-cache**))
 
-  (declaim (inline site-data))
+  ;; On x86-64 the answer is two loads away: nothing to cache.
+  #-x86-64 (declaim (inline site-data))
+  #-x86-64
   (defun site-data (ra)
     "SITE-DATA-1's answer for RA, cached."
     (declare (type sb-ext:word ra))
@@ -781,6 +799,26 @@ Emptied when a collection has run since (code can move): its epoch is
 	    (setf (svref **site-data-cache** i) (cons ra data))
 	    data))))
 
+  #+x86-64 (declaim (inline site-data))
+  #+x86-64
+  (defun site-data (ra)
+    "The address of the QS-SITE-MARK-n data after return address RA, or NIL.
+An instruction's length isn't known without decoding it here, so a
+site's call is followed at once by an 8-byte NOP whose displacement is
+the data's distance from RA (src/sbcl-vops-x86-64.lisp).  SBCL's own
+NOPs have none, or lead to no magic word."
+    (declare (type sb-ext:word ra))
+    (let ((magic (or *site-magic*
+		     (setq *site-magic* (symbol-value (find-symbol "+QS-SITE-MAGIC+" "SB-VM")))))
+	  (sap (sb-sys:int-sap ra)))
+      (declare (type sb-ext:word magic))
+      (when (= (sb-sys:sap-ref-32 sap 0) #x00841F0F) ; NOP DWORD PTR [RAX+RAX+disp32]
+	(let ((distance (sb-sys:signed-sap-ref-32 sap 4)))
+	  (and (/= distance 0)
+	       (= (sb-sys:sap-ref-word sap distance) magic)
+	       (+ ra distance))))))
+
+  #-x86-64
   (defun site-data-1 (ra)
     "The address of the QS-SITE-MARK-n data after return address RA, or NIL.
 A site's mark follows its call with nothing but moves between (a call of
@@ -808,22 +846,28 @@ which the next site's mark could otherwise be reached)."
 			(return nil))
 		       (t (incf pc 4)))))))
 
-  (defun stack-site-frames (&optional to-promoted)
+  (defun stack-site-frames (&optional to-promoted (limit 0))
     "The frames of stack sites on the control stack, innermost first, out
 to the base's frame, or with TO-PROMOTED to the first one a capture has
 promoted (what is outside it is in its copy: CAPTURE-FRAMES stops there);
-second, true if the walk stopped short of the base otherwise."
+second, true if the walk stopped short of the base otherwise.  If LIMIT,
+a prompt's cell of *FSTACK*, is on the stack, only those inside it."
+    (declare (optimize speed) (type sb-ext:word limit))
     (let ((fp (sb-sys:sap-int (sb-kernel:current-fp)))
+	  (base *base-fp*)
+	  (limited (on-control-stack-p limit))
 	  (frames '()))
-      (declare (type sb-ext:word fp))
+      (declare (type sb-ext:word fp base))
       (loop
 	(let ((caller (sb-sys:sap-ref-word (sb-sys:int-sap fp) 0))
 	      (ra (sb-sys:sap-ref-word (sb-sys:int-sap fp) 8)))
 	  (declare (type sb-ext:word caller ra))
-	  (when (and (/= *base-fp* 0) (<= caller *base-fp*))
-	    (return (values (nreverse frames) (/= caller *base-fp*))))
-	  (unless (and (< caller fp) (on-control-stack-p caller))
-	    (return (values (nreverse frames) (/= *base-fp* 0))))
+	  (when (and limited (outside-p caller limit))
+	    (return (values (nreverse frames) nil)))
+	  (when (and (/= base 0) (not (outside-p base caller)))
+	    (return (values (nreverse frames) (/= caller base))))
+	  (unless (and (outside-p caller fp) (on-control-stack-p caller))
+	    (return (values (nreverse frames) (/= base 0))))
 	  (let ((data (site-data ra)))
 	    (when data
 	      (let ((frame (make-stack-frame caller data)))
@@ -847,6 +891,17 @@ in src/sbcl-vops.lisp)."
 	(error "a continuation can't be captured here: a value of a frame isn't on the stack"))
       (values kind (stack-frame-word frame (+ 5 (* 2 j))))))
 
+  (declaim (inline stack-slot-offset))
+  (defun stack-slot-offset (kind word)
+    "The byte offset from the frame pointer of the control stack slot that
+KIND, 0 or 4, and WORD say (QS-SITE-LOCATION): negative on x86-64."
+    (declare (type sb-ext:word word))
+    (the fixnum
+	 (cond ((= kind 4) (sb-c::mask-signed-field 63 word))
+	       (t (let ((slot (sb-c:sc+offset-offset word)))
+		    (declare (type (unsigned-byte 32) slot))
+		    #+x86-64 (* -8 (1+ slot)) #-x86-64 (* 8 slot))))))
+
   ;; A value in a slot of the control stack (every one, so far: the copies
   ;; QS-STACK-COPY-n makes are boxed) is read and written at FP plus its
   ;; offset in words, as SB-DI's accessors do on arm64, without them.
@@ -855,11 +910,12 @@ in src/sbcl-vops.lisp)."
     (multiple-value-bind (kind word) (stack-frame-location frame j)
       (ecase kind
 	(4 (sb-kernel:%make-lisp-obj
-	    (sb-sys:sap-ref-word (sb-sys:int-sap (the sb-ext:word (stack-frame-fp frame))) word)))
+	    (sb-sys:sap-ref-word (sb-sys:int-sap (the sb-ext:word (stack-frame-fp frame)))
+				 (stack-slot-offset kind word))))
 	(0 (if (= (sb-c:sc+offset-scn word) sb-vm:control-stack-sc-number)
 	       (sb-kernel:%make-lisp-obj
 		(sb-sys:sap-ref-word (sb-sys:int-sap (the sb-ext:word (stack-frame-fp frame)))
-				     (* 8 (the fixnum (sb-c:sc+offset-offset word)))))
+				     (stack-slot-offset kind word)))
 	       (sb-di::sub-access-debug-var-slot (sb-sys:int-sap (stack-frame-fp frame)) word)))
 	(1 (sb-kernel:code-header-ref
 	    (sb-di::code-header-from-pc (sb-sys:int-sap (stack-frame-data frame)))
@@ -872,7 +928,7 @@ in src/sbcl-vops.lisp)."
 	(error "a frame's cache isn't in a slot of the frame"))
       (if (or (= kind 4) (= (sb-c:sc+offset-scn word) sb-vm:control-stack-sc-number))
 	  (setf (sb-sys:sap-ref-word (sb-sys:int-sap (the sb-ext:word (stack-frame-fp frame)))
-				     (if (= kind 4) word (* 8 (the fixnum (sb-c:sc+offset-offset word)))))
+				     (stack-slot-offset kind word))
 		(sb-kernel:get-lisp-obj-address value))
 	  (sb-di::sub-set-debug-var-slot (sb-sys:int-sap (stack-frame-fp frame)) word value)))
     value)
@@ -899,7 +955,7 @@ in src/sbcl-vops.lisp)."
   "Fresh copies of the frames inside PROMPT (an *FSTACK* frame),
 innermost first."
   (loop with inside = '()
-	for frame in (current-frames)
+	for frame in (current-frames nil prompt)
 	until (eq frame prompt)
 	collect (let ((v (if (stack-frame-p frame) (stack-frame-vector frame) frame)))
 		  (prog1 (fresh-frame v inside) (push v inside)))))
