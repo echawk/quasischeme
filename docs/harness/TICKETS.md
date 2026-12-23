@@ -60,7 +60,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.23 | Racket mode's largest gaps, again: closures and arithmetic values | QSM-2.7b | done | Merged; `notes/QSM-0.23.md`. Fixes a lost frame (a wrong answer) with stack sites |
 | QSM-0.24 | Compare with Chez, on more suites | QSM-0.23 | done | Merged; `bench/RESULTS.md`. 1.14 times Chez's time on r7rs-benchmarks |
 | QSM-0.25 | Smaller heap and stack | QSM-0.24 | done | Merged; `docs/memory.md`. No leak: SBCL's compiler on big components. Tests run in 1 GB, not 4 |
-| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.25 | todo | Needs the human's push for CI evidence |
+| QSM-0.26 | Library bodies that grow | QSM-0.25 | done | Merged. CI's run of the SRFI libraries needed over 1 GB for SRFI 226's body, one function |
+| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.26 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
 

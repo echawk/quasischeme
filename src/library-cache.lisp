@@ -400,10 +400,10 @@ is too; each has the LOCALLY's DECLARATIONS."
 
 (defun thunk-form (core)
   "A Lisp lambda expression running CORE, a psyntax core form."
-  (let* ((form (open-top-level (checked-core core)))	; a big body's definitions hoisted
+  (let* ((form (checked-core core))	; a big body's definitions hoisted
 	 (body (chunked-body
 		(handler-bind ((warning #'muffle-warning))
-		  (translate-core (if *full-continuations* (cc-transform form) form) t))))
+		  (translate-core (if *full-continuations* (transform-top-level form) (open-top-level form)) t))))
 	 ;; the session that compiles a library defines its meta
 	 ;; definitions as it expands, and then its visit code again
 	 (body #+sbcl `(handler-bind ((sb-kernel:redefinition-warning #'muffle-warning)) ,body)
