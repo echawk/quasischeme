@@ -173,6 +173,24 @@
 		(and (string= (second words) (fourth words)) (plusp (parse-integer (second words)))))))
   (when (search "FAIL" output) (write-string output)))
 
+;;; LOOP COLLECT and MAPCAR keep the head of their list on the stack, above
+;;; the frame, so that a frame pointer computed from the stack pointer
+;;; after a call would be wrong there.
+
+(let ((copy '(labels ((copy (e) (if (atom e) e (loop for x on e while (consp x) collect (copy (car x))))))
+	      (list (copy form) (loop for (nil b) in form collect (copy b)))))
+      (map '(labels ((copy (e v) (if (atom e) (list e v) (mapcar (lambda (x) (copy x v)) e))))
+	     (list (copy form 1) (mapcar (lambda (b) (copy b 2)) form))))
+      (form '((a (b (c d) ((e)))) (f (g h)))))
+  (check "a list collected from calls of the procedure itself"
+	 (equal (funcall (compiled `(lambda (form) ,copy)) form)
+		'(((a (b (c d) ((e)))) (f (g h))) ((b (c d) ((e))) (g h)))))
+  (check "a list mapped by the procedure itself"
+	 (equal (funcall (compiled `(lambda (form) ,map)) form)
+		(labels ((copy (e v) (if (atom e) (list e v) (loop for x in e collect (copy x v)))))
+		  (declare (notinline copy))
+		  (list (copy form 1) (loop for b in form collect (copy b 2)))))))
+
 ;;; A fault of these VOPs' in SBCL's compiler isn't an error: the form is
 ;;; compiled another way or interpreted, and is only slow.  This program's
 ;;; closures over their maker's parameters failed so.

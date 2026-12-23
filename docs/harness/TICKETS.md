@@ -63,7 +63,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.26 | Library bodies that grow | QSM-0.25 | done | Merged. CI's run of the SRFI libraries needed over 1 GB for SRFI 226's body, one function |
 | QSM-0.27 | Cheaper continuations | QSM-0.26 | done | Merged. Asked for by the human on 2026-12-23. `ctak` and `fibc` were 5.4 and 3.8 times Chez's time, now 0.24 and 0.52 |
 | QSM-0.28 | The programs furthest behind Chez | QSM-0.27 | done | Merged. Programs that can't capture have no sites; `set!` of globals, `equal?`, `symbol->string` |
-| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.28 | todo | Needs the human's push for CI evidence |
+| QSM-0.29 | A frame pointer lost above a list's head | QSM-0.28 | done | Merged. The fast layer: `loop collect` and `mapcar` around a self-call, in Lisp compiled at run time, corrupted memory |
+| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.29 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
 
