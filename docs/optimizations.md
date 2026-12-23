@@ -622,12 +622,30 @@ largest gains first:
   near keys share nodes), a parameter told by its code and not by a
   synchronized weak table, output bytes in a simple vector.
 
-What is left, over 2 times Racket's: calls of unknown procedures in
-loops, which are capture sites (`lazy-sieve`, `scheme-c`, `lattice2`,
-`kanren`; since QSM-2.7b they make no frame on x86-64 either, and take
-a fifth to a third less time), and deep recursion that isn't a loop
-(`nfa`), where the code is as good as SBCL's calls allow: a frame of 64
-bytes and a return address moved twice, against Chez's 24 and none.
+After stack sites on x86-64 (QSM-2.7b), which took a fifth to a third off
+the programs that call unknown procedures in loops, the ones furthest
+behind were taken in order again (QSM-0.23; figures in
+`notes/QSM-0.23.md`):
+
+- **Closures** (`lazy-sieve`, 3.8 times Racket's time to 1.9; `kanren`,
+  the metacircular evaluators). A closure whose lambda calls something
+  unknown, made in a procedure that does too, was two closures and a cell
+  for each variable. It's one closure: docs/continuations.md, "Closures
+  made in a machine". On x86-64 its stores need no GC card marks
+  (src/sbcl-compiler.lisp), which were a third of making it.
+- **`+`, `-`, `*`, `max` and `min` as values** (`scheme-i`, `scheme-c`):
+  `(f a b)` with `f` one of them made a list of its arguments and
+  `reduce`d it. Two arguments are now taken as such.
+- **A site's copies** (x86-64) go to the stack at once, not to registers
+  that SBCL saves over the call and loads again after it for the mark.
+
+What is left, over 2 times Racket's: deep recursion that isn't a loop
+(`nfa`), where the code is as good as SBCL's calls allow: a return past
+the processor's stack of return addresses is mispredicted, a frame is
+200 bytes (a component's functions share one frame size), and a return
+address is moved twice, against Chez's 24 bytes and no moves; `map` with
+a procedure that may capture (`deriv`, `dderiv`); and reading numbers
+from a string port (`sum1`).
 
 ## Interpreting instead of compiling (October 2026)
 
@@ -735,7 +753,11 @@ times on a loaded machine varied by 2x.
   cost the same either way; `lattice` took 13% more instructions.
 - **`(debug 0)`**, or `(speed 2) (debug 0)`, for the translated code:
   under 3% on `fib`, `tak` and `lattice` (full-continuation code already
-  has `insert-debug-catch` off), and backtraces lose frames.
+  has `insert-debug-catch` off), and backtraces lose frames. Again in
+  December 2026, for Racket linklets on x86-64: `combinators` 9% faster,
+  `tak` 24% and `ack` 15% slower.
+- **Bigger allocation regions** (`gencgc_alloc_granularity`, 32 KB to
+  2 MB) for programs that allocate steadily: no difference.
 - **A smaller nursery** (`bytes-consed-between-gcs`, 429 MB with the
   command line's 8 GB heap): 32-128 MB made `lattice` slower, by 3-75%
   in cycles; the collections cost more than the cache misses saved.

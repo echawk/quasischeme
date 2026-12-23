@@ -55,6 +55,25 @@ GATE-3; Milestone 8 depends on GATE-4 to GATE-7. To start a later track
 early, the human records a decision in §2 and a reviewer changes those
 dependencies on the board.
 
+**The human's order, 2026-12-23**, for the work between tracks:
+
+1. Close Racket mode's largest gaps to Racket CS (QSM-0.23).
+2. Compare with Chez on r7rs-benchmarks, and on the other Scheme
+   benchmark suites there are.
+3. Memory: "it is a tad strange that quasischeme needs as big of a heap as
+   it does". Measure what each job needs, fix what holds memory, and lower
+   the heap and stack that the build, the tests and executables ask for.
+4. "Continuations, cross library inlining, and number types", in the order
+   the comparison gives: "staying in common lisp and doing the traditional
+   optimization passes". Deep recursion waits; it needs more design first.
+5. Portability (Milestone 3): ECL and CCL first, then Clasp and ABCL.
+   Miricl, Evergreen, Miser and emacs-cl only get a try at loading.
+
+**Portable first.** "As a general rule for my lisp projects, we should aim
+to support portable common lisp (with fast paths for specific
+implementations)" (2026-12-23). A fast path that needs one
+implementation's internals keeps a portable fallback, and tests run both.
+
 ## North-star goal (not in current scope)
 
 **Dream: one portable Common Lisp image that runs real programs from all
@@ -69,6 +88,10 @@ implementation.**
 2. **Portable.** The same suites pass on SBCL, CCL, ECL and Clasp.
 3. **Small and fast.** Executables are within 2× of `raco exe`'s size,
    and continuations run at Chez's speed.
+
+4. **An ultra-optimizing mode, "*much much* later"** (2026-12-23): a
+   whole-program compiler in the manner of Stalin, behind a flag, which
+   could emit assembly, C or Swift. QSM-8.3 is the nearest ticket.
 
 No ticket implements this. **Do not build it now.** Do make the design
 choices below so it stays feasible. Reviewers reject changes that close
@@ -613,6 +636,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.20 | SBCL 2.6.10's compile time, and small Linux faults | (1) SBCL 2.6.10 gets the replacements for its quadratic and cubic compiler passes; (2) a test fails when an SBCL that needs them doesn't get them; (3) the machine code is the same with and without. | `tests/run-sbcl-tests.lisp` |
 | QSM-0.21 | Racket mode timed against Racket CS | (1) A script times the published comparison's 110 programs in Racket mode and in Racket CS on one machine, checks their answers and records the times in the repository; (2) it fetches the programs at a fixed commit, copying none; (3) `current-jiffy`, Guile's and Racket's clocks tell a tenth of a millisecond on Linux. | `python3 bench/workloads.py run`; `tests/run-optimizer-tests.lisp` |
 | QSM-0.22 | Racket mode's largest gaps to Racket CS | (1) The programs of QSM-0.21 furthest behind Racket CS are profiled in order and the causes fixed in the compiler, the optimizer or the runtime, for every program; (2) before and after are measured on one machine; (3) each change has a test whose expected output Racket CS gave; (4) what is left is described. | `python3 bench/workloads.py table`; `tests/run-optimizer-tests.lisp`; `tests/racket/programs/` |
+| QSM-0.23 | Racket mode's largest gaps, again | As QSM-0.22, from the programs furthest behind after stack sites on x86-64, `lazy-sieve` first (asked for on 2026-12-23): (1) a closure made by a procedure that can be captured allocates one object; (2) arithmetic procedures passed as values take two arguments without a list; (3) before and after on one machine; (4) tests. | `python3 bench/workloads.py table`; `tests/run-continuation-tests.lisp`; `tests/run-fast-layer-tests.lisp` |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp
