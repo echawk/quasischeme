@@ -261,6 +261,61 @@ named X becomes (sym \"x\")."
 					(list (list #t #f #f #t #f) (list #t #t #f #f #f) (list #t #f #t #f #f)
 					      (list #t #t #f #t #f) (list #t #f #t #t #f)))")))))
 
+;;; Loops and recursion that step an integer (cptypes's fixnum versions),
+;;; from numbers nothing's known of: across the ends of the fixnums, and
+;;; from numbers that aren't fixnums.  Each is run with the versions and
+;;; without them; the values are Chez's.
+(let ((program "(let ()
+	(define most (greatest-fixnum))
+	(define least (least-fixnum))
+	(define (args . l) (apply values l))
+	(define (result thunk)
+	  (call-with-current-continuation
+	   (lambda (k) (with-exception-handler (lambda (e) (k 'error)) thunk))))
+	(define (up i k) (do ((i i (+ i 1)) (n 0 (+ n 1))) ((= n k) i)))
+	(define (down i k) (do ((i i (- i 1)) (n 0 (+ n 1))) ((= n k) i)))
+	(define (up-3 i k) (do ((i i (+ 3 i)) (n k (- n 1))) ((<= n 0) i)))
+	(define (sum i s) (if (< i 0) s (sum (- i 1) (+ s i))))
+	(define (sum-to i n s) (if (>= i n) (list i s) (sum-to (+ i 2) n (+ s i))))
+	(define (fib n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+	(define (fact n) (if (zero? n) 1 (* n (fact (- n 1)))))
+	(define (ack m n)
+	  (cond ((= m 0) (+ n 1)) ((= n 0) (ack (- m 1) 1)) (else (ack (- m 1) (ack m (- n 1))))))
+	(define (above i) (if (> i -7) (above (- i 5)) i))
+	(define (digits n)
+	  (let loop ((n n) (ds '()))
+	    (if (= n 0) ds (loop (quotient n 10) (cons (remainder n 10) ds)))))
+	(define (nested n)
+	  (let outer ((i n) (s 0))
+	    (if (negative? i)
+		s
+		(outer (- i 1) (let inner ((j i) (s s)) (if (not (positive? j)) s (inner (- j 1) (+ s i j))))))))
+	(define (hits v x)
+	  (let loop ((i (- (vector-length v) 1)) (n 0))
+	    (if (< i 0) n (loop (- i 1) (if (eqv? (vector-ref v i) x) (+ n 1) n)))))
+	(list (up (args (- most 3)) (args 6)) (up (args most) 0) (up (args (+ most 1)) 2)
+	      (up (args (- least 3)) (args 6)) (down (args (+ least 3)) (args 6)) (down (args (+ most 3)) (args 6))
+	      (up (args 1/2) (args 3)) (up (args 0.5) (args 3))
+	      (up-3 (args (- most 4)) (args 3)) (up-3 (args (- most 7)) (args 2.5))
+	      (sum (args 10) 0) (sum (args 10.5) 0) (sum (args 5) (args most))
+	      (sum-to (args (- most 5)) (args (+ most 2)) 0) (sum-to (args 0) (args 9.5) (args 0.0))
+	      (fib (args 15)) (fib (args 7.0)) (fib (args -3)) (fib (args 5/2)) (result (lambda () (fib (args 'a))))
+	      (fact (args 25)) (fact (args 5.0)) (ack (args 2) (args 3)) (above (args 100))
+	      (digits (args least)) (digits (args (+ most 1))) (nested (args 6)) (nested (args 3.0))
+	      (hits (args (vector 1 2 1)) (args 1))
+	      (result (lambda () (up (args 'a) 1))) (result (lambda () (fact (args \"no\"))))))")
+      (expected "(4611686018427387906 4611686018427387903 4611686018427387906 -4611686018427387901 -4611686018427387907 4611686018427387900 7/2 3.5 4611686018427387908 4611686018427387905 55 60.5 4611686018427387918 (4611686018427387906 18446744073709551604) (10 20.0) 610 13.0 -3 2 error 15511210043330985984000000 120.0 9 -10 (-4 -6 -1 -1 -6 -8 -6 0 -1 -8 -4 -2 -7 -3 -8 -7 -9 0 -4) (4 6 1 1 6 8 6 0 1 8 4 2 7 3 8 7 9 0 4) 147 24.0 2 error error)"))
+  (r7rs:eval "(import (rnrs))")
+  (dolist (versions '(t nil))
+    (setf qsx::*fixnum-versions* versions)
+    (clrhash qsx::*typed-versions*)
+    (let ((got (r7rs:eval (format nil "(call-with-string-output-port (lambda (port) (write ~A port)))" program))))
+      (check (format nil "loops that step an integer, ~:[without~;with~] fixnum versions: ~A" versions got)
+	     (equal got expected))
+      (when versions
+	(check "fixnum versions are made" (plusp (hash-table-count qsx::*typed-versions*))))))
+  (setf qsx::*fixnum-versions* :unset))
+
 ;;; the clock: SBCL's own moves every 4 ms on Linux
 (check "current-jiffy tells a tenth of a millisecond"
        (eq qs:true

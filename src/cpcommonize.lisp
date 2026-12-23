@@ -153,6 +153,9 @@ bound once (analyze held)."
        (symbolp (car binder)) (proper-list-p (cadr (cadr binder)))
        (not (assigned-p (car binder)))
        (not (assigned-lambda-p (cadr binder)))
+       ;; a typed version is its procedure's double but for its
+       ;; parameters' types, which only its calls tell (ADD-TYPED-VERSIONS)
+       (not (gethash (car binder) *typed-versions*))
        (not (lambda-name-marker (cadr binder)))))
 
 (defun cpcommonize-letrec (e)

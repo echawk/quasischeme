@@ -381,8 +381,16 @@ through our generic calls. The user approved this list, in this order:
    declared so. It applies where the types are known from the program:
    bench/'s flonum benchmarks start their loops from values `read`
    returns, so their types are unknown, and their instruction counts
-   didn't change; Chez's answer, run-time tests choosing a specialized
-   copy of a loop, is the next step.
+   didn't change; run-time tests choosing a specialized copy of a loop,
+   a *flonum version*, came next (ADD-TYPED-VERSIONS). *2026-12-23*
+   (QSM-0.30): *fixnum versions* of loops and recursive procedures that
+   step a parameter by a constant. In one the parameter is a fixnum, and
+   the test before a call is that the step stays one, which a test in the
+   program often shows: `(< n 2)` false makes `(- n 1)` and `(- n 2)`
+   fixnums, so fib's version tests nothing. The procedure itself is left
+   for other numbers, and for what comes after an overflow. sumfp, a
+   flonum loop, had read a special variable at each turn's test, and
+   takes a seventh of its time.
 4. **Closed world**: in a `--compile` executable, and inside a library
    body, top-level definitions are constant, so calls between them are
    direct `labels` calls without capture frames; "may capture"
@@ -711,8 +719,8 @@ against Chez's:
 | cptypes: predicates and results | src/cptypes.lisp | done | |
 | cptypes: known procedures' parameters, from all their calls | cptypes, with clones of procedures that escape | done | |
 | cptypes: known procedures' results | | not started | `(fl+ (f x) 1.0)` where f returns a flonum |
-| fixnum loop counters | | not started | a counter from a fixnum, stepped by 1 and bounded by a fixnum (a `vector-length`), is a fixnum; generic `+` keeps its overflow check now |
-| unboxed flonums in loops | `declare-loop-types` | partly | only where the types are known from the program; Chez's answer for values `read` returns, a test choosing a specialized copy of the loop, not done |
+| fixnum loop counters | cptypes: bounds from tests, and fixnum versions (QSM-0.30) | done | a step by more than a constant, as in `(+ i k)`; a recursion that's also a loop (`ack`), and an argument that's a call's result (`tak`) keep their tests |
+| unboxed flonums in loops | `declare-loop-types`, flonum versions | done | complex numbers (`mbrotZ`) are boxed |
 | dynamic extent (closures and rest lists on the stack) | src/cpdx.lisp | partly | rest lists passed to `apply` or a loop; procedures written in Scheme (Guile mode's `map`) |
 | cpcommonize (merging similar lambdas) | | not started | code size only |
 | optimize-level 3 (unsafe) | | not started | idea 1 |

@@ -87,6 +87,7 @@
 ;;; or at least only then.
 (defparameter *predicate-types*
   `(("pair?" ,+pair+ t) ("null?" ,+null+ t) ("fixnum?" ,+fix+ t) ("flonum?" ,+flo+ t) ("%cp-flonum?" ,+flo+ t)
+    ("%cp-fixnum?" ,+fix+ t)
     ("exact-integer?" ,+int+ t) ("char?" ,+char+ t) ("boolean?" ,+bool+ t)
     ("number?" ,+num+ t) ("symbol?" ,+sym+ nil) ("procedure?" ,+proc+ nil)))
 
@@ -127,6 +128,8 @@ argument type is within, else DEFAULT."
 		(setf (gethash n *result-types*) (lambda (,ts) (declare (ignorable ,ts)) ,@body)))))
   (def ("+" "-" "*") (ts) (if ts (arith-type ts) +fix+))
   (def "square" (ts) (arith-type (append ts ts)))
+  (def "%cp-assume-fixnum" (ts) +fix+)
+  (def "%cp-assume-flonum" (ts) +flo+)
   (def "/" (ts) (division-type ts))
   (def ("inexact" "exact->inexact") (ts) (unary-type ts `((,+real+ ,+flo+)) (logior +flo+ +cpx+)))
   (def ("exact" "inexact->exact") (ts) (unary-type ts `((,+real+ ,+exact+)) +num+))
@@ -139,8 +142,14 @@ argument type is within, else DEFAULT."
 	  ((every (lambda (b) (subtype-p b +int+)) ts) +int+)
 	  ((every (lambda (b) (subtype-p b +real+)) ts) +real+)
 	  (t +num+)))
-  (def ("quotient" "remainder" "modulo") (ts)
+  (def "quotient" (ts)
     (if (every (lambda (b) (subtype-p b +int+)) ts) +int+ +num+))
+  ;; nearer zero than the divisor
+  (def ("remainder" "modulo") (ts)
+    (cond ((not (every (lambda (b) (subtype-p b +int+)) ts)) +num+)
+	  ((some #'zerop ts) 0)
+	  ((and (cdr ts) (subtype-p (second ts) +fix+)) +fix+)
+	  (t +int+)))
   (def ("bitwise-and" "bitwise-ior" "bitwise-xor" "bitwise-not") (ts)
     (if (every (lambda (b) (subtype-p b +fix+)) ts) +fix+ +int+))
   (def "bitwise-arithmetic-shift" (ts) (declare (ignore ts)) +int+)
@@ -156,7 +165,7 @@ argument type is within, else DEFAULT."
   (def "list" (ts) (if ts +pair+ +null+))
   (def ("not" "eq?" "eqv?" "equal?" "null?" "pair?" "number?" "integer?" "rational?" "real?"
 	"complex?" "exact?" "inexact?" "exact-integer?" "char?" "boolean?" "symbol?" "string?"
-	"vector?" "procedure?" "fixnum?" "flonum?" "%cp-flonum?" "zero?" "positive?" "negative?" "odd?" "even?"
+	"vector?" "procedure?" "fixnum?" "flonum?" "%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "zero?" "positive?" "negative?" "odd?" "even?"
 	"=" "<" ">" "<=" ">=" "fx=?" "fx<?" "fx>?" "fx<=?" "fx>=?" "fl=?" "fl<?" "fl>?" "fl<=?" "fl>=?"
 	"char=?" "char<?" "char>?" "char<=?" "char>=?" "list?" "vector?" "string=?")
       (ts) +bool+)
@@ -199,6 +208,8 @@ argument type is within, else DEFAULT."
 (defvar *emitting* nil)	; true in the final walk, which rewrites
 (defvar *rtypes*)	; known procedure's variable -> its result type (this iteration's)
 (defvar *rtypes-next*)	; ... joined from its body's type this iteration
+(defvar *typed-versions* (make-hash-table :test 'eq :weakness :key)
+  "The variables of flonum and fixnum versions of procedures (ADD-TYPED-VERSIONS).")
 (defvar *known-lambdas*) ; a known procedure's lambda -> its variable
 (defvar *bounds* '())	; ((var . :upper or :lower) ...): var is below or above a fixnum
 
@@ -239,6 +250,8 @@ argument type is within, else DEFAULT."
 	       (values nil nil))))
 	(t (values nil nil))))
 
+(defconstant +small-integer+ (floor most-positive-fixnum 4))
+
 (defun fixnum-operand-p (e)
   "Whether E, a test's operand, is surely a fixnum: a fixnum constant, a
 variable of that type, or a call of a primitive that returns one."
@@ -247,39 +260,69 @@ variable of that type, or a call of a primitive that returns one."
 	((and (consp e) (primitive-call-name e))
 	 (= (primitive-result-type (primitive-call-name e) (mapcar (constantly +all+) (cdr e))) +fix+))))
 
+(defun small-constant-p (e)
+  "Whether E is an integer constant so far from the ends of the fixnums
+that two such, or one and what's beyond the other by less, add to one."
+  (let ((k (constant-value e))) (and (integerp k) (< (abs k) +small-integer+))))
+
 (defun test-bounds (e)
-  "Bounds ((var . :upper or :lower) ...) where test E is true, and where
-it is false: in (< i n), n a fixnum, i is below a fixnum."
+  "Bounds ((var . bound) ...) where test E is true, and where it is false.
+In (< i n), n a fixnum, i is below a fixnum, :UPPER, and in (< i 10)
+below or at a small constant, :UPPER-CONSTANT; :LOWER and
+:LOWER-CONSTANT likewise."
   (let ((name (and (consp e) (primitive-call-name e))))
-    (cond ((and (equal name "not") (= (length e) 2))
-	   (multiple-value-bind (yes no) (test-bounds (cadr e)) (values no yes)))
-	  ((and (member name '("<" ">" "<=" ">=") :test #'equal) (= (length e) 3))
-	   (destructuring-bind (a b) (cdr e)
-	     (flet ((less (x y)
-		      ;; X < Y holds
-		      (append (and (typed-variable-p x) (fixnum-operand-p y) (list (cons x :upper)))
-			      (and (typed-variable-p y) (fixnum-operand-p x) (list (cons y :lower))))))
-	       (cond ((string= name "<") (values (less a b) nil))
-		     ((string= name ">") (values (less b a) nil))
-		     ((string= name ">=") (values nil (less a b)))
-		     (t (values nil (less b a)))))))
-	  (t (values nil nil)))))
+    (flet ((ordered (x y strict)
+	     ;; X < Y holds, or X <= Y
+	     (append (and (typed-variable-p x)
+			  (append (and strict (fixnum-operand-p y) (list (cons x :upper)))
+				  (and (small-constant-p y) (list (cons x :upper-constant)))))
+		     (and (typed-variable-p y)
+			  (append (and strict (fixnum-operand-p x) (list (cons y :lower)))
+				  (and (small-constant-p x) (list (cons y :lower-constant))))))))
+      (cond ((and (equal name "not") (= (length e) 2))
+	     (multiple-value-bind (yes no) (test-bounds (cadr e)) (values no yes)))
+	    ((and (member name '("<" ">" "<=" ">=") :test #'equal) (= (length e) 3))
+	     (destructuring-bind (a b) (cdr e)
+	       (cond ((string= name "<") (values (ordered a b t) (ordered b a nil)))
+		     ((string= name ">") (values (ordered b a t) (ordered a b nil)))
+		     ((string= name ">=") (values (ordered b a nil) (ordered a b t)))
+		     (t (values (ordered a b nil) (ordered b a t))))))
+	    ((and (member name '("positive?" "negative?") :test #'equal) (= (length e) 2))
+	     (let ((above (ordered (cp-quote 0) (cadr e) t)) (below (ordered (cadr e) (cp-quote 0) t)))
+	       (if (string= name "positive?") (values above below) (values below above))))
+	    (t (values nil nil))))))
 
 (defun bounded-step-type (name args type)
   "TYPE of the call of primitive NAME on ARGS, or a fixnum if it's a
 counter's step that can't leave the fixnums: (+ i 1) with i a fixnum
-below a fixnum, (- i 1) with i one above."
-  (flet ((counter (v bound)
-	   (and (typed-variable-p v) (subtype-p (var-type v) +fix+)
-		(member (cons v bound) *bounds* :test #'equal))))
-    (if (and (= (length args) 2) (/= type 0)
-	     (or (and (string= name "+")
-		      (or (and (eql (constant-value (second args)) 1) (counter (first args) :upper))
-			  (and (eql (constant-value (first args)) 1) (counter (second args) :upper))))
-		 (and (string= name "-")
-		      (eql (constant-value (second args)) 1) (counter (first args) :lower))))
-	+fix+
-	type)))
+below a fixnum, (- i 1) with i one above, and (- i 2) with i above a
+small constant; or a fixnum's quotient by a constant."
+  (if (and (= (length args) 2) (/= type 0))
+      (destructuring-bind (a b) args
+	(if (or (multiple-value-bind (v k) (constant-step name args)
+		  (and v (fixnum-step-p v k)))
+		(and (string= name "quotient") (small-constant-p b)
+		     (not (member (constant-value b) '(0 -1)))
+		     (typed-variable-p a) (subtype-p (var-type a) +fix+)))
+	    +fix+
+	    type))
+      type))
+
+(defun constant-step (name args)
+  "The variable and the constant K if the call of primitive NAME on ARGS
+is variable + K, K a small constant."
+  (when (= (length args) 2)
+    (destructuring-bind (a b) args
+      (cond ((and (string= name "+") (typed-variable-p a) (small-constant-p b)) (values a (constant-value b)))
+	    ((and (string= name "+") (typed-variable-p b) (small-constant-p a)) (values b (constant-value a)))
+	    ((and (string= name "-") (typed-variable-p a) (small-constant-p b)) (values a (- (constant-value b))))))))
+
+(defun fixnum-step-p (v k)
+  "Whether V + K, V a variable and K a small constant, is surely a fixnum."
+  (and (subtype-p (var-type v) +fix+)
+       (or (member (cons v (if (minusp k) :lower-constant :upper-constant)) *bounds* :test #'equal)
+	   (and (= (abs k) 1)
+		(member (cons v (if (minusp k) :lower :upper)) *bounds* :test #'equal)))))
 
 (defun constant-value (e)
   (multiple-value-bind (known value) (constant-p e) (and known value)))
@@ -376,6 +419,11 @@ type is joined into its result type."
 	  (setf (gethash v *rtypes-next*) (logior (gethash v *rtypes-next* 0) type))))
       (list* (car e) (cadr e) body))))
 
+(defun decided-step (args types)
+  "DECIDED-PREDICATE for (%cp-fixnum-step? v 'k)."
+  (cond ((zerop (logand (car types) +fix+)) (if (zerop (car types)) nil qs:false))
+	((fixnum-step-p (first args) (constant-value (second args))) t)))
+
 (defun decided-predicate (name args types)
   "#t or #f if the type of the argument of a call of type predicate NAME
 on ARGS, a variable or a constant, decides it; else NIL."
@@ -415,7 +463,10 @@ on ARGS, a variable or a constant, decides it; else NIL."
 		 do (setf (gethash p *ptypes-next*) (logior (gethash p *ptypes-next* 0) type))))
 	 (when name
 	   (setq *after-facts* (append (call-facts name args) *after-facts*)))
-	 (let ((decided (and *emitting* name (decided-predicate name args types))))
+	 (let ((decided (and *emitting* name
+			     (if (string= name "%cp-fixnum-step?")
+				 (decided-step args types)
+				 (decided-predicate name args types)))))
 	   (when decided
 	     (return-from ty-call
 	       (values (if (scheme-true-p decided) +true+ +false+) (cp-quote decided)))))
@@ -480,7 +531,8 @@ self-call an assignment)."
   (loop for p in (cadr lambda) for a in args
 	collect (let ((type (and (not (constant-p a)) (nth-value 1 (gethash p *ptypes*))
 				 (emitted-type (gethash p *ptypes*)))))
-		  (if type
+		  (if (and type (not (equal (primitive-call-name a)
+					    (concatenate 'string "%cp-assume-" type))))
 		      (progn (incf *emit-count*)
 			     (list (sym (concatenate 'string "%cp-assume-" type)) a))
 		      a))))
@@ -747,7 +799,13 @@ types to a fixed point; FORM's known-procedure candidates returned."
 	;; flonum versions, and the types again with them
 	(let ((candidates (and (flonum-versions-p) (flonum-version-candidates form))))
 	  (when candidates
-	    (setq form (add-flonum-versions form candidates))
+	    (setq form (add-typed-versions form candidates :flonum))
+	    (clrhash *vi*)
+	    (analyze form)
+	    (infer-types form)))
+	(let ((candidates (and (fixnum-versions-p) (fixnum-version-candidates form))))
+	  (when candidates
+	    (setq form (add-typed-versions form candidates :fixnum))
 	    (clrhash *vi*)
 	    (analyze form)
 	    (infer-types form)))
@@ -839,39 +897,165 @@ letrec's, beside which the version goes."
 	     *known*)
     candidates))
 
-(defun add-flonum-versions (form candidates)
-  "FORM with each of CANDIDATES given its flonum version, beside it in
-its letrec, and each call of it testing its arguments (see above)."
-  (let ((versions (make-hash-table :test 'eq))
-	(flonum-p (sym "%cp-flonum?")))
+;;; Fixnum versions, likewise, of loops and recursive procedures that
+;;; step a parameter by a constant:
+;;;
+;;;   (define (fib n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+;;;
+;;; In the version n is a fixnum, tested before the call: (- n 1)'s test,
+;;; (%cp-fixnum-step? n -1), is that n is a fixnum and not the least one,
+;;; which goes too where a test of n has shown it (FIXNUM-STEP-P), as
+;;; (< n 2) does here, so that n is never tested in fib's version.  The
+;;; procedure itself doesn't go to its version again: it's for numbers
+;;; that aren't fixnums.
+
+(defparameter *fixnum-version-size-limit* 300
+  "The biggest procedure, in conses, given a fixnum version.")
+
+(defvar *fixnum-versions* :unset
+  "Whether to make fixnum versions: QUASISCHEME_FIXNUM_VERSIONS=0 says not.")
+
+#+sbcl (pushnew (lambda () (setq *fixnum-versions* :unset)) sb-ext:*init-hooks*)
+
+(defun fixnum-versions-p ()
+  (when (eq *fixnum-versions* :unset)
+    (setq *fixnum-versions* (not (equal (uiop:getenv "QUASISCHEME_FIXNUM_VERSIONS") "0"))))
+  (and *fixnum-versions* (primitive-symbol-p (sym "%cp-fixnum?"))))
+
+(defun step-of (e)
+  "CONSTANT-STEP of the expression E."
+  (let ((name (and (consp e) (primitive-call-name e))))
+    (if name (constant-step name (cdr e)) nil)))
+
+(defun self-calls (v l)
+  "The calls of V in its own lambda L that aren't tail calls, and those
+that are."
+  (let ((calls '()))
+    (labels ((walk (e)
+	       (unless (or (atom e) (quote-p e))
+		 (when (eq (car e) v) (push e calls))
+		 (loop for x on e while (consp x) do (walk (car x)))))
+	     (tail-calls (e)
+	       (cond ((or (atom e) (quote-p e)) '())
+		     ((eq (car e) v) (list e))
+		     ((cp-lambda-p (car e)) (tail-calls (car (last (car e)))))
+		     ((or (not (symbolp (car e))) (vi (car e))) '())
+		     (t (case (cp-keyword (car e))
+			  (:if (mapcan #'tail-calls (cddr e)))
+			  ((:begin :letrec :letrec*) (tail-calls (car (last e))))
+			  (t '()))))))
+      (walk (cons nil (cddr l)))
+      (let ((tail-calls (tail-calls (car (last l)))))
+	(values (set-difference calls tail-calls :test #'eq) tail-calls)))))
+
+(defun stepped-parameters (v l)
+  "The parameters of V's lambda L that a call of V in it gives
+themselves, a small constant more or less, and every such call one of
+these again, such a step, or a fixnum: what needs only the test before a
+step in a version of V.  None of a procedure that's a loop and recursive
+as well: its version would leave for V in a tail call, and SBCL's
+returns are slower then (QS-ONE-SELF-CALL-P in src/sbcl-vops.lisp)."
+  (multiple-value-bind (calls tail-calls) (self-calls v l)
+    (let* ((params (cadr l))
+	   (all (append calls tail-calls))
+	   (stepped (and (or (null calls) (null tail-calls))
+			 (loop for c in all always (= (length (cdr c)) (length params)))
+			 (loop for p in params for i from 1
+			       when (loop for c in all thereis (eq p (step-of (nth i c))))
+				 collect p))))
+      (loop for kept = (loop for p in params for i from 1
+			     when (and (member p stepped)
+				       (loop for c in all for a = (nth i c)
+					     always (or (member (step-of a) stepped)
+							(member a stepped)
+							(typep (constant-value a) 'fixnum))))
+			       collect p)
+	    until (= (length kept) (length stepped))
+	    do (setq stepped kept))
+      stepped)))
+
+(defun fixnum-version-candidates (form)
+  "FLONUM-VERSION-CANDIDATES for fixnum versions.  Of nested ones only
+the innermost: a version is a copy, with all that's in it."
+  (let ((candidates '())
+	(letrec-bound (letrec-bound-variables form)))
+    (maphash (lambda (v l)
+	       (when (and (<= (tree-size l) *fixnum-version-size-limit*)
+			  (gethash v letrec-bound))
+		 (let ((params (remove-if-not
+				(lambda (p)
+				  (let ((type (gethash p *ptypes* 0)))
+				    (and (logtest type +fix+) (not (subtype-p type +fix+)))))
+				(stepped-parameters v l))))
+		   (when params (push (list v l params) candidates)))))
+	     *known*)
+    (labels ((holds-another-p (e l)
+	       (and (consp e)
+		    (or (and (not (eq e l)) (find e candidates :key #'second :test #'eq))
+			(loop for x on e while (consp x) thereis (holds-another-p (car x) l))))))
+      (remove-if (lambda (c) (holds-another-p (second c) (second c))) candidates))))
+
+(defun add-typed-versions (form candidates kind)
+  "FORM with each of CANDIDATES given its version, KIND :FLONUM or
+:FIXNUM, beside it in its letrec, and each call of it testing its
+arguments (see above)."
+  (let* ((versions (make-hash-table :test 'eq))
+	 (fixnum (eq kind :fixnum))
+	 (type-p (sym (if fixnum "%cp-fixnum?" "%cp-flonum?")))
+	 (assume (sym (if fixnum "%cp-assume-fixnum" "%cp-assume-flonum")))
+	 (if-name (sym "if")))
     (dolist (c candidates)
       (destructuring-bind (v l params) c
-	(setf (gethash v versions)
-	      (list (fresh-variable v) (length (cadr l))
-		    (mapcar (lambda (p) (position p (cadr l))) params)))))
-    (labels ((tested (e)
+	(let ((version (fresh-variable v)))
+	  (setf (gethash version *typed-versions*) t
+		(gethash v versions)
+		(list version (length (cadr l))
+		      (mapcar (lambda (p) (position p (cadr l))) params))))))
+    (labels ((test-of (a)
+	       (multiple-value-bind (v k) (and fixnum (step-of a))
+		 (if v
+		     (list (sym "%cp-fixnum-step?") v (cp-quote k))
+		     (list type-p a))))
+	     (tested (e)
 	       ;; a call of a procedure with a version: its arguments tested
 	       (let ((entry (and (symbolp (car e)) (gethash (car e) versions))))
-		 (if (or (null entry) (/= (length (cdr e)) (second entry)))
+		 (if (or (null entry) (/= (length (cdr e)) (second entry))
+			 ;; a constant that isn't for the version
+			 (loop for i in (third entry) for a = (nth i (cdr e))
+			       thereis (and (constant-p a)
+					    (not (typep (constant-value a) (if fixnum 'fixnum 'double-float))))))
 		     e
 		     (let* ((bindings '())
-			    (args (mapcar (lambda (a)
-					    (if (or (constant-p a) (typed-variable-p a))
-						a
-						(let ((tmp (make-lexical "fv")))
-						  (push (list tmp a) bindings)
-						  tmp)))
-					  (cdr e)))
-			    (call (cons (car e) args))
-			    (test (reduce (lambda (pos rest)
-					    `(,(sym "if") (,flonum-p ,(nth pos args)) ,rest ,call))
-					  (third entry)
-					  :from-end t
-					  :initial-value (cons (first entry) args))))
+			    (positions (third entry))
+			    (args (loop for a in (cdr e) for i from 0
+					collect (if (or (constant-p a) (typed-variable-p a)
+							(and fixnum (member i positions) (step-of a)))
+						    a
+						    (let ((tmp (make-lexical "fv")))
+						      (push (list tmp a) bindings)
+						      tmp))))
+			    (test `(,if-name
+				    ,(reduce (lambda (pos rest)
+					       (let ((test (test-of (nth pos args))))
+						 (if rest `(,if-name ,test ,rest ,(cp-quote qs:false)) test)))
+					     positions :from-end t :initial-value nil)
+				    ,(cons (first entry)
+					   (loop for a in args for i from 0
+						 collect (if (and (member i positions) (not (constant-p a)))
+							     (list assume a)
+							     a)))
+				    ,(cons (car e) args))))
 		       (if bindings
 			   (let ((bindings (nreverse bindings)))
 			     `((,(sym "lambda") ,(mapcar #'first bindings) ,test) ,@(mapcar #'second bindings)))
 			   test)))))
+	     (untested (e version)
+	       ;; E with VERSION's calls and their tests gone
+	       (cond ((atom e) e)
+		     ((quote-p e) e)
+		     ((and (eq (car e) if-name) (consp (third e)) (eq (car (third e)) version))
+		      (untested (fourth e) version))
+		     (t (loop for x on e while (consp x) collect (untested (car x) version)))))
 	     (add (e)
 	       ;; each letrec with a versioned procedure: the version added
 	       (cond ((atom e) e)
@@ -879,11 +1063,11 @@ its letrec, and each call of it testing its arguments (see above)."
 		     ((and (symbolp (car e)) (member (cp-keyword (car e)) '(:letrec :letrec*)))
 		      (let ((bindings (mapcar (lambda (b) (list (car b) (add (cadr b)))) (cadr e))))
 			(list* (car e)
-			       (append bindings
-				       (loop for b in bindings
-					     for entry = (gethash (car b) versions)
-					     when (and entry (cp-lambda-p (cadr b)))
-					       collect (list (first entry) (alpha-copy (cadr b)))))
+			       (loop for (v init) in bindings
+				     for version = (first (gethash v versions))
+				     collect (list v (if (and version fixnum (cp-lambda-p init)) (untested init version) init))
+				     when (and version (cp-lambda-p init))
+				       collect (list version (alpha-copy init)))
 			       (mapcar #'add (cddr e)))))
 		     (t (let ((a (add (car e))) (d (if (consp (cdr e)) (add (cdr e)) (cdr e))))
 			  (if (and (eq a (car e)) (eq d (cdr e))) e (cons a d)))))))
@@ -917,15 +1101,31 @@ its letrec, and each call of it testing its arguments (see above)."
 		   (if (and (symbolp x) (eq (symbol-package x) qs:scheme-package))
 		       (qs:scheme-symbol-name x)
 		       (funcall symbol->string x)))))
-    ;; the test of a flonum version's calls (ADD-FLONUM-VERSIONS)
-    (push "%cp-flonum?" names)
-    (host-set! "%cp-flonum?" (lambda (x) (if (typep x 'double-float) t qs:false)))
-    (setf (compiler-macro-function (location (sym "%cp-flonum?")))
-	  (lambda (form env)
-	    (declare (ignore env))
-	    (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) 2))
-		`(if (typep ,(second form) 'double-float) t qs:false)
-		form)))
+    ;; the tests of a typed version's calls (ADD-TYPED-VERSIONS)
+    (flet ((test (name function code)
+	     (let ((global (location (sym name))))
+	       (push name names)
+	       (host-set! name function)
+	       ;; for (truep (%cp-flonum? x)): the test itself, not its boolean
+	       (setf (get global 'inline-primitive) t
+		     (compiler-macro-function global)
+		     (lambda (form env)
+		       (declare (ignore env))
+		       (if (and (consp form) (not (eq (car form) 'funcall)))
+			   `(if ,(apply code (cdr form)) t ',qs:false)
+			   form))))))
+      (test "%cp-flonum?" (lambda (x) (if (typep x 'double-float) t qs:false))
+	    (lambda (x) `(typep ,x 'double-float)))
+      (test "%cp-fixnum?" (lambda (x) (if (typep x 'fixnum) t qs:false))
+	    (lambda (x) `(typep ,x 'fixnum)))
+      (test "%cp-fixnum-step?" (lambda (x k) (if (and (typep x 'fixnum) (typep (+ x k) 'fixnum)) t qs:false))
+	    ;; X a variable, K a quoted constant
+	    (lambda (x k)
+	      (let ((k (if (consp k) (second k) k)))	; Lisp's quote
+		`(and (typep ,x 'fixnum)
+		      ,(if (minusp k)
+			   `(>= ,x ,(- most-negative-fixnum k))
+			   `(<= ,x ,(- most-positive-fixnum k))))))))
     (register-primitive-names names)))
 
 ;;; ------------------------------------------------------------------
