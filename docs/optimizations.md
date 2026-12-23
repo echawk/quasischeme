@@ -158,10 +158,12 @@ body to inline). An importing library then uses that.
 (define (sum-squares l) (fold-left (lambda (acc x) (+ acc (square x))) 0 l))
 ```
 
-Today `square` here is an unknown procedure: the call isn't inlined,
-and with full continuations the call is a capture site, so the lambda
-needs a frame. With the knowledge exported, the lambda is safe, `square`
-can be inlined, and the `fold-left` call becomes the plain primitive.
+*Done 2026-12-23 (QSM-0.31, src/cplibrary.lisp)* for libraries: a
+library's small procedures that aren't recursive (60 conses), its
+immediate and symbol constants and its record types' operations are noted
+on its variables' locations, written in its fasl, and used by cp0 in
+whatever imports it. `square` here is `(* x x)` in the lambda. Across the
+forms of a REPL or a script nothing is, as those can be defined again.
 
 ### 4. Type inference into declarations (partly: cptypes, typed loop variables)
 
@@ -715,7 +717,7 @@ against Chez's:
 | cp0: inlining | cp0, `inline-small-labels` | partly | inlining by the size a call *becomes* after optimizing it (Chez's score), not only by the lambda's size before (60 conses); copies of a procedure specialized to the constant or known-procedure arguments of a call (would make matrix's `coef-*` known calls) |
 | cp0: folding, copy and constant propagation, dead code | cp0 | done | more primitives folded (strings, characters) |
 | cp0: `or`/`and` in tests, `(car (cons a b))`, `call-with-values` | cp0 | done | |
-| cp0: record procedures inlined | the record runtime (one object, constructors without a vector) | partly | record accessors and predicates of a known type in line in the code, not calls |
+| cp0: record procedures inlined | EXPOSE-RECORDS (src/cplibrary.lisp), the record runtime | done | for a record of exactly the type; a constructor with a parent's protocol is a closure's call |
 | cptypes: predicates and results | src/cptypes.lisp | done | |
 | cptypes: known procedures' parameters, from all their calls | cptypes, with clones of procedures that escape | done | |
 | cptypes: known procedures' results | | not started | `(fl+ (f x) 1.0)` where f returns a flonum |
@@ -733,7 +735,7 @@ against Chez's:
 | open-coded primitives, inline fixnum and flonum arithmetic | done |
 | boolean tests in line | partly (idea 7): procedures known to return a Lisp boolean aren't used as tests directly |
 | records as one SBCL instance | done |
-| knowledge across forms and libraries | partly (idea 3): which procedures can't capture (safe locations, safe exports in Racket mode); not their bodies, so nothing is inlined across libraries |
+| knowledge across forms and libraries | done for libraries (idea 3): which procedures can't capture, small procedures, constants, record types; a bigger procedure is still a call through its variable |
 | safe parameters (a parameter only given safe procedures isn't a capture site) | done (2026-10-26) |
 | escape-only `call/cc` as a catch | done |
 | the library cache, interpreting run-once code | done (idea 8: `QUASISCHEME_EVALUATOR`) |

@@ -65,7 +65,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.28 | The programs furthest behind Chez | QSM-0.27 | done | Merged. Programs that can't capture have no sites; `set!` of globals, `equal?`, `symbol->string` |
 | QSM-0.29 | A frame pointer lost above a list's head | QSM-0.28 | done | Merged. The fast layer: `loop collect` and `mapcar` around a self-call, in Lisp compiled at run time, corrupted memory |
 | QSM-0.30 | Number types | QSM-0.28 | done | Merged. Fixnum versions of loops; the flonum versions' test. `sum` 3 times faster, `sumfp` 7, `fib` 1.4 |
-| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.30 | todo | Needs the human's push for CI evidence |
+| QSM-0.31 | Inlining across libraries | QSM-0.30 | done | Merged. Small procedures, constants and R6RS record operations. Library and record test 4 times faster, 1.3 times Chez's time |
+| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.31 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
 
