@@ -615,27 +615,59 @@ thunk's values if they ask for one (+CALL-IN+), else themselves."
   "Call THUNK in continuation K: its values are K's."
   (funcall k +call-in+ thunk))
 
-(defun escape-call/cc (f)
+(defmacro throw-while-live (tag form)
+  "Throw FORM's values to the innermost catch of TAG, or if there's none
+(its extent is over, or the stack was rebuilt without it) signal an error
+a handler can catch: not a throw to nowhere.  On SBCL the catches are
+looked through first, as THROW does, which is cheaper than a handler."
+  #+(and sbcl x86-64)
+  `(let ((catch (sb-di::current-catch-block-sap)))
+     (declare (type sb-sys:system-area-pointer catch))
+     (loop
+       (when (zerop (sb-sys:sap-int catch)) (error 'continuation-not-reentrant))
+       (when (eq ,tag (sb-sys:sap-ref-lispobj
+		       catch (* sb-vm::catch-block-tag-slot sb-vm:n-word-bytes)))
+	 (throw ,tag ,form))
+       (setq catch (sb-sys:sap-ref-sap
+		    catch (* sb-vm::catch-block-previous-catch-slot sb-vm:n-word-bytes)))))
+  #-(and sbcl x86-64)
+  `(handler-case (throw ,tag ,form)
+     (control-error () (error 'continuation-not-reentrant))))
+
+(defmacro with-escape-catch ((tag) form)
+  "FORM's values, or those thrown to TAG, a cons (THROW-WHILE-LIVE): one
+value, or TAG itself, holding a list of values, which may ask for a thunk
+to be called here."
+  (let ((done (gensym "DONE")) (value (gensym "VALUE")))
+    `(block ,done
+       (let ((,value (catch ,tag (return-from ,done ,form))))
+	 (if (eq ,value ,tag)
+	     (apply #'call-in-or-values (shiftf (cdr (the cons ,tag)) nil))
+	     ,value)))))
+
+(defun escape-with-values (tag values)
+  "Invoke ESCAPE-CALL/CC's continuation of TAG with a list of values: its
+catch is given TAG, which holds them."
+  (cond ((and values (eq (car values) :quasischeme-continuation-query))
+	 (cons tag nil))		; its identity (CONTINUATION=)
+	(t (setf (cdr tag) values)
+	   (throw-while-live tag tag))))
+
+(defun escape-call/cc (f &optional (note 'continuation))
   "call/cc for a continuation only invoked during its extent: a catch,
 in a frame that re-establishes the catch if a continuation captured
-inside is re-entered (and so the continuation still works there)."
-  (let* ((tag (heap-cons 'continuation nil))
+inside is re-entered (and so the continuation still works there).  NOTE
+is what ESCAPE-CONTINUATION-NOTE gives for it."
+  (let* ((tag (heap-cons note nil))
 	 (frame (vector :escape nil tag)))
-    (declare (dynamic-extent frame))
-    (block done
-      ;; what is thrown may ask for a thunk to be called here
-      (multiple-value-call #'call-in-or-values
-	(catch tag
-	  (return-from done
-	    (with-frame (frame)
-	      (funcall f (note-continuation (caller-frame) (lambda (&rest values)
-			   (if (and values (eq (car values) :quasischeme-continuation-query))
-			       (cons tag nil) ; its identity (CONTINUATION=)
-			       ;; its catch gone (its extent over, or the stack
-			       ;; rebuilt without it): an error a handler can
-			       ;; catch, not a throw to nowhere
-			       (handler-case (throw tag (values-list values))
-				 (control-error () (error 'continuation-not-reentrant))))))))))))))
+    (declare (dynamic-extent frame) (type cons tag))
+    (flet ((k (&optional (value nil one) &rest more)
+	     (if (and one (null more)
+		      (not (eq value :quasischeme-continuation-query)))
+		 (throw-while-live tag value)
+		 (escape-with-values tag (and one (cons value more))))))
+      (when *continuation-hook* (note-continuation (caller-frame) #'k))
+      (with-escape-catch (tag) (with-frame (frame) (funcall f #'k))))))
 
 (defun note-continuation (frame k)
   (when *continuation-hook* (funcall *continuation-hook* k frame))
@@ -643,14 +675,25 @@ inside is re-entered (and so the continuation still works there)."
 
 (defun continuation-procedure-p (f)
   "Whether F is a continuation FULL-CALL/CC or ESCAPE-CALL/CC made (as
-its function's name tells; asking it would call it)."
+its function's name tells; asking it would call it): if so, which."
   #+sbcl
   (and (sb-kernel:closurep f)
        (let ((name (sb-kernel:%fun-name (sb-kernel:%closure-fun f))))
 	 (and (consp name) (member (car name) '(flet lambda))
 	      (let ((in (member :in name)))
-		(and in (member (second in) '(full-call/cc escape-call/cc)))))))
+		(and in (car (member (second in) '(full-call/cc escape-call/cc))))))))
   #-sbcl nil)
+
+(defun escape-continuation-note (k)
+  "For a continuation ESCAPE-CALL/CC made, the note it was given, and
+whether its extent lasts, in this thread; for any other object, NIL."
+  (when (eq (continuation-procedure-p k) 'escape-call/cc)
+    (let ((tag (car (funcall (the function k) :quasischeme-continuation-query))))
+      (values (car tag)
+	      (and (some (lambda (frame)
+			   (and (simple-vector-p frame) (eq (svref frame 0) :escape) (eq (svref frame 2) tag)))
+			 (current-frames))
+		   t)))))
 
 (defun guard-reraise (k thunk)
   "GUARD's re-raise when no clause matches: re-enter the handler's
@@ -659,9 +702,11 @@ re-entered (escape mode), call THUNK in the guard's own context."
   (handler-case (funcall k thunk)
     (control-error () (funcall thunk))))
 
-;;; A frame's slot 1, PROMOTED, is (complete . copies) once a capture has
+;;; A frame's slot 1, PROMOTED, is (extent . copies) once a capture has
 ;;; copied it: COPIES the heap copies of it and of every frame outside
-;;; it, innermost first, and COMPLETE whether they reach a base.  What is
+;;; it, innermost first, and EXTENT the tail of COPIES that starts with
+;;; the first of them that has an extent of its own (EXTENT-FRAME-P), T if
+;;; none has, or NIL if they don't reach a base.  What is
 ;;; outside a frame doesn't change while the frame is on the stack, so a
 ;;; later capture copies only the frames pushed since, and shares the
 ;;; rest: repeated captures (generators, ctak) cost the new frames only.
@@ -680,28 +725,39 @@ VM's stack (src/guile/vm.lisp).")
       (funcall *frame-copier* frame seen)
       (copy-seq frame)))
 
+(declaim (inline extent-frame-p))
+(defun extent-frame-p (frame)
+  "Whether FRAME does something around what's inside it (a catch, a
+binding, an after), so that it's established again before that runs; any
+other only goes on once its call has returned."
+  (and (member (svref frame 0) '(:winder :handler :handlers :extent :escape :prompt :barrier
+				 :vm :vm-prompt :vm-delimit)
+	       :test #'eq)
+       t))
+
 (defun capture-frames ()
   "Copies of the current frames, innermost first, and whether they reach
 a base."
   (multiple-value-bind (items broken) (current-frames t)
-    (let ((new '()) (tail '()) (complete nil))
+    (let ((new '()) (tail '()) (extent nil))
       (dolist (frame items)
 	(let ((promoted (frame-promoted frame)))
-	  (cond ((eq frame :base) (setq complete t) (return))
+	  (cond ((eq frame :base) (setq extent t) (return))
 		(promoted
-		 (setq complete (car promoted) tail (cdr promoted))
+		 (setq extent (car promoted) tail (cdr promoted))
 		 (return))
 		(t (push frame new)))))
-      (when broken (setq complete nil))
+      (when broken (setq extent nil))
       ;; NEW is outermost first: copy each onto TAIL, and promote it
       (dolist (frame new)
 	(let ((copy (if (stack-frame-p frame)
 			(stack-frame-vector frame)
 			(copy-frame frame (remove-if #'stack-frame-p (cdr (member frame new)))))))
 	  (setq tail (cons copy tail))
-	  (setf (svref copy 1) (cons complete tail)
+	  (when (and extent (extent-frame-p copy)) (setq extent tail))
+	  (setf (svref copy 1) (cons extent tail)
 		(frame-promoted frame) (svref copy 1))))
-      (values tail complete))))
+      (values tail (and extent t)))))
 
 ;;; The frames of stack sites, and the others in order with them
 
@@ -725,6 +781,30 @@ down on x86-64, up on arm64."
   fp		; the machine's frame pointer
   data)		; the address of its site's QS-SITE-MARK-n data
 
+;;; Frames of a re-entered continuation that wait for what's inside them,
+;;; #(:frames nil list end), one item of *FSTACK*: those of LIST, innermost
+;;; first, before its tail END (RESUME-FRAMES).
+
+(declaim (inline packed-frames-p))
+(defun packed-frames-p (item)
+  (and (simple-vector-p item) (eq (svref item 0) :frames)))
+
+(defmacro do-packed-frames ((frame packed) &body body)
+  (let ((l (gensym "L")) (end (gensym "END")))
+    `(do ((,l (svref ,packed 2) (cdr ,l)) (,end (svref ,packed 3)))
+	 ((eq ,l ,end))
+       (let ((,frame (car ,l))) ,@body))))
+
+(defun unpacked-frames (items)
+  "ITEMS, *FSTACK*'s, with each frame an item."
+  (if (some #'packed-frames-p items)
+      (let ((out '()))
+	(dolist (item items (nreverse out))
+	  (if (packed-frames-p item)
+	      (do-packed-frames (frame item) (push frame out))
+	      (push item out))))
+      items))
+
 (defun current-frames (&optional to-promoted inside)
   "The current frames, innermost first: *FSTACK*'s (to :BASE, if it's
 reached), and the stack sites' as STACK-FRAMEs, in order by address;
@@ -734,17 +814,17 @@ or :BASE (CAPTURE-FRAMES stops there): not the whole stack and
 *FSTACK* at every capture, which made a capture in a deep stack of
 promoted frames (Guile's runtime under a program) cost their number.
 With INSIDE, a prompt's frame, those inside it may be all there are."
-  #-sbcl (progn to-promoted inside (values *fstack* nil))
+  #-sbcl (progn to-promoted inside (values (unpacked-frames *fstack*) nil))
   #+sbcl
   (if (not (stack-walk-p))
-      (values *fstack* nil)
+      (values (unpacked-frames *fstack*) nil)
       (multiple-value-bind (stack broken)
 	  (stack-site-frames to-promoted
 			     (let ((cell (and inside (member inside *fstack* :test #'eq))))
 			       (if cell (sb-kernel:get-lisp-obj-address cell) 0)))
 	(let ((out '()))
 	  (when (and inside (null stack))
-	    (return-from current-frames (values *fstack* broken)))
+	    (return-from current-frames (values (unpacked-frames *fstack*) broken)))
 	  (flet ((done-p (frame)
 		   (and to-promoted (or (eq frame :base) (frame-promoted frame)))))
 	    (do ((s *fstack* (cdr s)))
@@ -757,7 +837,11 @@ With INSIDE, a prompt's frame, those inside it may be all there are."
 			   (when (done-p frame) (return-from current-frames (values (nreverse out) broken)))))
 		(when (eq (car s) :base)
 		  (setq out (append (reverse stack) out) stack '()))
-		(push (car s) out)
+		(if (packed-frames-p (car s))
+		    (do-packed-frames (frame (car s))
+		      (push frame out)
+		      (when (done-p frame) (return-from current-frames (values (nreverse out) broken))))
+		    (push (car s) out))
 		(when (done-p (car s)) (return-from current-frames (values (nreverse out) broken))))))
 	  (values (nreconc out stack) broken)))))
 
@@ -964,12 +1048,18 @@ innermost first."
   "While a continuation's frames are rebuilt: the winders being re-entered,
 whose befores run as their frames are rebuilt.")
 
+(defun continue-frame (frame value)
+  "Continue FRAME, not an extent's nor a :K, with what its call returned."
+  (let ((head (svref frame 0)))
+    (if (eq head :resume)
+	(apply (svref frame 2) value (coerce (subseq frame 3) 'list))
+	(apply head (svref frame 2) (cons value frame) (make-list (svref frame 3))))))
+
 (defun resume-frame (frame inner)
-  "Re-establish FRAME around INNER, a thunk computing what the frame's
-call returns, then continue the frame."
+  "Re-establish FRAME, an extent's, around INNER, a thunk computing what
+the frame's call returns, then continue the frame."
   (let ((head (svref frame 0)))
     (case head
-      (:k (multiple-value-call (svref frame 2) (with-frame (frame) (funcall inner))))
       (:winder (let ((winder (svref frame 2)))
 		 (when (member winder *rewinding* :test #'eq)
 		   (funcall (car winder)))
@@ -977,27 +1067,66 @@ call returns, then continue the frame."
       (:handler (handler-extent (car (svref frame 2)) (cdr (svref frame 2)) inner))
       (:handlers (handlers-extent (svref frame 2) inner))
       (:extent (call-in-extent (svref frame 2) inner))
-      (:escape (catch (svref frame 2) (with-frame (frame) (funcall inner))))
+      (:escape (let ((tag (svref frame 2)))
+		 (with-escape-catch (tag) (with-frame (frame) (funcall inner)))))
       (:prompt (prompt-extent (vector :prompt nil (svref frame 2) (svref frame 3) *winders*) inner))
-      (:resume (let ((value (with-frame (frame) (funcall inner))))
-		 (apply (svref frame 2) value (coerce (subseq frame 3) 'list))))
       (:barrier (let ((what (svref frame 2)))
 		  (if (consp what)	; (:reason . text)
 		      (qs:scheme-error "~A" (cdr what))
 		      (qs:scheme-error "a continuation can't be re-entered through ~A: it's written in Lisp"
 				       what))))
-      ((:vm :vm-prompt :vm-delimit) (funcall *frame-resumer* frame inner))
-      (t (let ((value (with-frame (frame) (funcall inner))))
-	   (apply head (svref frame 2) (cons value frame) (make-list (svref frame 3))))))))
+      (t (funcall *frame-resumer* frame inner)))))
+
+(defun next-extent (frames)
+  "The tail of FRAMES, innermost first, that starts with the first whose
+extent is its own (EXTENT-FRAME-P)."
+  (let ((promoted (and frames (svref (car frames) 1))))
+    (if (car promoted)			; a capture found it
+	(if (consp (car promoted)) (car promoted) '())
+	(member-if #'extent-frame-p frames))))
+
+(defun resume-frames (frames end inner)
+  "Continue FRAMES, innermost first, up to its tail END, one after the
+other, with what INNER, a thunk, returns.  Those still waiting are one
+item of *FSTACK*, not calls in progress: re-entering a continuation costs
+the frames it goes on to, not all it has."
+  (let ((values '()) (value nil))
+    (flet ((next (thunk)
+	     (let ((packed (vector :frames nil frames end)))
+	       (declare (dynamic-extent packed))
+	       ;; only call-with-values' consumer takes more than one
+	       (if (eq (svref (car frames) 0) :k)
+		   (setq values (multiple-value-list (with-frame (packed) (funcall (the function thunk)))))
+		   (setq value (with-frame (packed) (funcall (the function thunk))))))))
+      (next inner)
+      (loop
+	(let ((frame (pop frames)))
+	  (flet ((go-on () (if (eq (svref frame 0) :k)
+			       (apply (the function (svref frame 2)) values)
+			       (continue-frame frame value))))
+	    (declare (dynamic-extent #'go-on))
+	    (when (eq frames end) (return (go-on)))
+	    (next #'go-on)))))))
 
 (defun rebuild-frames (frames values)
-  "Re-establish FRAMES, outermost first, and return VALUES to the
+  "Re-establish FRAMES, innermost first, and return VALUES to the
 innermost."
-  (if (null frames)
-      (if (and values (eq (car values) +call-in+))
-	  (funcall (the function (cadr values))) ; CALL-IN-CONTINUATION's thunk
-	  (values-list values))
-      (resume-frame (car frames) (lambda () (rebuild-frames (cdr frames) values)))))
+  (let ((stretches '()))		; outermost first: a frame, or (frames . end)
+    (loop while frames
+	  do (let ((extent (next-extent frames)))
+	       (unless (eq extent frames) (push (cons frames extent) stretches))
+	       (when extent (push (car extent) stretches))
+	       (setq frames (cdr extent))))
+    (labels ((rebuild (stretches)
+	       (cond ((null stretches)
+		      (if (and values (eq (car values) +call-in+))
+			  (funcall (the function (cadr values))) ; CALL-IN-CONTINUATION's thunk
+			  (values-list values)))
+		     ((consp (car stretches))
+		      (resume-frames (car (car stretches)) (cdr (car stretches))
+				     (lambda () (rebuild (cdr stretches)))))
+		     (t (resume-frame (car stretches) (lambda () (rebuild (cdr stretches))))))))
+      (rebuild stretches))))
 
 (defun shared-winders (a b)
   "The winders lists A and B (innermost first) have in common at their
@@ -1014,7 +1143,7 @@ outer ends, innermost first."
   ;; first, inside the frames outside them (a catch, say, that a before
   ;; throws to).
   (let ((*rewinding* (butlast winders (length shared))))
-    (rebuild-frames (reverse frames) values)))
+    (rebuild-frames frames values)))
 
 (defun check-no-barrier (here)
   "Signal an error if a :BARRIER frame that blocks escapes too, #(:barrier
@@ -1124,8 +1253,8 @@ just inside the prompt it was captured up to.")
   "Rebuild FRAMES (innermost first) on top of the current continuation,
 running the befores of their WINDERS, outermost first, and return
 VALUES to the innermost."
-  (let* ((frames (reverse (mapcar #'fresh-frame frames)))
-	 (*outermost-composed* (car frames))
+  (let* ((frames (mapcar #'fresh-frame frames))
+	 (*outermost-composed* (car (last frames)))
 	 ;; their befores run as their frames are rebuilt
 	 (*rewinding* winders))
     (rebuild-frames frames values)))
@@ -3336,6 +3465,7 @@ a procedure, of 350,000 conses, code past arm64's branch reach."
 	 (*downward-parameter-uses* nil)
 	 (*top-level-downward* '())
 	 (*assumed-safe-variables* (make-hash-table :test 'eq))
+	 (form (return-continuations form))
 	 (original form)
 	 (form (clone-parametric-procedures (guard-top-level-self-calls (guard-self-calls form)))))
     (setq *safe-procedures* (find-safe-procedures form))

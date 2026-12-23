@@ -1,0 +1,23 @@
+#lang racket/base
+(define kk #f)
+(define r '())
+(define (try th) (with-handlers ([void (lambda (e) (if (exn? e) (exn-message e) e))]) (th)))
+(println (let/ec k (set! kk k) (continuation? k)))
+(println (try (lambda () (kk 1))))
+(println (try (lambda () (continuation-mark-set->list (continuation-marks kk) 'a))))
+(println (let/ec k (with-continuation-mark 'a 1 (list (continuation-mark-set->list (continuation-marks k) 'a)))))
+(println (call-with-values (lambda () (let/ec k (for ([i 3]) (when (= i 1) (k i 'two))) 0)) list))
+(println (let/ec k (dynamic-wind (lambda () (set! r (cons 'in r))) (lambda () (k r)) (lambda () (set! r (cons 'out r))))))
+(println r)
+(println (+ 1 (let/ec k (for ([i 3]) (when (= i 1) (call-in-continuation k (lambda () 41)))) 0)))
+;; an escape through a re-entered continuation
+(define saved #f) (define n 0)
+(define (go) (let/ec k (for ([x '(1 2 3)]) (let/cc c (when (= x 2) (set! saved c))) (when (= x 3) (k (list 'k n)))) 'end))
+(define (main) (println (call-with-continuation-prompt (lambda () (let ([v (go)]) (set! n (+ n 1)) (if (< n 3) (saved #f) v))))))
+(main)
+(println (try (lambda () (let/ec k (thread-wait (thread (lambda () (println (try (lambda () (k 5))))))) 6))))
+(println (try (lambda () (call/ec 5))))
+;; loops that return early
+(define (find p l) (let/ec return (for ([x (in-list l)]) (when (p x) (return x))) #f))
+(define (find2 p l) (let/ec return (let loop ([l l]) (if (null? l) #f (if (p (car l)) (return (car l)) (loop (cdr l)))))))
+(println (list (find even? '(1 3 4 5)) (find even? '(1 3)) (find2 even? '(1 3 4 5)) (find2 even? '(1 3))))

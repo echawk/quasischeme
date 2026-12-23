@@ -304,6 +304,10 @@ primitive raised; NIL if C is anything else."
 		   (format nil "#<procedure>: arity mismatch;~% the expected number of arguments does not match the given number~@[~%  given: ~A~]"
 			   (car (simple-condition-format-arguments e))))
 	 (make-exn "exn:fail" (princ-to-string e))))
+    ;; Racket's own full continuations don't end: it's an escape's
+    (qsx::continuation-not-reentrant
+     (make-exn "exn:fail:contract:continuation"
+	       "continuation application: attempt to jump into an escape continuation"))
     (division-by-zero (make-exn "exn:fail:contract:divide-by-zero" "/: division by zero"))
     (sb-int:invalid-array-index-error
      (let* ((array (sb-kernel::invalid-array-index-error-array e))

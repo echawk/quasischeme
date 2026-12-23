@@ -602,11 +602,35 @@ it. So nothing needs capturing, and the transformation uses
         (funcall f (lambda (&rest values) (throw tag (values-list values))))))))
 ```
 
+(The real one throws the value itself when there's one, or `tag`, which
+then holds the list; and it looks for the tag among SBCL's catch blocks
+first, which costs less than the handler that turns a dead continuation's
+`throw` into an error.)
+
 The `for-each` call is still a site, because the lambda passed to it
 calls `k`, which isn't a known-safe procedure. That lets a continuation
 captured somewhere inside it still be re-entered. The `:escape` frame
 re-establishes the `catch` if that happens, so `k` keeps working.
-`ctak` and `fibc` in bench/ are made of such escapes.
+
+**A continuation that is only returned to needs none of this.** When the
+call of `k` is the last thing the `call/cc` does, `(k x)` is `x`
+(src/return-continuations.lisp, the first thing the transformation does):
+
+```scheme
+(call/cc (lambda (return)                   ; the call/cc goes away, and
+  (let loop ((l l))                         ; the loop is just a loop
+    (cond ((null? l) #f)
+          ((p (car l)) (return (car l)))    ; -> (car l)
+          (else (loop (cdr l)))))))
+```
+
+The loop's body counts as last because every call of the loop is. The
+same goes for a procedure's parameter that is always its caller's own
+continuation, and a small procedure that some callers pass theirs and
+others another is copied for the first. `ctak` and `fibc` in bench/ are
+made of these: `ctak` takes a quarter of Chez's time, where it took five
+times it. Racket's `call-with-escape-continuation` (`let/ec`) is treated
+alike.
 
 ### 4. A real capture, and boxing
 
@@ -671,11 +695,17 @@ on `*fstack*` from the innermost to the base:
   - runs the before thunks of the `dynamic-wind`s the target
     continuation has and the current one doesn't (only the unshared
     ones; the throw already ran the unshared afters);
-  - rebuilds the frames, outermost first. Rebuilding a frame pushes it
-    again, computes what its call returns (by rebuilding the frames
-    inside it), and calls its machine with the site number and that
-    value. The machine restores its live variables and jumps past the
-    call.
+  - re-establishes the frames that do something around what's inside
+    them (`extent-frame-p`: a `catch`, a winder, handlers, a prompt),
+    outermost first;
+  - continues the others, innermost first, one after another in a loop
+    (`resume-frames`): each frame's machine is called with the site
+    number and what the frame inside it returned, restores its live
+    variables and jumps past the call. The ones that still wait are one
+    item of `*fstack*`, so a re-entry costs the frames it goes on to, not
+    all the continuation has, and they take no control stack. Each copied
+    frame knows where the next extent outside it is, so the others aren't
+    even looked at.
 
 ## What makes it fast
 
@@ -965,11 +995,11 @@ re-entry, which logs `(in out in body out)`, nested tags, and a loop of
   be hoisted; others could stay `let`-bound. (Closures no longer make
   them value cells: "Closures made in a machine". The procedures of a
   `letrec` in a machine's body still do.)
-- **Lazy rebuilding**: rebuild only the innermost few frames, on top of
-  an *underflow* frame that rebuilds the next few when they return
-  (Hieb, Dybvig and Bruggeman's segmented stacks). That bounds the work
-  per re-entry and makes it iterative. Generators, which re-enter the
-  same few frames repeatedly, benefit most.
+- **`call/cc`'s procedure called in tail position**: a `catch` and an
+  `unwind-protect` are around it, so threads that each start the next
+  inside their own `call/cc` nest, and a loop that goes round through one
+  deepens the stack (a continuation only returned to is no `call/cc` any
+  more, so such loops are fine).
 - **Continuation marks** on the same frames, as prompts now are
   ("Delimited continuations"): a mark would be a slot in a frame.
   Racket (docs/racket.md) needs them; SRFI 226's sample implementation

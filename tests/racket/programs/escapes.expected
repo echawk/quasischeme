@@ -1,0 +1,13 @@
+#t
+"continuation application: attempt to jump into an escape continuation"
+"continuation application: escape continuation not in the current continuation"
+'(())
+'(1 two)
+'(in)
+'(out in)
+42
+'(k 2)
+"continuation application: attempt to jump into an escape continuation"
+6
+"call-with-escape-continuation: contract violation\n  expected: (procedure-arity-includes/c 1)\n  given: 5"
+'(4 #f 4 #f)

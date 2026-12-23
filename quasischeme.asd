@@ -231,13 +231,14 @@
 		:components ((:static-file "ikarus.scm")))
 	       (:file "psyntax" :depends-on ("r6rs"))
 	       (:file "continuations" :depends-on ("psyntax"))
+	       (:file "return-continuations" :depends-on ("continuations"))
 	       (:file "cpletrec" :depends-on ("psyntax"))
 	       (:file "cp0" :depends-on ("psyntax" "continuations" "cpletrec"))
 	       (:file "cptypes" :depends-on ("cp0"))
 	       (:file "cpcommonize" :depends-on ("cp0" "cptypes"))
 	       (:file "cpdx" :depends-on ("cp0" "cptypes" "cpcommonize"))
 	       (:file "check-core" :depends-on ("psyntax" "continuations" "cp0"))
-	       (:file "library-cache" :depends-on ("psyntax" "continuations" "cptypes" "cpdx"))
+	       (:file "library-cache" :depends-on ("psyntax" "continuations" "return-continuations" "cptypes" "cpdx"))
 	       (:file "compiled-files" :depends-on ("psyntax" "continuations" "cptypes" "cpdx"))
 	       (psyntax-image "psyntax-quasischeme"
 		:pathname "../vendor/psyntax/psyntax-quasischeme"
