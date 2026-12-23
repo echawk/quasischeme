@@ -26,7 +26,7 @@ two languages call each other freely.
 | [`docs/harness/agent-protocol.md`](docs/harness/agent-protocol.md) | Ticket lifecycle, reviewer checklist, gates. |
 | [`README.md`](README.md) | User-facing overview, layout, systems, test commands. |
 | [`docs/pipeline.md`](docs/pipeline.md) | Front-end routes, intermediate representations and a compiler trace. |
-| `docs/*.md` (continuations, optimizations, guile, guile-vm, libguile, racket, racket-linklet-compiler, chez, executables, interop, configuration) | Design references for each area. If one conflicts with the roadmap, escalate. |
+| `docs/*.md` (continuations, optimizations, guile, guile-vm, libguile, racket, racket-linklet-compiler, chez, executables, interop, portability, configuration) | Design references for each area. If one conflicts with the roadmap, escalate. |
 | [`ROADMAP.md`](ROADMAP.md) | The user's earlier plan. Sections marked "Superseded" are history; sections 1, 2, 4 and 5 remain the user's backlog. |
 | `docs/rename-quasischeme.md`, `build/agents/*.txt` | Historical; read for context, do not edit. |
 | Untracked root notes: `todo`, `ideas.md`, `future-directions-idea.md`, `next-steps.txt`, `old-revided-reports`, `166-error.out`, `version.sexp`, `paper.pdf`, `rnrs-pdfs/`, `tmp/` | **The user's notes: read-only history.** Never edit, move, stage or commit them. Their open items are tickets (roadmap §3.9). |
@@ -196,6 +196,15 @@ QUASISCHEME_LIBRARY_CACHE=0 scripts/cap 480 ecl --norc \
   --load tests/run-r7rs-tests.lisp --eval '(uiop:quit)' -- -v
 ```
 
+**CCL.** The same, and quick: about ten seconds a suite once compiled.
+
+```sh
+QUASISCHEME_LIBRARY_CACHE=0 scripts/cap 280 ccl --no-init --batch \
+  --load tests/run-r7rs-tests.lisp --eval '(uiop:quit)' -- -v
+```
+
+What each Lisp gets differently: [docs/portability.md](docs/portability.md).
+
 **The command and its tests.**
 
 ```sh
@@ -222,7 +231,6 @@ make bootstrap-check          # needs chez and scheme48 or chibi
 **Planned.**
 - `scripts/cap SECS CMD…` and `scripts/check.sh [--quick|--full] [--lisp sbcl|ecl|ccl]`
   (QSM-0.3).
-- CCL runner command (QSM-0.8).
 
 **Environment notes.**
 - macOS has no `timeout`, and SBCL ignores SIGALRM. Use

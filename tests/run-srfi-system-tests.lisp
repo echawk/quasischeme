@@ -238,6 +238,8 @@
    (list reply (thread-join! t 5))"
   "((\"hello!\" #t) \"hello\")")
 
+;; (usocket 0.8 can't make an unconnected datagram socket on ECL)
+#-ecl
 (t106 "UDP"
   "(define server (make-server-socket \"47813\" *af-inet* *sock-dgram*))
    (define client (make-client-socket \"127.0.0.1\" \"47813\" *af-inet* *sock-dgram*))

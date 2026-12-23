@@ -73,7 +73,9 @@
 	 (null (rejection (list (qsx::sym "begin") (list (qsx::sym "define") v '1) v)))))
 (check "nested a million deep, in constant control stack"
        (let ((form (qsx::sym "x")))
-	 (loop repeat 1000000 do (setq form (list (qsx::sym "car") form)))
+	 ;; ABCL's EQ tables hash a cons by what's in it, four deep, so these
+	 ;; all collide
+	 (loop repeat #-abcl 1000000 #+abcl 10000 do (setq form (list (qsx::sym "car") form)))
 	 (null (rejection form))))
 (check "a million operands"
        (null (rejection (cons (qsx::sym "list") (make-list 1000000 :initial-element 1)))))
