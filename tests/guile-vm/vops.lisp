@@ -1,6 +1,7 @@
 ;;; The :vop backend's VOPs (src/guile/vm-vops.lisp) against Lisp's own
 ;;; arithmetic, open-coded and called, on edge cases and random values.
 ;;; Usage: sbcl --script tests/guile-vm/vops.lisp
+;;; (or tests/run-guile-vops-tests.lisp, for scripts/check.py)
 (require :asdf)
 (let ((setup (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))
   (when (probe-file setup) (load setup)))
@@ -9,7 +10,7 @@
 (handler-bind ((warning #'muffle-warning)) (asdf:load-system :quasischeme/guile))
 (in-package "QUASISCHEME-GUILE")
 (unless *vm-vops*
-  (format t "no VOPs here (SBCL on arm64 only)~%")
+  (format t "Guile VM VOPs: 0 of 0 tests passed (there are none here: SBCL on arm64 and x86-64 only)~%")
   (sb-ext:exit))
 (defun fix (r) (and (typep r 'fixnum) r))
 (defun fx (&rest xs) (every (lambda (x) (typep x 'fixnum)) xs))
@@ -73,5 +74,5 @@
 	      (unless (and (eql want got) (eql want called))
 		(incf fails)
 		(when (< fails 30) (format t "~&FAIL ~A ~S ~S: want ~S got ~S called ~S~%" name x y want got called)))))))))
-  (format t "~&~D tests, ~D failures~%" tests fails)
+  (format t "~&Guile VM VOPs: ~D of ~D tests passed.~%" (- tests fails) tests)
   (sb-ext:exit :code (if (zerop fails) 0 1)))

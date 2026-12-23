@@ -22,7 +22,7 @@ SBCL ?= sbcl
 SCHEME_RUN = QUASISCHEME_LIBRARY_CACHE=0 $(SBCL) --dynamic-space-size 4GB \
 	--control-stack-size 500MB --script
 
-SUITES = syntax-case core-language library interop srfi-system r5rs r7rs r6rs continuation reports report-api sbcl
+SUITES = syntax-case core-language library interop srfi-system r5rs r7rs r6rs continuation reports report-api sbcl fast-layer guile-vops
 
 test:
 	@# one run first, so ASDF compiles whatever is stale once

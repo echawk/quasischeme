@@ -83,9 +83,9 @@ because compiling a file also runs the macros of those before it. On
 `scripts/check.sh` reads the tally floors below.
 
 The SBCL reference limit counts package references in `src/**/*.lisp`
-that can be read when the `sbcl` feature is absent. The two dedicated
+that can be read when the `sbcl` feature is absent. The three dedicated
 SBCL compiler and VOP files are excluded. The count was 1,698 on
-2026-12-04 and is 1,694 on 2026-12-22. See `python3 -B scripts/sbcl_refs.py` for file and line
+2026-12-04, was 1,694 on 2026-12-22 and is 1,539 on 2026-12-23. See `python3 -B scripts/sbcl_refs.py` for file and line
 locations. Decrease the limit when references are removed.
 
 The compiler-warning limits are the full WARNINGs and the STYLE-WARNINGs
@@ -115,7 +115,7 @@ scripts/cap 480 sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
 
 ```json
 {
-  "unguarded-sbcl-refs": 1694,
+  "unguarded-sbcl-refs": 1539,
   "compiler-warnings": {
     "sbcl-2.6.10-x86-64-linux": {
       "(generated code)": [0, 107], "src/alpha.qso": [0, 3], "src/builtin.qso": [0, 1],
@@ -153,6 +153,7 @@ scripts/cap 480 sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
     "r7rs": 978,
     "r5rs": 189,
     "continuation": 45,
+    "fast-layer": 17,
     "interop": 116,
     "host-load": 1,
     "library": 85,

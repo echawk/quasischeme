@@ -22,14 +22,14 @@
 (defun backend-from-environment ()
   (let ((name (uiop:getenv "QUASISCHEME_GUILE_VM_BACKEND")))
     (cond ((equal (uiop:getenv "QUASISCHEME_GUILE_JIT") "0") :interpret)
-	  ;; the fastest backend there is here: VOPs on SBCL/arm64
-	  ((null name) #+(and sbcl arm64) :vop #-(and sbcl arm64) :jit)
+	  ;; the fastest backend there is here: VOPs on SBCL (arm64 and x86-64)
+	  ((null name) #+(and sbcl (or arm64 x86-64)) :vop #-(and sbcl (or arm64 x86-64)) :jit)
 	  (t (or (find name '(:interpret :jit :aot :vop) :test #'string-equal)
 		 (error "Unknown Guile VM backend ~A" name))))))
 
 (defvar *vm-backend* (backend-from-environment)
   "How bytecode runs (QUASISCHEME_GUILE_VM_BACKEND; by default :vop where
-SBCL's VOPs for it are there, arm64, else :jit):
+SBCL's VOPs for it are there, arm64 and x86-64, else :jit):
   :interpret  the interpreter alone (vm.lisp), the reference;
   :jit        regions that run often translated to Lisp (below);
   :aot        every region of an image translated when it loads, the

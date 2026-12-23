@@ -266,7 +266,8 @@ bits there would otherwise be taken for."
 (defun float-traps-enabled-p ()
   "Whether any of SBCL's floating-point traps is enabled."
   #+(and sbcl arm64) (logtest (sb-vm:floating-point-modes) #x1f00) ; FPCR's enables
-  #-(and sbcl arm64) (getf (sb-int:get-floating-point-modes) :traps))
+  #+(and sbcl x86-64) (logtest (sb-vm:floating-point-modes) #x1f80) ; MXCSR's masks, inverted
+  #-(and sbcl (or arm64 x86-64)) (getf (sb-int:get-floating-point-modes) :traps))
 
 (defmacro with-ieee-floats (&body body)
   "Run BODY with the floating-point traps off, as Guile's arithmetic is

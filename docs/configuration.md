@@ -47,7 +47,10 @@ source and replaces the cache file after a successful build.
 | `QUASISCHEME_OPTIMIZE` | `0`, `1`, `2` | `2` | the optimizer: `0` off, `1` cp0 only, `2` cp0 and cptypes. A level other than 2 is part of the library cache's key |
 | `QUASISCHEME_CPLETREC` | `0` | on | turn off cpletrec |
 | `QUASISCHEME_CPDX` | `0`, `closures`, `rest` | both | which closures and rest lists may go on the stack |
-| `QUASISCHEME_FAST` | `0` | on | turn off the SBCL fast layer (src/sbcl-vops.lisp: stack vectors in line, deep self-recursion; SBCL 2.6.9 on arm64 only) |
+| `QUASISCHEME_FAST` | `0` | on | turn off the SBCL fast layer (src/sbcl-vops.lisp, src/sbcl-vops-x86-64.lisp: stack sites, fixnum addition, deep self-recursion, frame pointers; SBCL on arm64 and x86-64) |
+| `QUASISCHEME_STACK_SITES` | `0` | on | turn off only its stack sites (docs/continuations.md) |
+| `QUASISCHEME_FIXNUM_VOPS` | `0` | on | turn off only its addition and subtraction on tagged fixnums |
+| `QUASISCHEME_FRAME_POINTER` | `0` | on | turn off only its frame pointers computed after a local call |
 | `QUASISCHEME_SELF_CALLS` | `0` | on | turn off deep self-recursion without the return-address stack (docs/optimizations.md) |
 | `QUASISCHEME_SITE_CLOSURES` | `1` | off | a capture site's body as a closure, as before October 2026 |
 | `QUASISCHEME_CLOSED_WORLD` | `0` | on | in `--compile` executables, don't bind a script's never-assigned procedures as one `letrec` |
@@ -64,7 +67,7 @@ called in loops, but a continuation can't be re-entered after its
 | `GUILE_LOAD_PATH`, `GUILE_LOAD_COMPILED_PATH` | directories | | as in Guile |
 | `GUILE_SOURCE_DIR` | a directory holding `ice-9/boot-9.scm` | found from `guile` | Guile's Scheme sources |
 | `QUASISCHEME_GUILE_GO` | `user`, `guile`, `all` (`1`), comma-separated | unset | which modules load from `.go` bytecode, on the VM, rather than compiling their source natively: your own (from `GUILE_LOAD_COMPILED_PATH` and Guile's ccache), Guile's, or both |
-| `QUASISCHEME_GUILE_VM_BACKEND` | `vop`, `jit`, `aot`, `interpret` | `vop` on SBCL/arm64, else `jit` | how bytecode runs |
+| `QUASISCHEME_GUILE_VM_BACKEND` | `vop`, `jit`, `aot`, `interpret` | `vop` on SBCL (arm64, x86-64), else `jit` | how bytecode runs |
 | `QUASISCHEME_GUILE_JIT` | `0` | on | `0`: interpret bytecode |
 | `QUASISCHEME_GUILE_JIT_THRESHOLD` | a number | 20 | jumps to an instruction before its region is compiled; `0` compiles all |
 | `QUASISCHEME_GUILE_COMPILER` | `native`, `vm`, `vm-source` | `native` | what Guile's `compile` to `value` uses |

@@ -298,7 +298,7 @@ def main():
             if (name := runner.name.removeprefix("run-").removesuffix("-tests.lisp")) not in QUICK
         )
     def verify_lisp(name):
-        if name == "sbcl" and args.lisp != "sbcl":
+        if name in ("sbcl", "fast-layer", "guile-vops") and args.lisp != "sbcl":
             return name, "skip", None, None, "suite requires SBCL"
         runner = ROOT / f"tests/run-{name}-tests.lisp"
         if args.lisp == "ecl":

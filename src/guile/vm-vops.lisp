@@ -21,27 +21,28 @@
 ;;;;   that branch -- or by typed Lisp, which SBCL's own VOPs compile.
 ;;;;   tests/guile-vm/vops.lisp tests the VOPs.
 ;;;;
-;;;; The VOPs are for SBCL on arm64 only (the feature :QUASISCHEME-VOPS);
-;;;; elsewhere :vop is :jit.
+;;;; The VOPs are for SBCL on arm64 and on x86-64 (the feature
+;;;; :QUASISCHEME-VOPS), each its own; elsewhere :vop is :jit.
 
 (in-package "QUASISCHEME-GUILE")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  #+(and sbcl arm64) (pushnew :quasischeme-vops *features*))
+  #+(and sbcl (or arm64 x86-64)) (pushnew :quasischeme-vops *features*))
 
-(defvar *vm-vops* nil "True once the VOPs are defined (SBCL, arm64).")
+(defvar *vm-vops* nil "True once the VOPs are defined (SBCL, on arm64 or x86-64).")
 
 #+quasischeme-vops
+(defmacro define-out-of-line (name args form)
+  "NAME called, not open-coded, does FORM, its VOP's operation.  It is
+compiled when loaded, once the VOP is defined (a file's VOPs aren't
+there to compile the file's code, which would call itself)."
+  `(setf (fdefinition ',name)
+	 (compile nil '(lambda ,args (declare (optimize speed (safety 0))) ,form))))
+
+#+(and sbcl quasischeme-vops arm64)
 (progn
   (sb-ext:unlock-package "SB-VM")
   (sb-ext:unlock-package "SB-C")
-
-  (defmacro define-out-of-line (name args form)
-    "NAME called, not open-coded, does FORM, its VOP's operation.  It is
-compiled when loaded, once the VOP is defined (a file's VOPs aren't
-there to compile the file's code, which would call itself)."
-    `(setf (fdefinition ',name)
-	   (compile nil '(lambda ,args (declare (optimize speed (safety 0))) ,form))))
 
   (defmacro define-tagged-vop (name args (&rest temps) &body body)
     "NAME, a function of ARGS (any objects) giving a fixnum or NIL.  BODY,
@@ -301,6 +302,313 @@ the flags so that CONDITION holds when it is true."
 	(sb-assem:inst cmp index tmp)
 	(cond (not-p (sb-assem:inst b :hs target))
 	      (t (sb-assem:inst b :lo target)
+		 (sb-assem:emit-label no))))))
+  (define-out-of-line %vm-vector-word-p (x i) (if (%vm-vector-word-p x i) t nil))
+
+  (sb-ext:lock-package "SB-C")
+  (sb-ext:lock-package "SB-VM")
+  (setq *vm-vops* t))
+
+;;; The same VOPs on x86-64, whose instructions have two operands (the
+;;; first also the result), a division of fixed registers (RAX, RDX) and
+;;; shifts by CL.  All are in the baseline instruction set.
+#+(and sbcl quasischeme-vops x86-64)
+(progn
+  (sb-ext:unlock-package "SB-VM")
+  (sb-ext:unlock-package "SB-C")
+
+  (defmacro define-tagged-vop (name args (&rest temps) &body body)
+    "NAME, a function of ARGS (any objects) giving a fixnum or NIL.  BODY,
+x86-64 assembly, leaves the fixnum's tagged word in RES (or branches to
+SLOW: NIL, the general case).  A temporary is a name, or a name and the
+offset of its register; RES is one unless TEMPS says where it is."
+    (let ((temps (mapcar (lambda (temp) (if (consp temp) temp (list temp nil))) temps)))
+      (unless (assoc 'res temps) (push '(res nil) temps))
+      `(progn
+	 (sb-c:defknown ,name ,(mapcar (constantly t) args) t
+	     (sb-c:flushable sb-c:movable)
+	   :overwrite-fndb-silently t)
+	 (sb-c:define-vop (,name)
+	   (:translate ,name)
+	   (:policy :fast-safe)
+	   (:args ,@(loop for a in args
+			  collect `(,a :scs (sb-vm::descriptor-reg sb-vm::any-reg) :to (:eval 1))))
+	   (:results (r :scs (sb-vm::descriptor-reg)))
+	   ,@(loop for (temp offset) in temps
+		   collect `(:temporary (:sc sb-vm::unsigned-reg ,@(and offset `(:offset ,offset))
+					 :from (:argument 0) :to (:result 0)
+					 ,@(and (eq temp 'res) '(:target r)))
+				       ,temp))
+	   ,@(and (assoc 'rdx temps) '((:ignore rdx))) ; the division's
+	   (:generator 4
+	     (let ((slow (sb-assem:gen-label)) (done (sb-assem:gen-label)))
+	       (sb-assem:assemble () ,@body)
+	       (sb-vm::move r res)
+	       (sb-assem:emit-label done)
+	       (sb-assem:assemble (:elsewhere)
+		 (sb-assem:emit-label slow)
+		 (sb-vm::move r sb-vm::null-tn)
+		 (sb-assem:inst jmp done)))))
+	 (define-out-of-line ,name ,args (,name ,@args)))))
+
+  (defmacro define-tagged-predicate (name args (&rest temps) condition &body body)
+    "NAME, a predicate of ARGS (any objects): BODY, x86-64 assembly, sets
+the flags so that CONDITION holds when it is true."
+    `(progn
+       (sb-c:defknown ,name ,(mapcar (constantly t) args) boolean
+	   (sb-c:flushable sb-c:movable)
+	 :overwrite-fndb-silently t)
+       (sb-c:define-vop (,name)
+	 (:translate ,name)
+	 (:policy :fast-safe)
+	 (:args ,@(loop for a in args
+			collect `(,a :scs (sb-vm::descriptor-reg sb-vm::any-reg) :to :save)))
+	 ,@(loop for temp in temps
+		 collect `(:temporary (:sc sb-vm::unsigned-reg :from (:argument 0)) ,temp))
+	 (:conditional ,condition)
+	 (:generator 2 ,@body))
+       (define-out-of-line ,name ,args (if (,name ,@args) t nil))))
+
+  (macrolet ((both-fixnums (x y)
+	       `(progn (sb-assem:inst mov res ,x)
+		       (sb-assem:inst or res ,y)
+		       (sb-assem:inst test :byte res sb-vm:fixnum-tag-mask)
+		       (sb-assem:inst jmp :ne slow)))
+	     (both-u64 (x y)
+	       ;; the sign flag is the OR's sign bit
+	       `(progn (sb-assem:inst mov res ,x)
+		       (sb-assem:inst or res ,y)
+		       (sb-assem:inst jmp :s slow)
+		       (sb-assem:inst test :byte res sb-vm:fixnum-tag-mask)
+		       (sb-assem:inst jmp :ne slow)))
+	     (divide (y)
+	       ;; RAX, X, by Y, neither 0 nor -1 (whose quotient of the most
+	       ;; negative fixnum isn't one)
+	       `(progn (sb-assem:inst test ,y ,y)
+		       (sb-assem:inst jmp :e slow)
+		       (sb-assem:inst cmp ,y (sb-vm:fixnumize -1))
+		       (sb-assem:inst jmp :e slow)
+		       (sb-assem:inst cqo)
+		       (sb-assem:inst idiv ,y))))
+
+    ;;; Scheme integers that are fixnums
+
+    (macrolet ((add-or-sub (name inst)
+		 `(progn
+		    (define-tagged-vop ,name (x y) ()
+		      (both-fixnums x y)
+		      (sb-assem:inst mov res x)
+		      (sb-assem:inst ,inst res y)
+		      (sb-assem:inst jmp :o slow))
+		    (sb-c:define-vop (,(sb-int:symbolicate name "/C"))
+		      (:translate ,name)
+		      (:policy :fast-safe)
+		      (:args (x :scs (sb-vm::descriptor-reg sb-vm::any-reg) :target r))
+		      (:info y)
+		      (:arg-types * (:constant (integer 0 1023)))
+		      (:results (r :scs (sb-vm::descriptor-reg)))
+		      (:generator 2
+			(let ((slow (sb-assem:gen-label)) (done (sb-assem:gen-label)))
+			  (sb-assem:inst test :byte x sb-vm:fixnum-tag-mask)
+			  (sb-assem:inst jmp :ne slow)
+			  (sb-vm::move r x)
+			  (sb-assem:inst ,inst r (sb-vm:fixnumize y))
+			  (sb-assem:inst jmp :o slow)
+			  (sb-assem:emit-label done)
+			  (sb-assem:assemble (:elsewhere)
+			    (sb-assem:emit-label slow)
+			    (sb-vm::move r sb-vm::null-tn)
+			    (sb-assem:inst jmp done))))))))
+      (add-or-sub %vm-fixnum+ add)
+      (add-or-sub %vm-fixnum- sub))
+
+    ;; one of them untagged times the other tagged is the product tagged
+    (define-tagged-vop %vm-fixnum* (x y) ()
+      (both-fixnums x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst sar res sb-vm:n-fixnum-tag-bits)
+      (sb-assem:inst imul res y)
+      (sb-assem:inst jmp :o slow))
+
+    ;; tagged over tagged is the quotient untagged, and the remainder
+    ;; tagged
+    (define-tagged-vop %vm-fixnum-quotient (x y) ((res sb-vm::rax-offset) (rdx sb-vm::rdx-offset))
+      (both-fixnums x y)
+      (sb-assem:inst mov res x)
+      (divide y)
+      (sb-assem:inst shl res sb-vm:n-fixnum-tag-bits))
+    (define-tagged-vop %vm-fixnum-remainder (x y) ((rax sb-vm::rax-offset) (res sb-vm::rdx-offset))
+      (both-fixnums x y)
+      (sb-assem:inst mov rax x)
+      (divide y))
+    ;; the remainder, plus the divisor when their signs differ
+    (define-tagged-vop %vm-fixnum-modulo (x y) ((rax sb-vm::rax-offset) (res sb-vm::rdx-offset))
+      (both-fixnums x y)
+      (sb-assem:inst mov rax x)
+      (divide y)
+      (sb-assem:inst test res res)
+      (sb-assem:inst jmp :e done-mod)
+      (sb-assem:inst mov rax res)
+      (sb-assem:inst xor rax y)
+      (sb-assem:inst jmp :ns done-mod)
+      (sb-assem:inst add res y)
+      done-mod)
+
+    ;; the tag bits of both are clear, and stay so
+    (define-tagged-vop %vm-fixnum-logand (x y) ()
+      (both-fixnums x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst and res y))
+    (define-tagged-vop %vm-fixnum-logior (x y) ()
+      (both-fixnums x y))		; RES is X ORed with Y already
+    (define-tagged-vop %vm-fixnum-logxor (x y) ()
+      (both-fixnums x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst xor res y))
+    (define-tagged-vop %vm-fixnum-logsub (x y) ()
+      (both-fixnums x y)
+      (sb-assem:inst mov res y)
+      (sb-assem:inst not res)
+      (sb-assem:inst and res x))
+
+    ;; X shifted left by N, a fixnum from 0 to 63: overflow is shifting
+    ;; back not giving X
+    (define-tagged-vop %vm-fixnum-ash-left (x n) ((count sb-vm::rcx-offset) tmp)
+      (both-fixnums x n)
+      (sb-assem:inst mov count n)
+      (sb-assem:inst sar count sb-vm:n-fixnum-tag-bits)
+      (sb-assem:inst cmp count 63)
+      (sb-assem:inst jmp :a slow)	; negative too
+      (sb-assem:inst mov res x)
+      (sb-assem:inst shl res :cl)
+      (sb-assem:inst mov tmp res)
+      (sb-assem:inst sar tmp :cl)
+      (sb-assem:inst cmp tmp x)
+      (sb-assem:inst jmp :ne slow))
+    ;; X shifted right by N, a nonnegative fixnum (63 or more as 63): the
+    ;; tag bit cleared of what comes into it
+    (define-tagged-vop %vm-fixnum-ash-right (x n) ((count sb-vm::rcx-offset))
+      (both-fixnums x n)
+      (sb-assem:inst mov count n)
+      (sb-assem:inst sar count sb-vm:n-fixnum-tag-bits)
+      (sb-assem:inst jmp :s slow)
+      (sb-assem:inst cmp count 63)
+      (sb-assem:inst jmp :be in-range)
+      (sb-assem:inst mov count 63)
+      in-range
+      (sb-assem:inst mov res x)
+      (sb-assem:inst sar res :cl)
+      (sb-assem:inst and res (lognot sb-vm:fixnum-tag-mask)))
+
+    ;;; Unboxed u64s that are fixnums (nonnegative)
+
+    (define-tagged-vop %vm-u64+ (x y) ()
+      (both-u64 x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst add res y)
+      (sb-assem:inst jmp :s slow))
+    (define-tagged-vop %vm-u64- (x y) ()
+      (both-u64 x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst sub res y)
+      (sb-assem:inst jmp :s slow))	; it wraps around: a bignum
+    ;; neither is negative, so a product below 2^63 is one that doesn't
+    ;; overflow as a signed one
+    (define-tagged-vop %vm-u64* (x y) ()
+      (both-u64 x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst shr res sb-vm:n-fixnum-tag-bits)
+      (sb-assem:inst imul res y)
+      (sb-assem:inst jmp :o slow))
+    (define-tagged-vop %vm-u64-logand (x y) ()
+      (both-u64 x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst and res y))
+    (define-tagged-vop %vm-u64-logior (x y) ()
+      (both-u64 x y))
+    (define-tagged-vop %vm-u64-logxor (x y) ()
+      (both-u64 x y)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst xor res y))
+    (define-tagged-vop %vm-u64-logsub (x y) ()
+      (both-u64 x y)
+      (sb-assem:inst mov res y)
+      (sb-assem:inst not res)
+      (sb-assem:inst and res x))
+    ;; shifts by N modulo 64, as the instructions' are, and the
+    ;; processor's by CL
+    (define-tagged-vop %vm-u64-lsh (x n) ((count sb-vm::rcx-offset) tmp)
+      (both-u64 x n)
+      (sb-assem:inst mov count n)
+      (sb-assem:inst shr count sb-vm:n-fixnum-tag-bits)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst shl res :cl)
+      (sb-assem:inst test res res)
+      (sb-assem:inst jmp :s slow)
+      (sb-assem:inst mov tmp res)
+      (sb-assem:inst shr tmp :cl)
+      (sb-assem:inst cmp tmp x)
+      (sb-assem:inst jmp :ne slow))
+    (define-tagged-vop %vm-u64-rsh (x n) ((count sb-vm::rcx-offset))
+      (both-u64 x n)
+      (sb-assem:inst mov count n)
+      (sb-assem:inst shr count sb-vm:n-fixnum-tag-bits)
+      (sb-assem:inst mov res x)
+      (sb-assem:inst shr res :cl)
+      (sb-assem:inst and res (lognot sb-vm:fixnum-tag-mask))))
+
+  ;;; Predicates.  A word whose top and low bits must be clear is rotated
+  ;;; left by one, which brings them together: one test, of its low two.
+
+  (define-tagged-predicate %vm-fixnums-p (x y) (tmp) :e
+    (sb-assem:inst mov tmp x)
+    (sb-assem:inst or tmp y)
+    (sb-assem:inst test :byte tmp sb-vm:fixnum-tag-mask))
+  (define-tagged-predicate %vm-u64-p (x) (tmp) :e
+    (sb-assem:inst mov tmp x)
+    (sb-assem:inst rol tmp 1)
+    (sb-assem:inst test :byte tmp 3))
+  (define-tagged-predicate %vm-u64s-p (x y) (tmp) :e
+    (sb-assem:inst mov tmp x)
+    (sb-assem:inst or tmp y)
+    (sb-assem:inst rol tmp 1)
+    (sb-assem:inst test :byte tmp 3))
+  ;; a fixnum of Guile's, of 62 bits: a fixnum whose top two bits are the
+  ;; same
+  (define-tagged-predicate %vm-guile-fixnum-p (x) (tmp) :e
+    (sb-assem:inst lea tmp (sb-vm::ea x x))
+    (sb-assem:inst xor tmp x)
+    (sb-assem:inst rol tmp 1)
+    (sb-assem:inst test :byte tmp 3))
+
+  ;; X a simple vector and I a fixnum from 1 to its length: word I of X
+  ;; is element I - 1
+  (sb-c:defknown %vm-vector-word-p (t t) boolean (sb-c:flushable sb-c:movable)
+    :overwrite-fndb-silently t)
+  (sb-c:define-vop (%vm-vector-word-p)
+    (:translate %vm-vector-word-p)
+    (:policy :fast-safe)
+    (:args (x :scs (sb-vm::descriptor-reg) :to :save)
+	   (i :scs (sb-vm::descriptor-reg sb-vm::any-reg) :to :save))
+    (:temporary (:sc sb-vm::unsigned-reg :from (:argument 0)) tmp)
+    (:conditional)
+    (:info target not-p)
+    (:generator 6
+      (let ((no (if not-p target (sb-assem:gen-label))))
+	(sb-assem:inst lea tmp (sb-vm::ea (- sb-vm:other-pointer-lowtag) x))
+	(sb-assem:inst test :byte tmp sb-vm:lowtag-mask)
+	(sb-assem:inst jmp :ne no)
+	(sb-assem:inst cmp :byte (sb-vm::ea tmp) sb-vm:simple-vector-widetag)
+	(sb-assem:inst jmp :ne no)
+	(sb-assem:inst test :byte i sb-vm:fixnum-tag-mask)
+	(sb-assem:inst jmp :ne no)
+	;; I - 1 below the length, unsigned: I from 1 to the length
+	(sb-assem:inst lea tmp (sb-vm::ea (- (sb-vm:fixnumize 1)) i))
+	(sb-assem:inst cmp tmp (sb-vm::ea (- (* sb-vm:vector-length-slot sb-vm:n-word-bytes)
+					     sb-vm:other-pointer-lowtag)
+					  x))
+	(cond (not-p (sb-assem:inst jmp :ae target))
+	      (t (sb-assem:inst jmp :b target)
 		 (sb-assem:emit-label no))))))
   (define-out-of-line %vm-vector-word-p (x i) (if (%vm-vector-word-p x i) t nil))
 

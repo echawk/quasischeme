@@ -204,7 +204,7 @@ What changed:
 - The reader's `string->number` is replaced for `#%read`'s import by a
   procedure that reads an optional sign and decimal digits itself
   (`FAST-IMPORT`, src/racket/linklet/api.lisp).
-- Optional VOPs (src/sbcl-vops.lisp, the ASDF system `quasischeme/fast`,
+- Optional VOPs (src/sbcl-vops*.lisp, the ASDF system `quasischeme/fast`,
   loaded last by `bin/quasischeme`'s build) change only code compiled at
   run time, linklets included; `QUASISCHEME_FAST=0` turns them off.
 

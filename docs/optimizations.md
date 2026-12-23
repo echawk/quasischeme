@@ -428,14 +428,18 @@ passing.
 
 ## VOPs: faster code from SBCL (October 2026)
 
-An optional layer, `src/sbcl-vops.lisp` (system `quasischeme/fast`),
+An optional layer, `src/sbcl-vops.lisp` and, for x86-64,
+`src/sbcl-vops-x86-64.lisp` (system `quasischeme/fast`),
 loaded by `bin/quasischeme`'s build after everything else: it changes how
 SBCL compiles the code compiled at run time (programs, libraries,
 `--racket`'s linklets), never the runtime's own or a bootstrap's.
 `QUASISCHEME_FAST=0` turns it off for a process; code compiled with and
 without it is as correct, and goes together, so no cache is keyed by it.
-For SBCL 2.6.9 on arm64 (it uses SBCL's internals); elsewhere it does
-nothing.
+For SBCL on arm64 (written against 2.6.9) and on x86-64 (2.6.10), whose
+internals it uses; elsewhere it does nothing. On x86-64 it uses only the
+baseline instruction set: compiled code is cached and saved in
+executables, which may run on another processor, and nothing here would
+gain from a newer one.
 
 - **Small stack vectors inline.** A site's frame is a `dynamic-extent`
   `(vector ...)`, which SBCL compiles on arm64 to a call of the assembly
@@ -483,6 +487,25 @@ What didn't work:
   return after it. sboyer's `rewrite-args`, which ends in a tail call of
   `scons`, took 40% more cycles. The generic arithmetic's slow-path
   calls (`generic+`, ack's `(+ n 1)` on a bignum) are allowed.
+
+**On x86-64** (2026-12-23, src/sbcl-vops-x86-64.lisp) the same functions
+do the same, and the layer's other parts are there too:
+
+- The call is `LEA r, [RIP+back]`, `PUSH r`, `JMP`. A return compares its
+  address with `back` after `LEAVE` and jumps there if they're equal; an
+  equal comparison clears the carry flag, which is how SBCL says that one
+  value is returned. (ack 3 10) in Lisp went from 372 to 92 ms.
+- A fixnum sum is `ADD` on the tagged words and `JO`. The bignum of an
+  overflow is the sum with the carry rotated in, `RCR r, 1` (after `CMC`
+  for a difference, whose borrow is the sign's complement).
+- The frame pointer after a local call is `LEA RBP, [RSP+size]`. On the
+  Xeon measured, fib gained a quarter and tak 3%: its store forwarding
+  hides most of the wait that cost tak half its time on an M4.
+- Stack sites are marked by a NOP after the call (docs/continuations.md).
+
+BMI2's shifts (`SHLX`, `SARX`) would save an instruction or two in a
+variable shift; with the run-time check of the processor that they'd
+need, nothing.
 
 **Collections and the control stack.** On arm64, SBCL zeroes the whole
 unused part of every thread's control stack at every collection
@@ -601,10 +624,10 @@ largest gains first:
 
 What is left, over 2 times Racket's: calls of unknown procedures in
 loops, which are capture sites (`lazy-sieve`, `scheme-c`, `lattice2`,
-`kanren`, `combinators`: arm64 has stack sites for them, x86-64 not
-yet), and deep recursion that isn't a loop (`ack`, `nfa`), where the
-code is as good as SBCL's calls allow: a frame of 64 bytes and a return
-address moved twice, against Chez's 24 and none.
+`kanren`; since QSM-2.7b they make no frame on x86-64 either, and take
+a fifth to a third less time), and deep recursion that isn't a loop
+(`nfa`), where the code is as good as SBCL's calls allow: a frame of 64
+bytes and a return address moved twice, against Chez's 24 and none.
 
 ## Interpreting instead of compiling (October 2026)
 
@@ -688,15 +711,15 @@ against Chez's:
 | escape-only `call/cc` as a catch | done |
 | the library cache, interpreting run-once code | done (idea 8: `QUASISCHEME_EVALUATOR`) |
 
-**Code generation (SBCL, src/sbcl-vops.lisp, arm64):**
+**Code generation (SBCL, src/sbcl-vops.lisp, arm64 and x86-64):**
 
 | idea | status |
 |---|---|
-| small stack vectors in line | done |
+| small stack vectors in line | done on arm64; SBCL does it itself on x86-64 |
 | deep self-recursion without the return-address stack | done (2026-10-25) |
 | the frame pointer after a local call from the stack pointer | done (2026-10-26), in functions with nothing on the stack above their frame |
-| capture sites cheaper | done on SBCL/arm64 (2026-10-27): stack sites (docs/continuations.md) make no frame, and a capture reads the live variables from SBCL's own frames; a site is 4 instructions, not about 45. The portable sites, kept for other Lisps, no longer zero their frames |
-| `x - 1` and `a + b` on fixnums in two instructions, not four | done: ADDS or SUBS on the tagged words and a branch on overflow (src/sbcl-vops.lisp, `QUASISCHEME_FIXNUM_VOPS=0` turns it off) |
+| capture sites cheaper | done on SBCL/arm64 (2026-10-27) and x86-64 (2026-12-23): stack sites (docs/continuations.md) make no frame, and a capture reads the live variables from SBCL's own frames; a site is 4 instructions, not about 45. The portable sites, kept for other Lisps, no longer zero their frames |
+| `x - 1` and `a + b` on fixnums in two instructions, not four | done: ADDS or SUBS (ADD or SUB on x86-64) on the tagged words and a branch on overflow (src/sbcl-vops.lisp, `QUASISCHEME_FIXNUM_VOPS=0` turns it off) |
 | fewer spills around calls | not started (SBCL's register allocator) |
 | an unsafe policy for level 3 | not started |
 

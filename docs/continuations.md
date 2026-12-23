@@ -170,7 +170,7 @@ and the current `dynamic-wind` list:
            ... )                          ; up to the base
 ```
 
-On the SBCL/arm64 **stack-sites** path nothing was pushed. The capture
+On SBCL's **stack-sites** path (arm64 and x86-64) nothing was pushed. The capture
 walks the real stack instead, from its own frame outward by frame
 pointer. A return address that has a site's mark after it identifies
 the caller as a machine at that site. The mark says, for each live
@@ -252,7 +252,7 @@ throw to a base. See "Delimited continuations".
 
 | | portable | stack sites |
 |---|---|---|
-| Lisps | any Common Lisp | SBCL on arm64 |
+| Lisps | any Common Lisp | SBCL on arm64 and x86-64 |
 | a site | pushes its frame vector on `*fstack*` | records nothing; a mark after the call says where the values are |
 | capture | copy `*fstack*` | walk the stack, read marks, build the same frames |
 | resume | `rebuild-frames` | the same |
@@ -262,7 +262,7 @@ Quasischeme on another Lisp uses, and what SBCL uses with
 `QUASISCHEME_STACK_SITES=0` or `QUASISCHEME_FAST=0`, and for code that
 SBCL's interpreter runs or sites with more than 18 live variables. Both
 kinds of code can be mixed in one program ("Stack sites (SBCL on
-arm64)").
+arm64 and x86-64)").
 
 ## What you get
 
@@ -448,18 +448,19 @@ The translator turns the machine into one Lisp function: `labels` for
 `v16`, `let` for the hoisted locals, and `%machine` expands to a
 `block` around a `tagbody`.
 
-#### Stack sites (SBCL on arm64)
+#### Stack sites (SBCL on arm64 and x86-64)
 
 The frame vector above is the portable implementation: plain Common
 Lisp, what Quasischeme on another Lisp would use, and what SBCL uses
 with `QUASISCHEME_STACK_SITES=0` or `QUASISCHEME_FAST=0`. Building it
 copies values SBCL already keeps: a variable live across a call is in
 a slot of the Lisp frame (its own, or the one its register is saved in)
-for the whole call. With the arm64 VOP layer (src/sbcl-vops.lisp), a
+for the whole call. With the VOP layer (src/sbcl-vops.lisp), a
 site makes no frame. Before the call, `qs-stack-copy-n` copies the
 machine, `nil` (its cache) and the live variables to TNs of their own.
 After the call, `qs-site-mark-n` leaves in the code, behind a branch
-over it, where each copy is during the call:
+over it, where each copy is during the call (this is arm64's; x86-64's
+is below):
 
 ```
 MOV/STR ...                 ; the copies (SBCL saves them across the call)
@@ -477,7 +478,7 @@ immediate). Copying matters: SBCL may keep a variable in a register it
 doesn't save (an environment TN), or read it again after the call from
 a closure or a value cell, and then the variable has no slot during the
 call. A capture walks the frame pointers from its own frame out to the
-base's (`*base-fp*`). For each frame it looks past the return address
+base's (`*base-fp*`), or to the prompt's frame if it's delimited. For each frame it looks past the return address
 into the caller for a branch over the magic word, with only moves
 between (a call of one value has no branch; any other branch or call on
 the way means the call wasn't a site's). A caller with a mark is a
@@ -496,6 +497,27 @@ frame. Code SBCL's interpreter runs (a form too big to compile) has
 portable sites, and so does a site with more than 18 live variables.
 Code compiled either way goes together: a capture walks the stack
 whenever the marks exist.
+
+On x86-64 (src/sbcl-vops-x86-64.lisp) the mark has another form,
+because an instruction's length isn't known without decoding it, so the
+walk can't step over the moves after a call. The call is followed at
+once by an 8-byte NOP, whose displacement, ignored by the processor, is
+the distance from the return address to the mark's data:
+
+```
+CALL callee
+NOP  DWORD PTR [RAX+RAX+data-back]   ; 0F 1F 84 00, then 32 bits
+back:
+```
+
+The data is with the function's constants, not among its instructions:
+`save-lisp-and-die` finds the calls it must adjust, in the code it moves,
+by disassembling each function from end to end, and data in between made
+it miss some (a jump into nowhere, at the first call of a function in the
+saved image). While assembling a call, the layer finds its mark by
+following the VOPs after it, past moves and through blocks with one
+successor, up to the next call or branch. The stack grows down there, so
+"outside" is a higher address, and slots are at negative offsets.
 
 A site costs a few instructions (a move and a store a value, and the
 branch) where it cost about 45. quicksort, lattice and scheme retire
@@ -898,8 +920,8 @@ re-entry, which logs `(in out in body out)`, nested tags, and a loop of
 - **Cheaper portable frame pushes**: a per-thread frame stack (a vector
   and a fill pointer) instead of a special binding per site; the
   non-local exits inside Scheme (a base, an escape's `catch`, `guard`)
-  would restore the pointer. (SBCL on arm64 pushes nothing: "Stack
-  sites".)
+  would restore the pointer. (SBCL on arm64 and x86-64 pushes nothing:
+  "Stack sites".)
 - **Fewer hoisted locals**: only variables live across a label need to
   be hoisted; others could stay `let`-bound, which avoids SBCL's value
   cells for the ones closures capture.

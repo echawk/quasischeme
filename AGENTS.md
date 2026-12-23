@@ -233,7 +233,8 @@ make bootstrap-check          # needs chez and scheme48 or chibi
   Racket cache takes minutes.
 - libguile, LilyPond and Guix tests need podman (`utils/container/`). Skip
   them with a message when it is absent.
-- CI is x86-64 Linux, so the arm64 VOP layer is off there.
+- CI is x86-64 Linux: it runs the x86-64 VOP layer (src/sbcl-vops-x86-64.lisp),
+  not arm64's (src/sbcl-vops.lisp), which only a run on an arm64 machine tests.
 
 ## 8. Layout
 
