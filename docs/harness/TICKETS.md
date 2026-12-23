@@ -57,7 +57,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.20 | SBCL 2.6.10's compile time, and small Linux faults | QSM-0.1 | done | Merged; the compiler patches did nothing on 2.6.10. `takr2.rkt` compiles |
 | QSM-0.21 | Racket mode timed against Racket CS | QSM-0.19 | done | Merged; 110 programs, `bench/workloads.py`. The clock moved only every 4 ms on Linux |
 | QSM-0.22 | Racket mode's largest gaps to Racket CS | QSM-0.21 | done | Merged; figures in `notes/QSM-0.22.md`. Next: stack sites on x86-64 (QSM-2.7a) |
-| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.22 | todo | Needs the human's push for CI evidence |
+| QSM-0.23 | Racket mode's largest gaps, again: closures and arithmetic values | QSM-2.7b | done | Merged; `notes/QSM-0.23.md`. Fixes a lost frame (a wrong answer) with stack sites |
+| GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.23 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
 

@@ -191,7 +191,7 @@ as SBCL's debugger has them.")
 ;;; A frame as a Scheme call.  psyntax names a procedure by a gensym,
 ;;; |g$...$N|, whose source name is on its plist; the continuation
 ;;; transformation makes some procedures state machines, |%machineg$...$N|,
-;;; whose first three arguments are the machine's own; a lambda shared
+;;; whose first arguments are the machine's own (MACHINE-OWN-ARGUMENTS); a lambda shared
 ;;; by shape (psyntax.lisp, CANONICAL-LAMBDA) has %%SHARED-V parameters
 ;;; and no name.  Host procedures (car, vector-ref) are Lisp functions
 ;;; of the Scheme packages.
@@ -212,9 +212,11 @@ and how many of its arguments to leave out; or NIL for a frame of Lisp's."
 				    (source-name (find-symbol (symbol-name s) "SCHEME"))))))
 	       (cond (source (values (string source) 0))
 		     ((qsx::machine-name-p s)
-		      ;; %machine[*]g$...$N[|name]: its procedure's name after the |
+		      ;; %machine[*][+n+]g$...$N[|name]: its procedure's name after the |
 		      (values (or (qsx::machine-procedure-name s) "#<procedure>")
-			      (if (qsx::machine-rest-p s) :rest 3)))
+			      (if (qsx::machine-rest-p s)
+				  (cons :rest (qsx::machine-own-arguments s))
+				  (qsx::machine-own-arguments s))))
 		     ((scheme-symbol-p s) (values (qs:scheme-symbol-name s) 0))
 		     ((and (symbolp s) (symbol-package s)
 			   (member (package-name (symbol-package s)) *scheme-frame-packages* :test #'string=))
@@ -254,8 +256,8 @@ those of Scheme procedures, as (name . arguments)."
 	    collect (cons procedure
 			  (cond ((not (listp args)) '())
 				;; a machine's rest list, spread as it was passed
-				((eq skip :rest)
-				 (let ((args (nthcdr 3 args)))
+				((and (consp skip) (eq (car skip) :rest))
+				 (let ((args (nthcdr (cdr skip) args)))
 				   (if (and args (listp (car (last args))))
 				       (append (butlast args) (car (last args)))
 				       args)))

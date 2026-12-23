@@ -165,13 +165,15 @@ compute an exact one in single floats."
 (def-rounding scheme-truncate truncate ftruncate)
 (def-rounding scheme-round round fround)	; both round to even, as Scheme does
 
-(defun scheme-max (x &rest more)
-  (let ((m (reduce #'max more :initial-value x)))
-    (if (some #'floatp (cons x more)) (inexact m) m)))
-
-(defun scheme-min (x &rest more)
-  (let ((m (reduce #'min more :initial-value x)))
-    (if (some #'floatp (cons x more)) (inexact m) m)))
+;; two fixnums, the usual case, without a list of the arguments
+(macrolet ((def-extreme (name op)
+	     `(defun ,name (x &optional (y nil y-p) &rest more)
+		(cond ((and (typep x 'fixnum) (typep y 'fixnum) (null more)) (,op x y))
+		      ((not y-p) (,op x))
+		      (t (let ((m (reduce #',op more :initial-value (,op x y))))
+			   (if (or (floatp x) (floatp y) (some #'floatp more)) (inexact m) m)))))))
+  (def-extreme scheme-max max)
+  (def-extreme scheme-min min))
 
 (defun scheme-sqrt (x)
   ;; Exact for exact perfect squares (R7RS: (sqrt 9) => 3).
@@ -230,12 +232,13 @@ compute an exact one in single floats."
 ;;; usual); otherwise a call of GENERIC+ and so on, out of line.  More
 ;;; arguments associate to the left, as in CL.
 
-(defun arith2-form (op generic a b)
-  (let ((x (gensym "A")) (y (gensym "B")))
-    `(let ((,x ,a) (,y ,b))
-       (cond ((and (typep ,x 'fixnum) (typep ,y 'fixnum)) (,op ,x ,y))
-	     ((and (typep ,x 'double-float) (typep ,y 'double-float)) (,op ,x ,y))
-	     (t (,generic ,x ,y))))))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun arith2-form (op generic a b)
+    (let ((x (gensym "A")) (y (gensym "B")))
+      `(let ((,x ,a) (,y ,b))
+         (cond ((and (typep ,x 'fixnum) (typep ,y 'fixnum)) (,op ,x ,y))
+               ((and (typep ,x 'double-float) (typep ,y 'double-float)) (,op ,x ,y))
+               (t (,generic ,x ,y)))))))
 
 ;;; The out-of-line cases: CL's generic operation, except for two
 ;;; inexact complex numbers, where SBCL's generic one dispatches and
@@ -276,9 +279,14 @@ compute an exact one in single floats."
 
 (defmacro def-arith (name op generic)
   `(progn
-     ;; called as a procedure: GENERIC's, left to right, as the inline code
-     (defun ,name (&rest numbers)
-       (if (cdr numbers) (reduce #',generic numbers) (apply #',op numbers)))
+     ;; called as a procedure: as the inline code, left to right, two
+     ;; numbers without a list of them
+     (defun ,name (&optional (a nil a-p) (b nil b-p) &rest more)
+       (cond (b-p (let ((result ,(arith2-form op generic 'a 'b)))
+		    (dolist (x more result)
+		      (setq result ,(arith2-form op generic 'result 'x)))))
+	     (a-p (,op a))
+	     (t (apply (symbol-function ',op) '()))))
      (define-compiler-macro ,name (&rest args)
        (case (length args)
 	 (0 (list ',op))

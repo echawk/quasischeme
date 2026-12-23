@@ -139,7 +139,7 @@ file that isn't Lisp's (a Scheme file, or the module cache's)."
     (when (or name (scheme-debug-name-p debug-name))
       (let ((args (lisp-frame-arguments frame)))
 	(when (machine-debug-name-p debug-name)
-	  (setq args (nthcdr 3 args))
+	  (setq args (nthcdr (qsx::machine-own-arguments (cadr debug-name)) args))
 	  ;; a rest list, spread as it was passed
 	  (when (and (qsx::machine-rest-p (cadr debug-name)) args (listp (car (last args))))
 	    (setq args (append (butlast args) (car (last args))))))

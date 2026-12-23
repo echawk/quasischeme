@@ -77,15 +77,16 @@
 				     "LABEL-POSITION" "EMIT-BACK-PATCH" "EMIT-BYTE"))
 	       (there-p "SB-C" '("BASIC-COMBINATION-FUN" "BASIC-COMBINATION-INFO"
 				 "BASIC-COMBINATION-KIND" "BASIC-COMBINATION-P"
-				 "BLOCK-COMPONENT" "BLOCK-HOME-LAMBDA" "BLOCK-INFO"
+				 "ASSERT-CALL-TYPE" "BLOCK-COMPONENT" "BLOCK-HOME-LAMBDA" "BLOCK-INFO"
 				 "BLOCK-NEXT" "BLOCK-START" "BLOCK-SUCC" "COMBINATION-LAMBDA"
 				 "COMBINATION-P" "COMPONENT-HEAD" "COMPONENT-TAIL"
 				 "CONSTANT-P" "CONSTANT-VALUE" "CTRAN-NEXT"
 				 "IR2-BLOCK-BLOCK" "IR2-BLOCK-NEXT" "IR2-BLOCK-START-VOP"
 				 "LAMBDA-COMPONENT" "LEAF-REFS" "LVAR-DEST" "LVAR-FUN-NAME"
 				 "MV-COMBINATION-P" "NODE-DERIVED-TYPE" "NODE-HOME-LAMBDA"
-				 "NODE-LVAR" "NODE-NEXT" "NODE-STACK-ALLOCATE-P" "NODE-TAIL-P"
-				 "REGISTER-INLINE-CONSTANT" "SB-ALLOCATED-SIZE" "SB-KIND" "SC-NAME" "SC-NUMBER" "SC-SB" "TN-LEAF" "TN-OFFSET"
+				 "NODE-LEXENV" "NODE-LVAR" "NODE-NEXT" "NODE-STACK-ALLOCATE-P" "NODE-TAIL-P"
+				 "REGISTER-INLINE-CONSTANT" "SB-ALLOCATED-SIZE" "SB-KIND" "SC-NAME" "SC-NUMBER"
+				 "SC-OR-LOSE" "SC-SB" "SELECT-REPRESENTATIONS" "TN-KIND" "TN-LEAF" "TN-OFFSET" "TN-READS"
 				 "TN-REF-ACROSS" "TN-REF-NEXT" "TN-REF-TN" "TN-REF-VOP"
 				 "TN-SAVE-TN" "TN-SC" "TN-WRITES" "VALUED-NODE-P" "VOP-ARGS"
 				 "VOP-BLOCK" "VOP-CODEGEN-INFO" "VOP-INFO" "VOP-INFO-NAME"
@@ -312,6 +313,32 @@ where its source is."
 	     (defs ()
 	       `(progn ,@(loop for n from 2 to +qs-site-mark-arity+ collect `(def ,n)))))
     (defs))
+
+  ;; A mark must follow its call at once: SBCL, which infers what a
+  ;; variable's procedure returns from the lambdas assigned to it and then
+  ;; doesn't trust it, checked the value's type first, with a branch.  The
+  ;; site was then not found, and a continuation captured in the call lost
+  ;; the machine's frame.  In a machine, it isn't checked (nor believed).
+  (defun qs-untyped-returns (type)
+    "Function type TYPE, of any values."
+    (sb-kernel:make-fun-type
+     :required (sb-kernel:fun-type-required type) :optional (sb-kernel:fun-type-optional type)
+     :rest (sb-kernel:fun-type-rest type) :keyp (sb-kernel:fun-type-keyp type)
+     :keywords (sb-kernel:fun-type-keywords type) :allowp (sb-kernel:fun-type-allowp type)
+     :wild-args (sb-kernel:fun-type-wild-args type) :returns sb-kernel:*wild-type*))
+
+  (defun qs-in-machine-p (node)
+    "Whether NODE is in a machine with stack sites (%IN-MACHINE)."
+    (let ((marker (find-symbol "%IN-MACHINE" "QUASISCHEME-PSYNTAX")))
+      (and marker (macroexpand-1 (list marker) (sb-c::node-lexenv node)))))
+
+  (sb-int:encapsulate 'sb-c::assert-call-type 'quasischeme
+		      (lambda (f call type trusted &rest more)
+			(apply f call
+			       (if (and (not trusted) (sb-c::node-lvar call) (qs-in-machine-p call))
+				   (qs-untyped-returns type)
+				   type)
+			       trusted more)))
 
   (defvar cl-user::*quasischeme-fixnum-vops* :unknown)
   (pushnew (lambda () (setq cl-user::*quasischeme-fixnum-vops* :unknown)) sb-ext:*init-hooks*)

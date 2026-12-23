@@ -106,6 +106,24 @@
 ;; consumer runs in constant stack (Racket's FOR is one)
 ("(let* ((v (vector 0 (lambda (x) (+ x 1)))) (f (lambda () (vector-set! v 0 ((vector-ref v 1) (vector-ref v 0)))))) (let loop ((i 0)) (if (< i 5000000) (call-with-values (lambda () (f) (values)) (lambda () (loop (+ i 1)))) (vector-ref v 0))))" . "5000000")
 ("(let ((k #f) (n 0)) (let ((r (call-with-values (lambda () (values (call/cc (lambda (c) (set! k c) 1)) 2)) (lambda (a b) (call-with-values (lambda () (values (* 10 a) (call/cc (lambda (c) (c b))))) list))))) (set! n (+ n 1)) (if (< n 3) (k (+ n 5)) (list n r))))" . "(3 (70 2))")
+;; closures over a machine's variables, made before and after a site, the site re-entered
+("(let ((k #f) (n 0) (fs '())) (define (f a b) (let* ((before (lambda () (list 'before a b))) (c (call/cc (lambda (q) (set! k q) 1))) (after (lambda () (list 'after a b c)))) (set! fs (cons (list (before) (after)) fs)) (+ a b c))) (let ((r (f 10 20))) (set! n (+ n 1)) (if (< n 3) (k (* n 100)) (list r (reverse fs)))))" . "(230 (((before 10 20) (after 10 20 1)) ((before 10 20) (after 10 20 100)) ((before 10 20) (after 10 20 200))))")
+;; a captured variable only used before a site, in a loop that jumps back to its start
+("(let ((g (let ((n 0)) (lambda () (set! n (+ n 1)) n)))) (let loop ((acc '())) (let ((v (g))) (if (> v 5) (reverse acc) (loop (cons v acc))))))" . "(1 2 3 4 5)")
+;; closures of closures, each level with sites, resumed
+("(let ((ks '()) (n 0)) (define (id x) (call/cc (lambda (k) (if (< (length ks) 3) (set! ks (cons (cons x k) ks))) x))) (define (mk a) (let ((b (id (+ a 1)))) (lambda (c) (let ((d (id (+ b c)))) (lambda (e) (list a b c d (id e))))))) (let ((r (((mk 1) 10) 100))) (set! n (+ n 1)) (if (null? ks) (list n r) (let ((k (cdar ks)) (x (caar ks))) (set! ks (cdr ks)) (if (< n 8) (k (* x 2)) (list n r))))))" . "(8 (1 4 10 28 200))")
+;; more variables than a machine takes as parameters, and than a stack site holds
+("(let ((f (lambda (a b c d e g h i j k) (lambda (p) (let* ((x (p a)) (y (p b))) (list x y (p c) (p d) (p e) (p g) (p h) (p i) (p j) (p k))))))) ((f 1 2 3 4 5 6 7 8 9 10) (lambda (x) (* x x))))" . "(1 4 9 16 25 36 49 64 81 100)")
+("(let ((f (lambda (a b c d e g h) (lambda (p q r s t u v w) (let* ((x (p a)) (y (p b))) (list x y (p c) (p d) (p e) (p g) (p h) q r s t u v w)))))) ((f 1 2 3 4 5 6 7) (lambda (x) (* x x)) 'q 'r 's 't 'u 'v 'w))" . "(1 4 9 16 25 36 49 q r s t u v w)")
+;; an assigned variable shared by closures and a re-entered frame
+("(let ((k #f) (n 0)) (define (counter p) (let* ((c 0) (inc (lambda () (set! c (+ c 1)) c))) (inc) (p) (inc) (list c (inc)))) (let ((r (counter (lambda () (call/cc (lambda (q) (set! k q) 0)))))) (set! n (+ n 1)) (if (< n 3) (k 0) r)))" . "(6 7)")
+;; a letrec's procedures in a machine, over its variables
+("(let ((k #f) (n 0)) (define (f p a) (let ((b (p a))) (define (even? i) (if (= i 0) (list 'even a b) (odd? (- i 1)))) (define (odd? i) (if (= i 0) (list 'odd a b) (even? (- i 1)))) (let ((c (p b))) (list (even? c) (lambda () (odd? c)))))) (let* ((r (f (lambda (x) (call/cc (lambda (q) (if (not k) (set! k q)) (+ x 1)))) 3)) (v ((cadr r)))) (set! n (+ n 1)) (if (< n 3) (k (+ n 6)) (list (car r) v))))" . "((odd 3 8) (even 3 8))")
+;; lazy streams, resumed in the middle
+("(let () (define (from n) (cons n (lambda () (from (+ n 1))))) (define (without p s) (if (= (remainder (car s) p) 0) (without p ((cdr s))) (cons (car s) (lambda () (without p ((cdr s))))))) (let sieve ((left 20) (s (from 2)) (sum 0)) (let ((p (car s))) (if (= left 1) (list p (+ sum p)) (sieve (- left 1) (without p ((cdr s))) (+ sum p))))))" . "(71 639)")
+;; arithmetic procedures passed as values: none to five arguments
+("(map (lambda (f) (list (f 7) (f 7 2) (f 7 2.5) (f 7 2 3) (f 1/2 2 3 4 5) (f 4611686018427387904 4611686018427387904))) (list + - * max min))" . "((7 9 9.5 12 29/2 9223372036854775808) (-7 5 4.5 2 -27/2 0) (7 14 17.5 42 60 21267647932558653966460912964485513216) (7 7 7.0 7 5 4611686018427387904) (7 2 2.5 2 1/2 4611686018427387904))")
+("(list (apply + '()) (apply * '()) (apply max '(1 2 3.0)) (apply min '(3 2.0 1)) (apply + 1 2 '(3 4)) (let ((f (car (list -)))) (f -5)))" . "(0 1 3.0 1.0 10 5)")
 ;; thirty sites in one body compile in linear time
 ("(let ((g (car (list (lambda (m) m)))) (s 0)) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) (set! s (+ s (g 1))) s)" . "30")
 ))
@@ -117,6 +135,14 @@
 	      (list (cons (format nil "(import (scheme base)) (define (f) (call/cc (lambda (return) (lambda () (return (lambda () 'escaped)))))) (define (g) (let ((thunk (f))) (thunk))) (define count 0) (define r (g)) ~{~A ~}(list r count)"
 				  (loop repeat 1000 collect "(set! count (+ count 1))"))
 			  "(escaped 1000)"))))
+
+;; a body of so many sites that it's compiled in chunks, which take a
+;; procedure it defines as a parameter of the same name
+(setq *tests*
+      (append *tests*
+	      (list (cons (format nil "(let ((g (car (list (lambda (p x y) (p x y))))) (h (car (list (lambda (t) (t)))))) (define (go s) (define (f a b) (+ a b)) (define (k) (+ (g f s 0) (h (lambda () (f s 1))))) ~{~A ~}(list s (k) (h (lambda () (g f s s))))) (go 0))"
+				  (loop repeat 100 collect "(set! s (+ s (g f 1 2)))"))
+			  "(300 601 600)"))))
 
 (let ((pass 0))
   (dolist (tc *tests*)
