@@ -12,9 +12,10 @@
 ;;;;    continuation transformation then calls the primitive itself (a
 ;;;;    plain call, PLAIN-PRIMITIVE-CALL-P), so no frame holds the
 ;;;;    closure; the argument is marked (%cp-dx (lambda ...)).  The call's
-;;;;    other arguments mustn't capture either: the closure is made before
-;;;;    they are evaluated, and a function that captures is a state
-;;;;    machine whose frames a re-entry rebuilds without it;
+;;;;    other arguments mustn't capture either, evaluated or, a procedure,
+;;;;    called: the closure is made before they are evaluated, and a
+;;;;    function that captures is a state machine whose frames a re-entry
+;;;;    rebuilds without it;
 ;;;;
 ;;;;  - a rest list, in a lambda whose body can't capture, that is only
 ;;;;    read: the argument of car, null?, pair?, length and the like, or of
@@ -160,7 +161,15 @@ or (the default) both."
 				    collect (if (and (member i positions) (member :closures kinds) (dx-closure-p a)
 						     ;; no other argument is a capture site: the
 						     ;; closure, made first, mustn't be live across one
-						     (notany #'may-capture-p args))
+						     (notany #'may-capture-p args)
+						     ;; nor does another the primitive calls
+						     ;; capture (call-with-values' producer: its
+						     ;; frame holds the consumer)
+						     (every (lambda (i)
+							      (let ((other (nth i args)))
+								(or (null other) (dx-closure-p other)
+								    (safe-procedure-p other))))
+							    positions))
 						(progn (incf (sixth *cp0-stats*)) (list dx a))
 						a)))))
 		     (t (loop for x on e
