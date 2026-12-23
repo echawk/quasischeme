@@ -66,7 +66,9 @@
   location count-lines init-position buffer-mode)
 
 (defstruct (routport (:constructor make-routport (name)))
-  (buffer (make-array 64 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0))
+  ;; what a :bytes port holds: the first FILL bytes (ROUTPORT-CONTENTS)
+  (buffer (make-array 64 :element-type '(unsigned-byte 8)) :type (simple-array (unsigned-byte 8) (*)))
+  (fill 0 :type (mod #.array-dimension-limit))
   name
   (closed nil)
   (kind :bytes)				; :bytes :file :pipe :custom
@@ -898,7 +900,7 @@ event waiting; else NIL."
 (defun out-position (p)
   "The bytes written to P, for file-position."
   (ecase (routport-kind p)
-    (:bytes (fill-pointer (routport-buffer p)))
+    (:bytes (routport-fill p))
     (:file (finish-output (file-outport-stream p)) (file-position (file-outport-stream p)))
     (:pipe (routport-written p))
     (:custom (let* ((c (routport-custom p)) (init (custom-out-init-position c)))
@@ -985,14 +987,29 @@ event waiting; else NIL."
   (file-outport-drain p)
   (routport-stream p))
 
-(defun append-bytes (buffer vec start end)
-  "VEC[START,END) at the end of BUFFER, an adjustable vector of bytes with
-a fill pointer."
-  (let* ((old (fill-pointer buffer)) (new (+ old (- end start))))
-    (when (> new (array-dimension buffer 0))
-      (adjust-array buffer (max new (* 2 (array-dimension buffer 0)))))
-    (setf (fill-pointer buffer) new)
-    (replace buffer vec :start1 old :start2 start :end2 end)))
+(defun append-bytes (p vec start end)
+  "VEC[START,END) after the bytes P, a :bytes port, holds."
+  (declare (type (mod #.array-dimension-limit) start end))
+  (let* ((buffer (routport-buffer p))
+	 (old (routport-fill p)) (new (+ old (- end start))))
+    (when (> new (length buffer))
+      (let ((bigger (make-array (max new (* 2 (length buffer))) :element-type '(unsigned-byte 8))))
+	(replace bigger buffer :end2 old)
+	(setf buffer bigger (routport-buffer p) bigger)))
+    (setf (routport-fill p) new)
+    (cond ((not (typep vec 'octets)) (replace buffer vec :start1 old :start2 start :end2 end))
+	  ((<= (length vec) 16)
+	   (loop for i from start below (min end (length vec)) for j of-type (mod #.array-dimension-limit) from old
+		 do (setf (aref buffer j) (aref vec i))))
+	  (t (replace buffer vec :start1 old :start2 start :end2 end)))))
+
+(defun routport-contents (p &optional (start 0) end)
+  "A copy of the bytes P, a :bytes port, holds, or of their range from START to END."
+  (let ((end (or end (routport-fill p))))
+    (unless (<= 0 start end (routport-fill p))
+      (racket-error "get-output-bytes" "range is out of bounds~%  starting index: ~D~%  ending index: ~D~%  valid range: [0, ~D]"
+		    start end (routport-fill p)))
+    (subseq (routport-buffer p) start end)))
 
 (defun out-write-some (p vec start end nonblock)
   "Write some of VEC[START,END) to our output port P: how many bytes, or :block."
@@ -1000,7 +1017,7 @@ a fill pointer."
       0
       (let* ((n (- end start))
 	     (r (ecase (routport-kind p)
-		  (:bytes (append-bytes (routport-buffer p) vec start end) n)
+		  (:bytes (append-bytes p vec start end) n)
 		  ;; into the stream's buffer, flushed when it fills, by
 		  ;; flush-output or closing, and at exit (FLUSH-FILE-OUTPORTS),
 		  ;; as Racket's block-buffered file ports are; unbuffered only
@@ -1019,6 +1036,9 @@ a fill pointer."
 (defun out-emit (p vec &optional (start 0) (end (length vec)))
   "All of VEC[START,END) to our output port P."
   (let ((i start))
+    (when (and (eq (routport-kind p) :bytes) (< start end)) ; all at once
+      (out-write-some p vec start end nil)
+      (return-from out-emit nil))
     (loop for tries from 0
 	  while (< i end)
 	  do (let ((r (out-write-some p vec i end nil)))
@@ -1043,11 +1063,11 @@ a fill pointer."
 (defnative "open-output-string" (&optional (name (rsym "string"))) ()
   (finish-outport (make-routport name)))
 (defnative "get-output-bytes" (p &optional reset? (start 0) end) ()
-  (let ((b (subseq (coerce (routport-buffer p) 'octets) start end)))
-    (when (and reset? (truthy reset?)) (setf (fill-pointer (routport-buffer p)) 0))
+  (let ((b (routport-contents p start (if (absent-p end) nil end))))
+    (when (and reset? (truthy reset?)) (setf (routport-fill p) 0))
     b))
 (defnative "get-output-string" (p) ()
-  (decode-utf-8 (coerce (routport-buffer p) 'octets)))
+  (decode-utf-8 (routport-contents p)))
 (defnative "write-string" (s &optional port (start 0) end) ()
   (port-write-string (subseq s start end) port "write-string")
   (- (or end (length s)) start))

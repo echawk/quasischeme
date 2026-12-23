@@ -27,25 +27,35 @@
   "Object -> its eq hash: SBCL may move objects, so an address won't do.")
 (defvar *identity-counter* 0)
 
+(deftype hash-code () '(and unsigned-byte fixnum))
+
+(declaim (ftype (function (t) (values hash-code &optional)) eq-hash eqv-hash))
+
 (defun eq-hash (x)
-  (if (or (typep x 'fixnum) (characterp x) (symbolp x))
-      (logand (sxhash x) most-positive-fixnum)
-      (or (gethash x *identity-hashes*)
+  (typecase x
+    ;; itself: near keys then share a trie's nodes, and memory
+    (fixnum (logand x most-positive-fixnum))
+    (symbol (logand (sxhash (the symbol x)) most-positive-fixnum))
+    (character (char-code x))
+    (t (or (gethash x *identity-hashes*)
 	  ;; looked up again under the table's lock: threads (of places,
 	  ;; futures) asking at once get one hash
 	  (sb-ext:with-locked-hash-table (*identity-hashes*)
 	    (or (gethash x *identity-hashes*)
 		(setf (gethash x *identity-hashes*)
-		      (logand (* (incf *identity-counter*) 2654435761) most-positive-fixnum)))))))
+		      (logand (* (incf *identity-counter*) 2654435761) most-positive-fixnum))))))))
 
 (defun eqv-hash (x)
-  (if (numberp x) (logand (sxhash x) most-positive-fixnum) (eq-hash x)))
+  (if (and (numberp x) (not (typep x 'fixnum))) (logand (sxhash x) most-positive-fixnum) (eq-hash x)))
 
+(declaim (inline mix))
 (defun mix (h x)
-  (logand (+ (* h 31) x) most-positive-fixnum))
+  "A hash code of H and X, integers."
+  (let ((h (logand h most-positive-fixnum)) (x (logand x most-positive-fixnum)))
+    (logand (+ (* h 31) x) most-positive-fixnum)))
 
 (defun racket-equal-hash (x &optional (depth 0))
-  (equal-hash* x depth))
+  (if (typep x 'fixnum) (eq-hash x) (equal-hash* x depth)))
 
 (defun racket-equal (a b)
   (equal* a b))
@@ -58,11 +68,21 @@
 (sb-ext:define-hash-table-test racket-equal racket-equal-hash)
 (sb-ext:define-hash-table-test racket-eqv eqv-hash)
 
+(declaim (inline kind-test kind-hash same-key-p))
 (defun kind-test (kind)
   (ecase kind (:eq #'eq) (:eqv #'racket-eqv) (:equal #'racket-equal)))
 
 (defun kind-hash (kind)
   (ecase kind (:eq #'eq-hash) (:eqv #'eqv-hash) (:equal #'racket-equal-hash)))
+
+(defun kind-hash-of (kind key)
+  "KEY's hash in a table of KIND."
+  (ecase kind (:eq (eq-hash key)) (:eqv (eqv-hash key)) (:equal (values (racket-equal-hash key)))))
+
+(defun same-key-p (test a b)
+  "Whether keys A and B are the same by TEST, a KIND-TEST."
+  (declare (type function test))
+  (or (eq a b) (and (not (eq test #'eq)) (funcall test a b))))
 
 ;;; ------------------------------------------------------------------
 ;;; Mutable tables
@@ -123,38 +143,56 @@
 ;;; ------------------------------------------------------------------
 ;;; Immutable tables: a hash array mapped trie
 
-(defstruct (leaf (:constructor make-leaf (hash key value))) hash key value)
-(defstruct (cnode (:constructor make-cnode (hash entries))) hash entries) ; entries: ((key . value) ...)
+(declaim (inline make-leaf make-cnode make-bnode make-ihash))
+(defstruct (leaf (:constructor make-leaf (hash key value))) (hash 0 :type hash-code) key value)
+(defstruct (cnode (:constructor make-cnode (hash entries))) (hash 0 :type hash-code) entries) ; entries: ((key . value) ...)
 (defstruct (bnode (:constructor make-bnode (bitmap children)))
   (bitmap 0 :type (unsigned-byte 32)) (children #() :type simple-vector))
 
 (defstruct (ihash (:constructor make-ihash (kind root count)))
-  kind root (count 0)
+  kind root (count 0 :type hash-code)
   (snapshot nil))
 
 (defmethod print-object ((x ihash) stream)
   (format stream "#hash~A(~{~A~^ ~})" (ecase (ihash-kind x) (:eq "eq") (:eqv "eqv") (:equal ""))
 	  (map 'list (lambda (e) (format nil "(~S . ~S)" (car e) (cdr e))) (ihash-entries x))))
 
-(defun chunk (hash shift) (ldb (byte 5 shift) hash))
+(deftype trie-shift () '(integer 0 65))	; 5 bits of a hash to a level
+
+(declaim (inline chunk))
+(defun chunk (hash shift)
+  (declare (type hash-code hash) (type trie-shift shift))
+  (logand 31 (ash hash (- shift))))
+
+(defmacro copy-elements (to from start end &optional (offset 0))
+  "FROM[START,END), of a trie's node, into TO, OFFSET further along."
+  (let ((i (gensym "I")))
+    `(loop for ,i of-type (integer 0 33) from ,start below ,end
+	   do (setf (svref ,to (+ ,i ,offset)) (svref ,from ,i)))))
 
 (defun node-hash (n) (if (leaf-p n) (leaf-hash n) (cnode-hash n)))
 
 (defun vector-insert (v i x)
-  (let ((new (make-array (1+ (length v)))))
-    (replace new v :end2 i)
+  (declare (type simple-vector v) (type (integer 0 32) i))
+  (let* ((n (length v)) (new (make-array (1+ n))))
+    (copy-elements new v 0 i)
     (setf (svref new i) x)
-    (replace new v :start1 (1+ i) :start2 i)
+    (copy-elements new v i n 1)
     new))
 
 (defun vector-remove (v i)
-  (let ((new (make-array (1- (length v)))))
-    (replace new v :end2 i)
-    (replace new v :start1 i :start2 (1+ i))
+  (declare (type simple-vector v) (type (integer 0 32) i))
+  (let* ((n (length v)) (new (make-array (1- n))))
+    (copy-elements new v 0 i)
+    (copy-elements new v (1+ i) n -1)
     new))
 
 (defun vector-replace (v i x)
-  (let ((new (copy-seq v))) (setf (svref new i) x) new))
+  (declare (type simple-vector v) (type (integer 0 32) i))
+  (let* ((n (length v)) (new (make-array n)))
+    (copy-elements new v 0 n)
+    (setf (svref new i) x)
+    new))
 
 (defun merge-nodes (a b shift)
   "A trie node holding A and B, leaves or collision nodes whose hashes
@@ -166,10 +204,11 @@ differ, at SHIFT."
 
 (defun trie-ref (node hash key test)
   "KEY's entry: its value and T, or NIL, NIL."
+  (declare (type hash-code hash) (type function test))
   (loop
     (cond ((null node) (return (values nil nil)))
 	  ((leaf-p node)
-	   (return (if (and (= (leaf-hash node) hash) (funcall test (leaf-key node) key))
+	   (return (if (and (= (leaf-hash node) hash) (same-key-p test (leaf-key node) key))
 		       (values (leaf-value node) t)
 		       (values nil nil))))
 	  ((cnode-p node)
@@ -180,6 +219,7 @@ differ, at SHIFT."
 	  (t (return (trie-ref-bnode node hash key test 0))))))
 
 (defun trie-ref-bnode (node hash key test shift)
+  (declare (type bnode node) (type hash-code hash) (type trie-shift shift))
   (loop
     (let* ((bit (ash 1 (chunk hash shift)))
 	   (bitmap (bnode-bitmap node)))
@@ -191,9 +231,10 @@ differ, at SHIFT."
 
 (defun trie-set (node hash key value test shift)
   "NODE with KEY set to VALUE; and whether that added an entry."
+  (declare (type hash-code hash) (type function test) (type trie-shift shift))
   (cond ((null node) (values (make-leaf hash key value) t))
 	((leaf-p node)
-	 (cond ((and (= (leaf-hash node) hash) (funcall test (leaf-key node) key))
+	 (cond ((and (= (leaf-hash node) hash) (same-key-p test (leaf-key node) key))
 		(values (if (eq (leaf-value node) value) node (make-leaf hash key value)) nil))
 	       ((= (leaf-hash node) hash)
 		(values (make-cnode hash (list (cons key value) (cons (leaf-key node) (leaf-value node)))) t))
@@ -221,9 +262,10 @@ differ, at SHIFT."
 
 (defun trie-remove (node hash key test shift)
   "NODE without KEY (NIL if that leaves it empty); and whether KEY was there."
+  (declare (type hash-code hash) (type function test) (type trie-shift shift))
   (cond ((null node) (values nil nil))
 	((leaf-p node)
-	 (if (and (= (leaf-hash node) hash) (funcall test (leaf-key node) key))
+	 (if (and (= (leaf-hash node) hash) (same-key-p test (leaf-key node) key))
 	     (values nil t)
 	     (values node nil)))
 	((cnode-p node)
@@ -260,20 +302,20 @@ differ, at SHIFT."
 	(t (loop for child across (bnode-children node) do (trie-walk child f)))))
 
 (defun ihash-ref (h key)
-  (let ((hash (funcall (kind-hash (ihash-kind h)) key)) (test (kind-test (ihash-kind h))))
+  (let ((hash (kind-hash-of (ihash-kind h) key)) (test (kind-test (ihash-kind h))))
     (let ((root (ihash-root h)))
       (if (bnode-p root) (trie-ref-bnode root hash key test 0) (trie-ref root hash key test)))))
 
 (defun ihash-set (h key value)
   (multiple-value-bind (root added)
-      (trie-set (ihash-root h) (funcall (kind-hash (ihash-kind h)) key) key value (kind-test (ihash-kind h)) 0)
+      (trie-set (ihash-root h) (kind-hash-of (ihash-kind h) key) key value (kind-test (ihash-kind h)) 0)
     (if (eq root (ihash-root h))
 	h
 	(make-ihash (ihash-kind h) root (if added (1+ (ihash-count h)) (ihash-count h))))))
 
 (defun ihash-remove (h key)
   (multiple-value-bind (root removed)
-      (trie-remove (ihash-root h) (funcall (kind-hash (ihash-kind h)) key) key (kind-test (ihash-kind h)) 0)
+      (trie-remove (ihash-root h) (kind-hash-of (ihash-kind h) key) key (kind-test (ihash-kind h)) 0)
     (if removed (make-ihash (ihash-kind h) root (1- (ihash-count h))) h)))
 
 (defun ihash-entries (h)
@@ -297,10 +339,11 @@ differ, at SHIFT."
   key-proc				; (hash key) -> key
   clear-proc)				; (hash), or #f
 
+(declaim (inline hash-table-p*))
 (defun hash-table-p* (x) (or (rhash-p x) (ihash-p x) (chash-p x)))
 
 (defun hash-immutable-p (h)
-  (if (chash-p h) (hash-immutable-p (chash-of h)) (ihash-p h)))
+  (cond ((ihash-p h) t) ((chash-p h) (hash-immutable-p (chash-of h)))))
 (defun hash-mutable-p (h)
   (if (chash-p h) (hash-mutable-p (chash-of h)) (rhash-p h)))
 (defun hash-weak-p (h)
@@ -489,12 +532,12 @@ differ, at SHIFT."
   *void*)
 
 (defnative "hash-set" (h key value) (:rumble "hash-set")
-  (unless (and (hash-table-p* h) (hash-immutable-p h))
+  (unless (or (ihash-p h) (hash-immutable-p h))
     (racket-error "hash-set" "contract violation~%  expected: (and/c hash? immutable?)"))
   (hash-set* h key value h))
 
 (defnative "hash-remove" (h key) ()
-  (unless (and (hash-table-p* h) (hash-immutable-p h))
+  (unless (or (ihash-p h) (hash-immutable-p h))
     (racket-error "hash-remove" "contract violation~%  expected: (and/c hash? immutable?)"))
   (hash-remove* h key h))
 

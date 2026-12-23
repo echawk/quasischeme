@@ -20,6 +20,8 @@
 
 (defstruct (struct-type (:constructor %make-struct-type))
   name parent
+  (ancestors				; the ancestors, the root's first, and this type
+   #() :type simple-vector)
   field-count				; this type's fields: init + auto
   init-field-count auto-field-count auto-value
   (total 0)				; fields with the ancestors'
@@ -185,6 +187,13 @@ outermost) change it, innermost first."
 		      v)))
 	(layered-set (layer-of x) key abs-index new orig))
       (setf (struct-field x abs-index) v)))
+
+(defun with-ancestors (type)
+  "TYPE, just made, with its ANCESTORS."
+  (let ((parent (struct-type-parent type)))
+    (setf (struct-type-ancestors type)
+	  (concatenate 'simple-vector (and parent (struct-type-ancestors parent)) (list type)))
+    type))
 
 (defun subtype-p (type ancestor)
   (loop for ty = type then (struct-type-parent ty)
@@ -372,17 +381,18 @@ numbers of arguments."
       (setq immutables (cons index immutables))))
   (let* ((parent (and (truthy parent-type) parent-type))
 	 (count (+ init-field-count auto-field-count))
-	 (type (%make-struct-type
-		:name name :parent parent :field-count count
-		:init-field-count init-field-count :auto-field-count auto-field-count
-		:auto-value auto-v
-		:total (+ count (if parent (struct-type-total parent) 0))
-		:properties (if parent (struct-type-properties parent) '())
-		:immutables immutables
-		:inspector inspector
-		:guard (and (truthy guard) guard)
-		:constructor-name (and (truthy constructor-name) constructor-name)
-		:proc-spec (and (truthy proc-spec) proc-spec))))
+	 (type (with-ancestors
+		(%make-struct-type
+		 :name name :parent parent :field-count count
+		 :init-field-count init-field-count :auto-field-count auto-field-count
+		 :auto-value auto-v
+		 :total (+ count (if parent (struct-type-total parent) 0))
+		 :properties (if parent (struct-type-properties parent) '())
+		 :immutables immutables
+		 :inspector inspector
+		 :guard (and (truthy guard) guard)
+		 :constructor-name (and (truthy constructor-name) constructor-name)
+		 :proc-spec (and (truthy proc-spec) proc-spec)))))
     (multiple-value-bind (accessor mutator) (general-field-procedures type)
       ;; known as this type's before the properties' guards get them: a
       ;; guard may make field accessors of them (kw.rkt's

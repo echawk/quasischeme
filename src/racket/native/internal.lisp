@@ -31,11 +31,12 @@
 			      (mask-immutables n (cdr fields))
 			      (loop for f across fields for i from 0
 				    when (symbol-named-p (if (consp f) (car f) f) "immutable") collect i))))
-	 (%make-struct-type :name name :parent parent :field-count n
+	 (with-ancestors
+	  (%make-struct-type :name name :parent parent :field-count n
 			    :init-field-count n :auto-field-count 0 :auto-value qs:false
 			    :total (+ n (if parent (struct-type-total parent) 0))
 			    :properties (if parent (struct-type-properties parent) '())
-			    :immutables immutables :inspector (current-inspector*)))))
+			    :immutables immutables :inspector (current-inspector*))))))
   ("make-record-constructor-descriptor" (rtd parent-rcd protocol)
    (declare (ignore parent-rcd protocol))
    rtd)

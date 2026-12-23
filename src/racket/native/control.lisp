@@ -64,8 +64,9 @@
   (if (eq set qs:false) (current-marks) (qs-r6rs::mark-set-marks set)))
 
 (defun first-mark (key &optional (marks (current-marks)) (none qs:false))
-  (let ((m (find key marks :key #'cadr :test #'eq)))
-    (if m (cddr m) none)))
+  (dolist (m marks none)
+    (declare (type cons m))
+    (when (eq (cadr m) key) (return (cddr m)))))
 
 (defnative "current-continuation-marks" (&optional prompt-tag) (:rumble "current-continuation-marks" :leaf t)
   (declare (ignore prompt-tag))
@@ -207,11 +208,11 @@ blocks it until it is (FUTURE-BLOCK), as Racket CS's futures block.")
 (defun make-parameter* (value &optional guard name)
   (let* ((data (make-parameter-data (list value) guard name))
 	 (p (lambda (&optional (new nil new-p))
-	      (if new-p
-		  (progn (setf (car (parameter-cell data))
-			       (if (parameter-data-guard data) (funcall (parameter-data-guard data) new) new))
-			 *void*)
-		  (car (parameter-cell data))))))
+	      (cond ((not new-p) (car (parameter-cell data)))
+		    ((eq new '%data) data)
+		    (t (setf (car (parameter-cell data))
+			     (if (parameter-data-guard data) (funcall (parameter-data-guard data) new) new))
+		       *void*)))))
     (setf (gethash p *parameters*) data)
     p))
 
@@ -219,8 +220,16 @@ blocks it until it is (FUTURE-BLOCK), as Racket CS's futures block.")
   (declare (ignore realm))
   (make-parameter* value (and (truthy guard) guard) name))
 
+#+sbcl
+(defvar *parameter-code* (sb-kernel:%fun-fun (make-parameter* nil))
+  "The code all MAKE-PARAMETER*'s closures share, which tells one from
+another procedure without looking in *PARAMETERS*.")
+
 (defun parameter-data-of (p)
   "P's parameter data: P's own, or what P chaperones' (procedures.lisp)."
+  #+sbcl
+  (when (and (functionp p) (eq (sb-kernel:%fun-fun p) *parameter-code*))
+    (return-from parameter-data-of (funcall p '%data)))
   (loop for x = p then (impersonation-of i)
 	for data = (gethash x *parameters*)
 	for i = (and (not data) (impersonation x))

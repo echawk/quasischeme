@@ -192,8 +192,10 @@ lower case, as Racket's string-foldcase does)."
       (when (> (+ dest-start (- end start)) dest-length)
 	(racket-error who "not enough room in target ~A~%  target length: ~D~%  needed length: ~D"
 		      kind dest-length (+ dest-start (- end start))))
-      (replace dest (if (eq dest src) (subseq src start end) src)
-	       :start1 dest-start :start2 (if (eq dest src) 0 start) :end2 (if (eq dest src) (- end start) end))
+      (cond ((eq dest src) (replace dest (subseq src start end) :start1 dest-start))
+	    ((and (simple-vector-p dest) (simple-vector-p src))
+	     (replace (the simple-vector dest) (the simple-vector src) :start1 dest-start :start2 start :end2 end))
+	    (t (replace dest src :start1 dest-start :start2 start :end2 end)))
       *void*)))
 
 (defnative "string-copy!" (dest dest-start src &optional src-start src-end) (:leaf t)
