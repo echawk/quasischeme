@@ -12,6 +12,7 @@
 #   quasischeme   bin/quasischeme (build it first: make -C contrib/cli)
 #   chez-akku      Chez Scheme with Akku's akku-r7rs libraries; set
 #                  CHEZ_LIBDIRS to a .akku/lib containing them
+#   chez-native    Chez Scheme with its own procedures (bench/chez-native)
 #   gauche-local   Gauche without SLIB
 #   quasischeme-r6rs, -r5rs, -chez, -guile, -racket
 #                  bin/quasischeme's other modes on the same programs;

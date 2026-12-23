@@ -1,0 +1,314 @@
+{
+ "bglstone/bague": {
+  "chez": 0.855609566,
+  "quasischeme": 2.112814
+ },
+ "bglstone/beval": {
+  "chez": 0.635425073,
+  "quasischeme": 3.721817
+ },
+ "bglstone/boyer": {
+  "chez": 1.897648657,
+  "quasischeme": 1.318528
+ },
+ "bglstone/conform": {
+  "chez": 1.037962716,
+  "quasischeme": 1.487009
+ },
+ "bglstone/earley": {
+  "chez": 0.391062027,
+  "quasischeme": 0.394557
+ },
+ "bglstone/fft": {
+  "chez": 5.755343616,
+  "quasischeme": 3.851264
+ },
+ "bglstone/fib": {
+  "chez": 1.407831562,
+  "quasischeme": 1.771813
+ },
+ "bglstone/leval": {
+  "chez": 0.316050936,
+  "quasischeme": 0.612908
+ },
+ "bglstone/mbrot": {
+  "chez": 10.105588882,
+  "quasischeme": 5.846352
+ },
+ "bglstone/peval": {
+  "chez": 0.60772191,
+  "quasischeme": 1.01962
+ },
+ "bglstone/puzzle": {
+  "chez": 2.991243162,
+  "quasischeme": 3.96184
+ },
+ "bglstone/qsort": {
+  "chez": 10.191834292,
+  "quasischeme": 9.514806
+ },
+ "bglstone/queens": {
+  "chez": 0.723712403,
+  "quasischeme": 1.269772
+ },
+ "bglstone/sieve": {
+  "chez": 0.635516138,
+  "quasischeme": 0.631188
+ },
+ "bglstone/traverse": {
+  "chez": 2.350281623,
+  "quasischeme": 1.876374
+ },
+ "chicken/binarytrees": {
+  "chez": 0.001810397,
+  "quasischeme": 0.003877
+ },
+ "chicken/boyer": {
+  "chez": 0.00228045,
+  "quasischeme": 0.003302
+ },
+ "chicken/browse": {
+  "chez": 0.003769634,
+  "quasischeme": 0.007267
+ },
+ "chicken/conform": {
+  "chez": 0.003134913,
+  "quasischeme": 0.004558
+ },
+ "chicken/cpstak": {
+  "chez": 0.024617823,
+  "quasischeme": 0.041042
+ },
+ "chicken/ctak": {
+  "chez": 0.006063653,
+  "quasischeme": 0.031706
+ },
+ "chicken/dderiv": {
+  "chez": 0.00527267,
+  "quasischeme": 0.017009
+ },
+ "chicken/deriv": {
+  "chez": 0.00431338,
+  "quasischeme": 0.00941
+ },
+ "chicken/destructive": {
+  "chez": 0.004241166,
+  "quasischeme": 0.010832
+ },
+ "chicken/dfa": {
+  "chez": 0.015825393,
+  "quasischeme": 0.02238
+ },
+ "chicken/div-iter": {
+  "chez": 0.003400237,
+  "quasischeme": 0.004799
+ },
+ "chicken/div-rec": {
+  "chez": 0.004664485,
+  "quasischeme": 0.007147
+ },
+ "chicken/dynamic": {
+  "chez": 0.003098589,
+  "quasischeme": 0.005678
+ },
+ "chicken/earley": {
+  "chez": 0.001408909,
+  "quasischeme": 0.00147
+ },
+ "chicken/fannkuch": {
+  "chez": 0.201915017,
+  "quasischeme": 0.152683
+ },
+ "chicken/fft": {
+  "chez": 0.002510712,
+  "quasischeme": 0.001607
+ },
+ "chicken/fib": {
+  "chez": 0.004735883,
+  "quasischeme": 0.006368
+ },
+ "chicken/fibc": {
+  "chez": 0.041510102,
+  "quasischeme": 0.152129
+ },
+ "chicken/fibfp": {
+  "chez": 0.016675437,
+  "quasischeme": 0.010905
+ },
+ "chicken/fread": {
+  "chez": 0.01429287,
+  "quasischeme": 0.030107
+ },
+ "chicken/gcbench": {
+  "chez": 0.117645762,
+  "quasischeme": 0.174734
+ },
+ "chicken/gold": {
+  "chez": 0.410112786,
+  "quasischeme": 0.23576
+ },
+ "chicken/gold2": {
+  "chez": 0.407226986,
+  "quasischeme": 0.235056
+ },
+ "chicken/graphs": {
+  "chez": 0.042382283,
+  "quasischeme": 0.054484
+ },
+ "chicken/hanoi": {
+  "chez": 0.013036128,
+  "quasischeme": 0.015936
+ },
+ "chicken/integ": {
+  "chez": 0.279685625,
+  "quasischeme": 0.322987
+ },
+ "chicken/integ2": {
+  "chez": 0.261627346,
+  "quasischeme": 0.312868
+ },
+ "chicken/kanren": {
+  "chez": 0.539146942,
+  "quasischeme": 0.714514
+ },
+ "chicken/kernwyk-ackermann": {
+  "chez": 0.064687765,
+  "quasischeme": 0.131237
+ },
+ "chicken/kernwyk-array": {
+  "chez": 0.492656597,
+  "quasischeme": 0.211879
+ },
+ "chicken/kernwyk-cat": {
+  "chez": 0.011838171,
+  "quasischeme": 0.017215
+ },
+ "chicken/kernwyk-string": {
+  "chez": 1.079716427,
+  "quasischeme": 0.429503
+ },
+ "chicken/kernwyk-sum": {
+  "chez": 0.041988608,
+  "quasischeme": 0.036961
+ },
+ "chicken/kernwyk-wc": {
+  "chez": 0.007416503,
+  "quasischeme": 0.007069
+ },
+ "chicken/lattice": {
+  "chez": 0.305693896,
+  "quasischeme": 0.326079
+ },
+ "chicken/matrix": {
+  "chez": 0.137651135,
+  "quasischeme": 0.269923
+ },
+ "chicken/maze": {
+  "chez": 0.003478936,
+  "quasischeme": 0.003741
+ },
+ "chicken/mazefun": {
+  "chez": 0.097382295,
+  "quasischeme": 0.111408
+ },
+ "chicken/mbrot": {
+  "chez": 0.004964054,
+  "quasischeme": 0.000582
+ },
+ "chicken/nboyer": {
+  "chez": 0.132874505,
+  "quasischeme": 0.139987
+ },
+ "chicken/nestedloop": {
+  "chez": 0.120901723,
+  "quasischeme": 0.094198
+ },
+ "chicken/nfa": {
+  "chez": 0.014026007,
+  "quasischeme": 0.032353
+ },
+ "chicken/nqueens": {
+  "chez": 0.002936087,
+  "quasischeme": 0.003527
+ },
+ "chicken/ntakl": {
+  "chez": 0.008015298,
+  "quasischeme": 0.004641
+ },
+ "chicken/nucleic2": {
+  "chez": 0.332982879,
+  "quasischeme": 0.428451
+ },
+ "chicken/paraffins": {
+  "chez": 0.173308368,
+  "quasischeme": 0.089398
+ },
+ "chicken/parsing": {
+  "chez": 0.091526226,
+  "quasischeme": 0.066581
+ },
+ "chicken/pnpoly": {
+  "chez": 0.174428041,
+  "quasischeme": 0.095026
+ },
+ "chicken/primes": {
+  "chez": 0.010732217,
+  "quasischeme": 0.010153
+ },
+ "chicken/puzzle": {
+  "chez": 0.001871717,
+  "quasischeme": 0.002167
+ },
+ "chicken/ray": {
+  "chez": 0.038115614,
+  "quasischeme": 0.038456
+ },
+ "chicken/rho3rec": {
+  "chez": 3.462723121,
+  "quasischeme": 2.60153
+ },
+ "chicken/sboyer": {
+  "chez": 0.080155148,
+  "quasischeme": 0.093916
+ },
+ "chicken/scheme": {
+  "chez": 0.000975092,
+  "quasischeme": 0.001432
+ },
+ "chicken/sieves-eratosthenes": {
+  "chez": 0.154797952,
+  "quasischeme": 0.134923
+ },
+ "chicken/simplex": {
+  "chez": 0.016441458,
+  "quasischeme": 0.016585
+ },
+ "chicken/sort1": {
+  "chez": 0.31628557,
+  "quasischeme": 0.416726
+ },
+ "chicken/tak": {
+  "chez": 0.008621509,
+  "quasischeme": 0.01475
+ },
+ "chicken/takl": {
+  "chez": 0.008985821,
+  "quasischeme": null
+ },
+ "chicken/takr": {
+  "chez": 0.033421419,
+  "quasischeme": 0.016464
+ },
+ "chicken/traverse": {
+  "chez": 0.019881461,
+  "quasischeme": 0.016008
+ },
+ "chicken/travinit": {
+  "chez": 0.002067669,
+  "quasischeme": 0.001902
+ },
+ "chicken/triangl": {
+  "chez": 0.036924031,
+  "quasischeme": 0.030416
+ }
+}

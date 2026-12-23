@@ -43,6 +43,7 @@ import sys
 
 LABELS = {
     "ChezAkku": "Chez Scheme",
+    "ChezNative": "Chez Scheme (its own procedures)",
     "Quasischeme": "Quasischeme",
     "QuasischemeR6RS": "Quasischeme `--r6rs`",
     "QuasischemeR5RS": "Quasischeme `--r5rs`",

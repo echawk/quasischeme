@@ -9,11 +9,12 @@ The aim throughout is to make the output faster by *adding*
 declarations and knowledge, not by restructuring the code into
 something unrecognizable.
 
-Where speed stands (2026-10-26): ecraven's r7rs-benchmarks (bench/)
-run at 1.41× Chez Scheme's time as a geometric mean, with full
-continuations, measured side by side on one machine against Chez with
-its native procedures (the older 1.37×, bench/RESULTS.md, was against
-Chez with Akku's R7RS libraries). "Summary", at the end, lists what is
+Where speed stands (2026-12-23): ecraven's r7rs-benchmarks (bench/)
+run at 1.14× Chez Scheme's time as a geometric mean, with full
+continuations, measured side by side on one x86-64 machine against Chez
+with its native procedures (1.41× on 2026-10-26, on another machine; the
+0.96× in bench/RESULTS.md's first tables is on an M4 against Chez with
+Akku's R7RS libraries, which are slower than its own procedures). "Summary", at the end, lists what is
 done and what isn't.
 
 ## What the translator does now

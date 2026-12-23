@@ -123,6 +123,175 @@ compilation is outside the timed loop.
 Reproduce with `bench/run.sh quasischeme quasischeme-guile
 quasischeme-racket racket-base chez-akku guile gauche-local chibi`.
 
+## On x86-64, against Chez's own procedures (December 2026)
+
+An x86-64 Linux machine (Xeon at 2.1 GHz), 2026-12-23, SBCL 2.6.10, Chez
+Scheme 10.5.0-pre (Racket 9.3's) at `--optimize-level 2`: each program run
+in turn on the two, the better of two runs. Chez runs with
+`bench/chez-native`, so nothing comes between a program and Chez's own
+procedures. The tables above are from another machine and from Chez with
+Akku's libraries, so aren't comparable.
+
+| suite | programs | geometric mean vs Chez Scheme | median | ≤ 1× | > 2× |
+|---|---:|---:|---:|---:|---:|
+| r7rs-benchmarks | 57 | 1.14× (1.18× without `mbrot`) | 1.25× | 21 | 7 |
+| chicken-benchmarks | 62 | 1.12× | 1.17× | 22 | 9 |
+| bglstone | 15 | 1.28× | 1.26× | 6 | 2 |
+
+Farthest behind: capturing continuations (`ctak` 5.4×, `fibc` 3.8×), an
+evaluator made of closures (`beval` 5.9×), deep recursion (`ack` 4.0×,
+`divrec` 2.2×), and `map` with a procedure that may capture (`deriv`,
+`dderiv`, 2.1-3.2×). Farthest ahead: floating-point (`mbrot` 0.14×, `fft`,
+`pnpoly`), arrays and loops.
+
+`read0` tests an R7RS reader and isn't counted: Chez stops on it, and
+Quasischeme fails two of its checks (`a\Bc` and `(1 2 3 .c)`). `takl` of chicken-benchmarks has variables named `18l`, which
+R7RS mode reads as a bad number.
+
+| benchmark | Chez Scheme | Quasischeme |
+|---|---:|---:|
+| ack | 2.23 | 9.01 (4.04×) |
+| array1 | 5.12 | 2.67 (0.52×) |
+| browse | 1.18 | 2.53 (2.15×) |
+| bv2string | 0.94 | 1.20 (1.27×) |
+| cat | 1.84 | 2.67 (1.45×) |
+| chudnovsky | 0.18 | 0.11 (0.60×) |
+| compiler | 2.02 | 3.69 (1.83×) |
+| conform | 1.82 | 2.60 (1.43×) |
+| cpstak | 3.31 | 4.53 (1.37×) |
+| ctak | 0.50 | 2.71 (5.41×) |
+| deriv | 0.97 | 2.01 (2.07×) |
+| destruc | 1.99 | 1.99 (1.00×) |
+| diviter | 1.71 | 2.15 (1.26×) |
+| divrec | 2.08 | 4.56 (2.20×) |
+| dynamic | 1.98 | 3.40 (1.71×) |
+| earley | 3.44 | 2.11 (0.62×) |
+| equal | 0.53 | 0.92 (1.74×) |
+| fft | 1.71 | 1.14 (0.67×) |
+| fib | 2.93 | 3.96 (1.35×) |
+| fibc | 0.42 | 1.60 (3.76×) |
+| fibfp | 2.05 | 2.17 (1.06×) |
+| gcbench | 0.76 | 0.94 (1.24×) |
+| graphs | 1.80 | 2.40 (1.33×) |
+| lattice | 2.72 | 3.24 (1.19×) |
+| matrix | 1.17 | 2.50 (2.13×) |
+| maze | 0.73 | 1.03 (1.41×) |
+| mazefun | 2.05 | 2.31 (1.13×) |
+| mbrot | 4.64 | 0.64 (0.14×) |
+| mbrotZ | 4.11 | 5.62 (1.37×) |
+| mperm | 8.35 | 5.71 (0.68×) |
+| nboyer | 1.92 | 1.88 (0.98×) |
+| nqueens | 5.29 | 6.62 (1.25×) |
+| ntakl | 3.44 | 2.04 (0.59×) |
+| nucleic | 1.68 | 2.14 (1.28×) |
+| paraffins | 5.73 | 4.68 (0.82×) |
+| parsing | 2.51 | 1.93 (0.77×) |
+| peval | 1.76 | 2.54 (1.45×) |
+| pi | 0.40 | 0.20 (0.50×) |
+| pnpoly | 3.66 | 2.27 (0.62×) |
+| primes | 0.73 | 1.14 (1.56×) |
+| puzzle | 2.06 | 2.37 (1.15×) |
+| quicksort | 3.78 | 4.99 (1.32×) |
+| ray | 1.99 | 1.94 (0.97×) |
+| read1 | 0.71 | 1.32 (1.85×) |
+| sboyer | 0.91 | 0.86 (0.94×) |
+| scheme | 2.16 | 4.05 (1.87×) |
+| simplex | 1.85 | 1.93 (1.05×) |
+| slatex | 1.80 | 2.93 (1.62×) |
+| string | 2.03 | 1.44 (0.71×) |
+| sum | 2.78 | 4.67 (1.68×) |
+| sum1 | 0.92 | 0.84 (0.91×) |
+| sumfp | 3.45 | 2.44 (0.71×) |
+| tail | 2.33 | 0.73 (0.31×) |
+| tak | 1.45 | 2.03 (1.40×) |
+| takl | 3.50 | 2.49 (0.71×) |
+| triangl | 2.01 | 1.67 (0.83×) |
+| wc | 1.57 | 1.63 (1.04×) |
+
+| program | Chez Scheme (ms) | Quasischeme (ms) | ratio |
+|---|---:|---:|---:|
+| bglstone/beval | 635.425 | 3721.817 | 5.86x |
+| chicken/ctak | 6.064 | 31.706 | 5.23x |
+| chicken/fibc | 41.510 | 152.129 | 3.66x |
+| chicken/dderiv | 5.273 | 17.009 | 3.23x |
+| chicken/destructive | 4.241 | 10.832 | 2.55x |
+| bglstone/bague | 855.610 | 2112.814 | 2.47x |
+| chicken/nfa | 14.026 | 32.353 | 2.31x |
+| chicken/deriv | 4.313 | 9.410 | 2.18x |
+| chicken/binarytrees | 1.810 | 3.877 | 2.14x |
+| chicken/fread | 14.293 | 30.107 | 2.11x |
+| chicken/kernwyk-ackermann | 64.688 | 131.237 | 2.03x |
+| chicken/matrix | 137.651 | 269.923 | 1.96x |
+| bglstone/leval | 316.051 | 612.908 | 1.94x |
+| chicken/browse | 3.770 | 7.267 | 1.93x |
+| chicken/dynamic | 3.099 | 5.678 | 1.83x |
+| bglstone/queens | 723.712 | 1269.772 | 1.75x |
+| chicken/tak | 8.622 | 14.750 | 1.71x |
+| bglstone/peval | 607.722 | 1019.620 | 1.68x |
+| chicken/cpstak | 24.618 | 41.042 | 1.67x |
+| chicken/div-rec | 4.664 | 7.147 | 1.53x |
+| chicken/gcbench | 117.646 | 174.734 | 1.49x |
+| chicken/scheme | 0.975 | 1.432 | 1.47x |
+| chicken/kernwyk-cat | 11.838 | 17.215 | 1.45x |
+| chicken/conform | 3.135 | 4.558 | 1.45x |
+| chicken/boyer | 2.280 | 3.302 | 1.45x |
+| bglstone/conform | 1037.963 | 1487.009 | 1.43x |
+| chicken/dfa | 15.825 | 22.380 | 1.41x |
+| chicken/div-iter | 3.400 | 4.799 | 1.41x |
+| chicken/fib | 4.736 | 6.368 | 1.34x |
+| chicken/kanren | 539.147 | 714.514 | 1.33x |
+| bglstone/puzzle | 2991.243 | 3961.840 | 1.32x |
+| chicken/sort1 | 316.286 | 416.726 | 1.32x |
+| chicken/nucleic2 | 332.983 | 428.451 | 1.29x |
+| chicken/graphs | 42.382 | 54.484 | 1.29x |
+| bglstone/fib | 1407.832 | 1771.813 | 1.26x |
+| chicken/hanoi | 13.036 | 15.936 | 1.22x |
+| chicken/nqueens | 2.936 | 3.527 | 1.20x |
+| chicken/integ2 | 261.627 | 312.868 | 1.20x |
+| chicken/sboyer | 80.155 | 93.916 | 1.17x |
+| chicken/puzzle | 1.872 | 2.167 | 1.16x |
+| chicken/integ | 279.686 | 322.987 | 1.15x |
+| chicken/mazefun | 97.382 | 111.408 | 1.14x |
+| chicken/maze | 3.479 | 3.741 | 1.08x |
+| chicken/lattice | 305.694 | 326.079 | 1.07x |
+| chicken/nboyer | 132.875 | 139.987 | 1.05x |
+| chicken/earley | 1.409 | 1.470 | 1.04x |
+| bglstone/earley | 391.062 | 394.557 | 1.01x |
+| chicken/ray | 38.116 | 38.456 | 1.01x |
+| chicken/simplex | 16.441 | 16.585 | 1.01x |
+| bglstone/sieve | 635.516 | 631.188 | 0.99x |
+| chicken/kernwyk-wc | 7.417 | 7.069 | 0.95x |
+| chicken/primes | 10.732 | 10.153 | 0.95x |
+| bglstone/qsort | 10191.834 | 9514.806 | 0.93x |
+| chicken/travinit | 2.068 | 1.902 | 0.92x |
+| chicken/kernwyk-sum | 41.989 | 36.961 | 0.88x |
+| chicken/sieves-eratosthenes | 154.798 | 134.923 | 0.87x |
+| chicken/triangl | 36.924 | 30.416 | 0.82x |
+| chicken/traverse | 19.881 | 16.008 | 0.81x |
+| bglstone/traverse | 2350.282 | 1876.374 | 0.80x |
+| chicken/nestedloop | 120.902 | 94.198 | 0.78x |
+| chicken/fannkuch | 201.915 | 152.683 | 0.76x |
+| chicken/rho3rec | 3462.723 | 2601.530 | 0.75x |
+| chicken/parsing | 91.526 | 66.581 | 0.73x |
+| bglstone/boyer | 1897.649 | 1318.528 | 0.69x |
+| bglstone/fft | 5755.344 | 3851.264 | 0.67x |
+| chicken/fibfp | 16.675 | 10.905 | 0.65x |
+| chicken/fft | 2.511 | 1.607 | 0.64x |
+| chicken/ntakl | 8.015 | 4.641 | 0.58x |
+| bglstone/mbrot | 10105.589 | 5846.352 | 0.58x |
+| chicken/gold2 | 407.227 | 235.056 | 0.58x |
+| chicken/gold | 410.113 | 235.760 | 0.57x |
+| chicken/pnpoly | 174.428 | 95.026 | 0.54x |
+| chicken/paraffins | 173.308 | 89.398 | 0.52x |
+| chicken/takr | 33.421 | 16.464 | 0.49x |
+| chicken/kernwyk-array | 492.657 | 211.879 | 0.43x |
+| chicken/kernwyk-string | 1079.716 | 429.503 | 0.40x |
+| chicken/mbrot | 4.964 | 0.582 | 0.12x |
+
+chicken: 62 programs, geometric mean 1.12x, median 1.17x, 22 at most 1x, 9 over 2x
+
+bglstone: 15 programs, geometric mean 1.28x, median 1.26x, 6 at most 1x, 2 over 2x
+
 ## History
 
 Late October 2026, from 1.37× Chez's time (full continuations) to the

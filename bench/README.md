@@ -18,7 +18,7 @@ and is used here under the BSD-style terms. Only `src/`, `inputs/`, the
 `outputs/` and a `.gitignore` for the results). ecraven's
 published results, graphs and HTML are not.
 
-**Local changes** to `bench` (the first four are marked `QUASISCHEME:`
+**Local changes** to `bench` (the first five are marked `QUASISCHEME:`
 there):
 
 - `quasischeme`, run as `bin/quasischeme prog.scm < input`; its
@@ -26,11 +26,34 @@ there):
 - `chez-akku`: Chez Scheme with Akku's `akku-r7rs` libraries on
   `CHEZ_LIBDIRS`, and no prelude. Chez 10 has no R7RS libraries of its
   own, and allows only one `import` per program.
+- `chez-native`: Chez Scheme with its own procedures under R7RS's names
+  (`chez-native/`, which needs nothing installed). Akku's libraries
+  redefine some of them, slower, so this is Chez at its best and the fairer
+  opponent.
 - `gauche-local`: Gauche without SLIB. The stock postlude imports SLIB
   only to get the version string.
 - `BENCH_TEMP` sets where the assembled programs go (default
   `/tmp/r7rs-benchmarks`), and `CHEZ_LIBDIRS` replaces a hard-coded
   path.
+
+## Other suites
+
+`suites.py` times two more suites on Quasischeme and on Chez with its own
+procedures, fetched at a fixed commit: Mario Goulart's
+[chicken-benchmarks](https://github.com/mario-goulart/chicken-benchmarks)
+(62 programs of its 69) and Manuel Serrano's
+[bglstone](https://github.com/manuel-serrano/bglstone), Bigloo's (15 of its
+Gambit versions). The rest need files or forms of their own system's.
+`workloads.py` is Racket mode's comparison with Racket CS.
+
+```sh
+python3 bench/suites.py setup
+python3 bench/suites.py run --chez scheme     # suites-results.json
+python3 bench/suites.py table
+```
+
+Others looked at repeat r7rs-benchmarks' programs: Gambit's `bench/`, which
+it descends from, and pycket-bench.
 
 ## Running
 
