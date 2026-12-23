@@ -627,7 +627,7 @@ proportion (qs:limit-thread-stack-size)."
 
 #+linux
 (defvar *largest-nursery* +nursery-size+
-  "SBCL's own size for it, a twentieth of the heap: ADJUST-NURSERY's limit.")
+  "ADJUST-NURSERY's limit, SET-NURSERY's.")
 
 #+linux
 (defun adjust-nursery ()
@@ -641,20 +641,25 @@ no more often than it would have."
   "How much is allocated between collections: QUASISCHEME_NURSERY
 kilobytes, if set (small, a collection is frequent, to find what goes
 wrong across one: tests/fuzz/difftest.py's gc-stress), or else, on Linux,
-ADJUST-NURSERY's.  SBCL's 400 MB, of an 8 GB heap, is so much that most
+ADJUST-NURSERY's.  SBCL's 200 MB, of a 4 GB heap, is so much that most
 programs end before the first collection, each page they allocate being
 a page fault, which zeroes it (2 microseconds for 4 KB) and isn't in the
 processor's cache: a third of the time of programs that allocate
 steadily.  And the heap is made of 2 MB pages where the kernel leaves
 that to the program (transparent huge pages, madvise).  On macOS a
-smaller nursery cost more than it saved (docs/optimizations.md)."
+smaller nursery cost more than it saved (docs/optimizations.md), so it's
+always the largest there: 400 MB, or a tenth of the heap if that's less."
   (let ((kb (ignore-errors (parse-integer (uiop:getenv "QUASISCHEME_NURSERY")))))
     #+sbcl
     (cond ((and kb (plusp kb))
 	   (setf (sb-ext:bytes-consed-between-gcs) (* kb 1024)))
-	  #+linux
-	  (t (setf *largest-nursery* (max +nursery-size+ (sb-ext:bytes-consed-between-gcs)))
+	  (t (let ((largest (max (sb-ext:bytes-consed-between-gcs)
+				 (min 400000000 (floor (sb-ext:dynamic-space-size) 10)))))
+	       #-linux (setf (sb-ext:bytes-consed-between-gcs) largest)
+	       #+linux (setf *largest-nursery* (max +nursery-size+ largest)))
+	     #+linux
 	     (pushnew 'adjust-nursery sb-ext:*after-gc-hooks*)
+	     #+linux
 	     (adjust-nursery)))
     #+(and sbcl linux)
     (sb-alien:alien-funcall

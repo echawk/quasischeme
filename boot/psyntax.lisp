@@ -4,7 +4,7 @@
 ;;;; it reproduces itself.  Run by boot/psyntax.sh, from the repository
 ;;;; root:
 ;;;;
-;;;;   sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+;;;;   sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
 ;;;;        --script boot/psyntax.lisp SEED
 ;;;;
 ;;;; SEED is a psyntax image (.pp) built from these sources.  Stage N

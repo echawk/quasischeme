@@ -75,7 +75,7 @@ the same for one expression (docs/repl.md).
 ## Sizes and the runtime options
 
 The executable is 140 MB (Racket: 200 MB for `racket/base`, 500 MB for
-`#lang racket`).  It keeps the heap limit of `bin/quasischeme` (8 GB, see
+`#lang racket`).  It keeps the heap limit of `bin/quasischeme` (4 GB, see
 `contrib/cli/Makefile`) and its 256 MB main-thread control stack: SBCL
 saves the thread stack size with the image (UIOP saves the runtime's
 options), and by the time of the build `limit-thread-stacks` had lowered it

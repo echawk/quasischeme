@@ -1010,11 +1010,29 @@ with it, and 7% more time.")
 2.6.9 can fail without it (\"full call to DATA-VECTOR-REF\", a bug) on
 code it compiles with it, so a compile that fails is tried again so.")
 
+;;; SBCL promotes what's live at a collection, and collects older
+;;; generations seldom: a session that compiles a lot (412 libraries, one
+;;; after another) had 900 MB in use with 200 live, and ran out of a 1 GB
+;;; heap in the middle of the next compilation.
+#+sbcl
+(progn
+  (sb-ext:defglobal *live-after-full-collection* 0)
+  (declaim (type unsigned-byte *live-after-full-collection*))
+  (defun make-room-to-compile ()
+    "Collect everything if two fifths of the heap is in use, much of it
+likely garbage: half as much again as was live the last time."
+    (let ((usage (sb-kernel:dynamic-usage)))
+      (when (and (> (* 5 usage) (* 2 (sb-ext:dynamic-space-size)))
+		 (> (* 2 usage) (* 3 *live-after-full-collection*)))
+	(sb-ext:gc :full t)
+	(setf *live-after-full-collection* (sb-kernel:dynamic-usage))))))
+
 (defun call-with-size-policy (size thunk &optional (limit *constraint-propagation-limit*))
   "Call THUNK, which compiles code whose biggest form is SIZE conses:
 without SBCL's constraint propagation if that's past LIMIT (and not
 *FORCE-CONSTRAINT-PROPAGATION*).  The code is as correct, its types less
 well known."
+  #+sbcl (make-room-to-compile)
   #+sbcl (if (and (> size limit) (not *force-constraint-propagation*))
 	     (let ((sb-c::*constraint-propagate* nil)) (funcall thunk))
 	     (funcall thunk))
@@ -1424,9 +1442,11 @@ the command line and exits; DROP-LAST skips it.)"
 	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
 				      (if (,op a b) t qs:false)
 				      :call)))
-    ,@(loop for (name op op=) in '(("flmin" < <=) ("flmax" > >=))
+    ;; (the second of equal ones, as Chez and Racket have it, and a NaN if
+    ;; either is one: SBCL takes (>= A B) to follow from (NOT (< A B)))
+    ,@(loop for (name op) in '(("flmin" <) ("flmax" >))
 	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
-				      (cond ((,op b a) b) ((,op= a b) a) (t (the double-float :call)))	; a NaN
+				      (if (or (,op a b) (/= a a)) a b)
 				      (the double-float :call))))
     ("flonum?" (a) (if (typep a 'double-float) t qs:false))
     ;; vectors of flonums: SRFI 4's f64vectors, which are Chez's and Racket's

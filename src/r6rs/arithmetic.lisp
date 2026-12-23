@@ -274,13 +274,14 @@
 (def-fl "flnan?" (x) (bool (qs:nan-p x)))
 
 (defun fl-extreme (pred x more)
+  "The second of equal ones, as in Chez and Racket (0.0 and -0.0)."
   (if (or (qs:nan-p x) (some #'qs:nan-p more))
       qs::+nan+
-      (reduce (lambda (a b) (if (funcall pred b a) b a)) more :initial-value x)))
+      (reduce (lambda (a b) (if (funcall pred a b) a b)) more :initial-value x)))
 (def-fl "flmax" (x &rest more) (dolist (m more) (check-fl "flmax" m)) (fl-extreme #'> x more))
 (def-fl "flmin" (x &rest more) (dolist (m more) (check-fl "flmin" m)) (fl-extreme #'< x more))
 
-(defprim "fl+" (&rest xs) (dolist (x xs) (check-fl "fl+" x)) (ieee (reduce #'+ xs :initial-value 0d0)))
+(defprim "fl+" (&rest xs) (dolist (x xs) (check-fl "fl+" x)) (ieee (if xs (reduce #'+ xs) 0d0)))	; -0.0's sum is -0.0
 (defprim "fl*" (&rest xs) (dolist (x xs) (check-fl "fl*" x)) (ieee (reduce #'* xs :initial-value 1d0)))
 (defprim "fl-" (x &rest xs)
   (check-fl "fl-" x) (dolist (y xs) (check-fl "fl-" y))

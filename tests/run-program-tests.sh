@@ -44,7 +44,7 @@ for name in $names; do
   printf '%s[%d/%d]%s %-22s ' "$dim" "$i" "$total" "$off" "$name"
   case $name in
     *.scm) set -- "$ps" --quicklisp -L "$dir/lib" "$dir/$name" ;;
-    *.lisp) set -- "$sbcl" --dynamic-space-size 4GB --control-stack-size 500MB --script "$dir/$name" ;;
+    *.lisp) set -- "$sbcl" --dynamic-space-size 1GB --control-stack-size 64MB --script "$dir/$name" ;;
     *) set -- false ;;
   esac
   if [ ! -f "$dir/$name" ]; then

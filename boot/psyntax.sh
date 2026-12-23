@@ -110,7 +110,7 @@ if [ -z "$seed" ]; then
 fi
 
 printf 'Rebuilding psyntax on Quasischeme until it reproduces itself ... '
-if ! "$SBCL" --dynamic-space-size 4GB --control-stack-size 500MB \
+if ! "$SBCL" --dynamic-space-size 1GB --control-stack-size 64MB \
      --script boot/psyntax.lisp "$seed" >"$build/quasischeme.log" 2>&1; then
     echo "failed; see $build/quasischeme.log"
     exit 1

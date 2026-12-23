@@ -3,7 +3,7 @@
 ;;;; Tests for the Scheme <-> Common Lisp bridge (src/interop.lisp,
 ;;;; src/api.lisp, src/asdf.lisp; docs/interop.md).
 ;;;;
-;;;;   sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+;;;;   sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
 ;;;;        --script tests/run-interop-tests.lisp [-v]
 ;;;;
 ;;;; Self-contained: the Lisp library Scheme imports is defined here, the

@@ -1,6 +1,6 @@
 ;;; Common Lisp using Scheme.
 ;;;
-;;;   sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+;;;   sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
 ;;;        --load examples/lisp-uses-scheme.lisp
 ;;;
 ;;; (asdf:load-system :r7rs) -- or :r6rs, :r5rs, all the same system,

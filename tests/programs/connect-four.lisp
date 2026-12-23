@@ -5,7 +5,7 @@
 ;;;; colors, and an evaluation function written in Lisp that the Scheme
 ;;;; search calls at every leaf.
 ;;;;
-;;;;   sbcl --dynamic-space-size 4GB --control-stack-size 500MB \
+;;;;   sbcl --dynamic-space-size 1GB --control-stack-size 64MB \
 ;;;;        --script tests/programs/connect-four.lisp
 
 (load (merge-pathnames "harness.lisp" (or *load-truename* *load-pathname*)))

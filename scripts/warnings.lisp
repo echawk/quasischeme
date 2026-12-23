@@ -11,7 +11,7 @@
 ;;;; muffle themselves isn't seen.  SBCL only: the counts are of its
 ;;;; compiler's diagnostics.
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script scripts/warnings.lisp
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script scripts/warnings.lisp
 ;;;;
 ;;;; Output: a line for each warning, a tally for each file, and last
 ;;;;   Compiler warnings: W warnings, S style-warnings [sbcl-2.6.10-x86-64-linux]

@@ -5,7 +5,7 @@
 ;;;; (They were first written for the 1992 Dybvig/Hieb expander psyntax
 ;;;; replaced, and passed there too.)
 ;;;;
-;;;; Usage:  sbcl --dynamic-space-size 4GB --control-stack-size 500MB --script tests/run-syntax-case-tests.lisp
+;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-syntax-case-tests.lisp
 
 (require :asdf)
 
