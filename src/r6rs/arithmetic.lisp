@@ -81,8 +81,17 @@
   (check-range "bitwise-rotate-bit-field" start end) (rotate-bit-field* n start end count))
 (defprim "bitwise-reverse-bit-field" (n start end)
   (check-range "bitwise-reverse-bit-field" start end) (reverse-bit-field* n start end))
-(defprim "bitwise-arithmetic-shift" (n count) (ash n count))
-(defprim "bitwise-arithmetic-shift-left" (n count) (ash n count))
+(defun shift (n count)
+  "N shifted left by COUNT (right by minus it).  A result no memory holds
+is an ERROR, as it is in SBCL itself; other Lisps try to make it, and
+running out of memory isn't an ERROR a Scheme handler sees."
+  #-sbcl
+  (let ((limit (ash 1 #-abcl 36 #+abcl 30)))	; Java's BigInteger holds 2^31 bits
+    (when (and (> count limit) (/= n 0))
+      (error 'type-error :datum count :expected-type `(integer * ,limit))))
+  (ash n count))
+(defprim "bitwise-arithmetic-shift" (n count) (shift n count))
+(defprim "bitwise-arithmetic-shift-left" (n count) (shift n count))
 (defprim "bitwise-arithmetic-shift-right" (n count) (ash n (- count)))
 
 ;;; ------------------------------------------------------------------
@@ -248,10 +257,10 @@
   ;; two arguments, the usual case, without consing a list for APPLY
   `(defprim ,name (a b &rest more)
      (if (null more)
-	 (progn (check-fl ,name a) (check-fl ,name b) (bool (,op a b)))
+	 (progn (check-fl ,name a) (check-fl ,name b) (bool (qs::flonum-compare ,op a b)))
 	 (let ((all (list* a b more)))
 	   (dolist (x all) (check-fl ,name x))
-	   (bool (apply #',op all))))))
+	   (bool (and (notany #'qs:nan-p all) (apply #',op all)))))))
 (def-fl-compare "fl=?" =)
 (def-fl-compare "fl<?" <)
 (def-fl-compare "fl>?" >)
@@ -260,7 +269,7 @@
 
 (defun fl-finite-p (x) (not (or (qs:nan-p x) (qs:infinite-p x))))
 (def-fl "flinteger?" (x) (bool (and (fl-finite-p x) (= x (ffloor x)))))
-(def-fl "flzero?" (x) (bool (zerop x)))
+(def-fl "flzero?" (x) (bool (qs::scheme-zerop x)))
 (def-fl "flpositive?" (x) (bool (plusp x)))
 (def-fl "flnegative?" (x) (bool (minusp x)))
 (def-fl "flodd?" (x)

@@ -30,8 +30,26 @@
 (defun call-with-ieee-arithmetic (thunk)
   "Run THUNK with float traps off, so inexact arithmetic produces
 infinities and NaNs (R6RS 3.5, R7RS 6.2.4) instead of signalling."
-  (float-features:with-float-traps-masked t
-    (funcall thunk)))
+  #-abcl (float-features:with-float-traps-masked t
+	   (funcall thunk))
+  ;; float-features turns on, in ABCL, the traps it's asked to mask
+  #+abcl (let ((modes (ext:get-floating-point-modes)))
+	   (ext:set-floating-point-modes :traps '())
+	   (unwind-protect (funcall thunk)
+	     (apply #'ext:set-floating-point-modes modes))))
+
+#+ccl
+(defun ccl-float-traps-off ()
+  (ccl:set-fpu-mode :overflow nil :underflow nil :division-by-zero nil
+		    :invalid nil :inexact nil))
+
+;; CCL turns a hardware trap (CAR of a fixnum) into a Lisp error in a
+;; callback from its kernel, which starts with the float modes the thread
+;; had when it last left Lisp code called back so: the default ones, traps
+;; on, which stay on if a handler exits.  Turning them off in a callback
+;; that returns makes that the state the kernel keeps.
+#+ccl
+(ccl:defcallback ccl-float-traps-off-callback (:void) (ccl-float-traps-off))
 
 (defun disable-float-traps ()
   "Turn float traps off for the rest of this thread (the command-line
@@ -40,8 +58,9 @@ around a body, so this is per implementation."
   #+sbcl (sb-int:set-floating-point-modes :traps '())
   #+ecl (ext:trap-fpe t nil)
   #+abcl (ext:set-floating-point-modes :traps '())
-  #+ccl (ccl:set-fpu-mode :overflow nil :underflow nil :division-by-zero nil
-			  :invalid nil :inexact nil)
+  #+ccl (progn (ccl-float-traps-off)
+	       (ccl:ff-call ccl-float-traps-off-callback :void)
+	       (ccl-float-traps-off))
   t)
 
 ;; SBCL's runtime declares thread_control_stack_size as a C unsigned int.
@@ -86,13 +105,22 @@ deriv takes 12% fewer cycles, cpstak 16%)."
 ;;; ------------------------------------------------------------------
 ;;; Exactness and the numeric predicates
 
+(defun real-double (x)
+  "The real X as a double, an infinity past the largest one, as IEEE rounds
+it: CCL and ABCL signal an error there, whatever their float traps."
+  #-(or ccl abcl) (coerce x 'double-float)
+  #+(or ccl abcl) (if (and (rationalp x) (not (typep x 'fixnum))
+		 ;; halfway from the largest double to 2^1024, a tie going up
+		 (>= (abs x) (load-time-value (- (expt 2 1024) (expt 2 970)))))
+	    (if (minusp x) -inf+ +inf+)
+	    (coerce x 'double-float)))
+
 (defun inexact (x)
   "EXACT->INEXACT: double floats throughout."
   (typecase x
     (double-float x)
-    (real (coerce x 'double-float))
-    (complex (complex (coerce (realpart x) 'double-float)
-		      (coerce (imagpart x) 'double-float)))
+    (real (real-double x))
+    (complex (complex (real-double (realpart x)) (real-double (imagpart x))))
     (t (scheme-error "inexact: not a number: ~S" x))))
 
 (defun exact (x)
@@ -145,10 +173,9 @@ deriv takes 12% fewer cycles, cpstak 16%)."
 (defun arg (x)
   "Prepare an argument for a CL transcendental function, which would
 compute an exact one in single floats."
-  (cond ((rationalp x) (coerce x 'double-float))
+  (cond ((rationalp x) (real-double x))
 	((and (complexp x) (rationalp (realpart x)))
-	 (complex (coerce (realpart x) 'double-float)
-		  (coerce (imagpart x) 'double-float)))
+	 (complex (real-double (realpart x)) (real-double (imagpart x))))
 	(t x)))
 
 ;;; ------------------------------------------------------------------
@@ -185,6 +212,11 @@ compute an exact one in single floats."
 	((and (integerp x) (< x 0))
 	 (let ((r (scheme-sqrt (- x))))
 	   (if (integerp r) (complex 0 r) (dbl (sqrt (arg x))))))
+	;; the branch cut's side is the zero's sign, which ABCL's SQRT ignores
+	#+abcl
+	((and (complexp x) (floatp (imagpart x)) (zerop (imagpart x))
+	      (minusp (float-sign (imagpart x))) (minusp (realpart x)))
+	 (complex 0d0 (- (sqrt (- (float (realpart x) 1d0))))))
 	(t (dbl (sqrt (arg x))))))
 
 (defun scheme-exp (x) (if (eql x 0) 1 (dbl (exp (arg x)))))
@@ -212,7 +244,10 @@ compute an exact one in single floats."
 	(t (abs z))))
 
 (defun scheme-angle (z)
-  (if (and (rationalp z) (>= z 0)) 0 (dbl (phase (arg z)))))
+  (cond ((and (rationalp z) (>= z 0)) 0)
+	;; (ECL's PHASE of a negative real is minus this)
+	((and (realp z) (minusp z)) (coerce pi 'double-float))
+	(t (dbl (phase (arg z))))))
 
 (defun scheme-make-polar (magnitude angle)
   (if (eql angle 0) magnitude (* magnitude (cis (arg angle)))))
@@ -254,6 +289,9 @@ compute an exact one in single floats."
 			 (declare (double-float ar ai br bi))
 			 ,complex-form))
 		      ,@clauses
+		      ;; a bignum past the doubles (REAL-DOUBLE)
+		      #+(or ccl abcl) ((and (floatp a) (rationalp b)) (,op a (real-double b)))
+		      #+(or ccl abcl) ((and (rationalp a) (floatp b)) (,op (real-double a) b))
 		      (t (,op a b))))))
   (def-generic generic+ + (complex (+ ar br) (+ ai bi))
     ((and (realp a) (complexp b)) (complex (+ a (realpart b)) (imagpart b)))
@@ -303,6 +341,18 @@ compute an exact one in single floats."
 ;;; the flonum, an integer, is made exact, the division done exactly, and
 ;;; its result made inexact, as Racket's and Chez's are.
 
+;; ECL 26.5.5 and ABCL 1.9 make the least fixnum of its quotient by -1,
+;; which is a bignum: TRUNCATE, FLOOR and CEILING do, though not / or -.
+(declaim (inline exact-truncate exact-floor exact-ceiling))
+(macrolet ((def (name op)
+	     `(defun ,name (a b)
+		(if #+(or ecl abcl) (and (eql b -1) (integerp a)) #-(or ecl abcl) nil
+		    (values (- a) 0)
+		    (,op a b)))))
+  (def exact-truncate truncate)
+  (def exact-floor floor)
+  (def exact-ceiling ceiling))
+
 (defun integer-division (op a b)
   (flet ((exactly (x) (if (and (floatp x) (not (infinite-p x)) (not (nan-p x))) (rational x) x))
 	 (inexact (r)
@@ -337,15 +387,28 @@ compute an exact one in single floats."
 		       (if (and ,@(mapcar (lambda (v) `(typep ,v 'fixnum)) vars))
 			   ,(sublis (mapcar #'cons ',lambda-list vars) ',fixnums)
 			   ,(sublis (mapcar #'cons ',lambda-list vars) ',form))))))))
-  (def-integer-op scheme-quotient (a b) (integer-division #'truncate a b) (values (truncate a b)))
+  (def-integer-op scheme-quotient (a b) (integer-division #'exact-truncate a b) (values (exact-truncate a b)))
   (def-integer-op scheme-remainder (a b) (integer-division #'rem a b) (rem a b))
   (def-integer-op scheme-modulo (a b) (integer-division #'mod a b) (mod a b))
-  (def-integer-op scheme-zerop (a) (zerop a)))
+  (def-integer-op scheme-zerop (a) #-ccl (zerop a) #+ccl (and (zerop a) (not (nan-p a))) (zerop a)))
 
 ;;; Comparisons.  CL compares a rational with a float by converting the
 ;;; float to a rational, which fails for infinities and NaNs; Scheme
 ;;; says NaN compares false with everything and infinities are beyond
 ;;; every finite number.
+
+(defmacro flonum-compare (op a b)
+  "(OP A B), A and B variables holding flonums, false of a NaN.  CCL 1.13
+compiles =, < and <= so that they're true of one (x86's COMISD sets the
+flags of both equal and below), and > and >= right, so there it's asked
+with those."
+  #-ccl `(,op ,a ,b)
+  #+ccl (ecase op
+	  ((> >=) `(,op ,a ,b))
+	  (< `(> ,b ,a))
+	  (<= `(>= ,b ,a))
+	  (= `(and (>= ,a ,b) (>= ,b ,a)))
+	  (/= `(not (and (>= ,a ,b) (>= ,b ,a))))))
 
 (defun finite-stand-in (x other)
   "X if finite; for an infinity compared with OTHER, a finite number on
@@ -408,7 +471,7 @@ isn't compiled inline for."
 			 (list (list 'and (list 'typep x ''fixnum) (list 'typep y ''fixnum))
 			       (list ',op x y))
 			 (list (list 'and (list 'typep x ''double-float) (list 'typep y ''double-float))
-			       (list ',op x y))
+			       (list 'flonum-compare ',op x y))
 			 (list t (list 'compare2 '',op x y)))))))))
 
 (def-compare scheme= =)

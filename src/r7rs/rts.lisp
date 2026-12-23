@@ -79,14 +79,14 @@
 	 (when (zerop d) (scheme-error ,(format nil "~A/: division by zero" prefix)))
 	 (if (or (floatp n) (floatp d))
 	     (multiple-value-bind (q r) (,float-op n d)
-	       (values (float q 1d0) (float r 1d0)))
+	       (values (qs::real-double q) (qs::real-double r)))
 	     (,exact-op n d)))
        (defprim ,(format nil "~A/" prefix) (n d) (,fn n d))
        (defprim ,(format nil "~A-quotient" prefix) (n d) (values (,fn n d)))
        (defprim ,(format nil "~A-remainder" prefix) (n d) (nth-value 1 (,fn n d))))))
 
-(def-division "floor" floor ffloor)
-(def-division "truncate" truncate ftruncate)
+(def-division "floor" qs::exact-floor ffloor)
+(def-division "truncate" qs::exact-truncate ftruncate)
 
 (defun float-nan-p (x)
   (and (floatp x) (float-features:float-nan-p x)))
@@ -118,7 +118,7 @@
 (defprim "string-upcase" (s) (coerce (string-upcase s) 'simple-string))
 (defprim "string-downcase" (s) (coerce (string-downcase s) 'simple-string))
 (defprim "digit-value" (c)
-  (let ((w (digit-char-p c))) (if w w qs:false)))
+  (or (qs::decimal-digit-value c) qs:false))
 
 ;;; ------------------------------------------------------------------
 ;;; Bytevectors (R7RS 6.9).  CL has these natively.
