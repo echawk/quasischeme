@@ -32,7 +32,7 @@
 
 ;; Universes are shared by symbol list, so that two evaluations of
 ;; (file-options ...) or of one define-enumeration make compatible sets.
-(defvar *universes* (trivial-garbage:make-weak-hash-table :test 'equal :weakness :value))
+(defvar *universes* (qs::make-shared-hash-table :test 'equal :weakness :value))
 
 (defprim "make-enumeration" (symbols)
   (let* ((distinct (remove-duplicates symbols :from-end t))

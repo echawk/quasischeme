@@ -81,15 +81,15 @@ and #t); conses and vectors are copied recursively."
 ;;; ------------------------------------------------------------------
 ;;; Crossing the boundary
 
-(defvar *originals* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
+(defvar *originals* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "Wrapper function -> the function it wraps, so a wrapper crossing back
 is unwrapped rather than wrapped again.")
 
-(defvar *verbatim* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
+(defvar *verbatim* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "Functions that cross the boundary unwrapped (see VERBATIM).")
 
-(defvar *lisp-facing* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
-(defvar *scheme-facing* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
+(defvar *lisp-facing* (qs::make-shared-hash-table :test 'eq :weakness :key))
+(defvar *scheme-facing* (qs::make-shared-hash-table :test 'eq :weakness :key))
 
 (defun verbatim (function)
   "Mark FUNCTION to be passed between Scheme and Lisp as it is, with no
@@ -236,7 +236,7 @@ joined with /, as package-inferred systems name packages."
   "The host global holding SYMBOL's wrapper in the Nth (cl ...) library."
   (format nil "%cl~D:~A:~A" n (package-name (symbol-package symbol)) (symbol-name symbol)))
 
-(defvar *function-symbols* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
+(defvar *function-symbols* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "Wrapper exported by a (cl ...) library -> its Lisp symbol, for
 lisp-set!.")
 
@@ -353,7 +353,7 @@ is its Lisp symbol."
 ;;; variables and procedures visible.  The compiled function is the
 ;;; expansion: ((quote #<function>) xs even? f).
 
-(defvar *lisp-macro-transformers* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
+(defvar *lisp-macro-transformers* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "Transformer procedure of a (cl ...) library's macro -> the Lisp
 macro's symbol, so a nested use (cl:when inside cl:loop) is recognized.")
 
@@ -451,7 +451,18 @@ note to the compiler) -- the form still runs when the program does."
   (labels ((mentions-placeholder-p (x)
 	     (cond ((symbolp x) (member x placeholders))
 		   ((consp x) (or (mentions-placeholder-p (car x)) (mentions-placeholder-p (cdr x))))))
+	   ;; the two effects the standard asks of every compiler: some
+	   ;; (CCL) record them only in COMPILE-FILE's own environment
+	   (assume-definition (form)
+	     (when (and (consp form) (consp (cdr form)) (symbolp (cadr form)))
+	       (case (car form)
+		 ((defvar defparameter) (proclaim `(special ,(cadr form))))
+		 #-sbcl
+		 (defmacro
+		  (unless (mentions-placeholder-p form)
+		    (handler-case (eval form) (error () nil)))))))
 	   (process (form)
+	     (assume-definition form)
 	     ;; a macro that fails to expand is left for COMPILE to report
 	     (let ((form (handler-case (macroexpand form) (error () nil))))
 	       (when (consp form)
@@ -540,13 +551,32 @@ PACKAGE, else COMMON-LISP, else the symbol itself."
 ;;; expansion (funcall <translation> var ...), compiled with the
 ;;; caller's code.  Booleans cross as everywhere else.
 
+;; trivial-cltl2 has nothing for ECL, whose environments are lists: of the
+;; variables' entries, then the functions' and macros'.
+#+ecl
+(defun ecl-environment-entry (symbol entries)
+  (find-if (lambda (e) (and (consp e) (eq (car e) symbol))) entries))
+
 (defun lexical-variable-p (symbol env)
-  (eq (trivial-cltl2:variable-information symbol env) :lexical))
+  #-(or ecl abcl) (eq (trivial-cltl2:variable-information symbol env) :lexical)
+  ;; ABCL has no variable-information, only the environment's entries
+  #+abcl (and env (assoc symbol (sys:environment-all-variables env))
+	      (not (nth-value 1 (macroexpand-1 symbol env)))
+	      (not (ext:special-variable-p symbol)))
+  ;; (x nil t location) in the bytecode compiler, (x t t #<var>) in the
+  ;; native one; a special's second is T with nothing after the third, or
+  ;; :SPECIAL, and a symbol macro's says so
+  #+ecl (let ((e (ecl-environment-entry symbol (car env))))
+	  (and e (or (null (second e)) (and (eq (second e) t) (fourth e) t)))))
 
 (defun local-function-p (symbol env)
   "Is SYMBOL a function FLET or LABELS binds in ENV?"
+  #-(or ecl abcl)
   (multiple-value-bind (kind local) (trivial-cltl2:function-information symbol env)
-    (and (eq kind :function) local)))
+    (and (eq kind :function) local))
+  #+abcl (and env (assoc symbol (sys:environment-all-functions env))
+	      (not (macro-function symbol env)))
+  #+ecl (eq (second (ecl-environment-entry symbol (cdr env))) 'function))
 
 (defun unbound-operator (e)
   "If E is psyntax's error for a call (f ...) of an unbound identifier f,

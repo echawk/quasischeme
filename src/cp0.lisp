@@ -101,7 +101,7 @@ and how much, the optimizer ran in a mode."
 				    do (setf (gethash (sym name) h) key))
 			      h))))))
 
-(defvar *cp-variable-cache* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
+(defvar *cp-variable-cache* (qs::make-shared-hash-table :test 'eq :weakness :key))
 
 (defun host-variable-name-p (x)
   "Whether X, a symbol of SCHEME, names a variable of *HOST* rather than a
@@ -716,6 +716,12 @@ i) reads S's name itself, not a copy."
 	  ((and (string= name "apply") (= (length args) 2)
 		(equal (primitive-call-name (second args)) "list"))
 	   (cons arg (cdr (second args))))
+	  ;; (apply f), an error when it runs, is one of the whole form's in
+	  ;; CCL's compiler, which takes APPLY's own form apart (and makes that
+	  ;; same form of an APPLY of APPLY to a CONS)
+	  #+ccl
+	  ((and (string= name "apply") (= (length args) 1))
+	   (list op op (list (sym "vector->list") (list (sym "vector") arg))))
 	  ((and (some (lambda (a) (equal (primitive-call-name a) "symbol->string")) args)
 		(member name *string-readers* :test #'string=))
 	   (cons op (mapcar (lambda (a)
