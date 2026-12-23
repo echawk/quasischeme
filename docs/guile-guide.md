@@ -96,7 +96,7 @@ Quasischeme runs Guile code in one of two ways:
 
 ### Guile's bytecode, faster than Guile
 
-The bytecode VM's default backend on arm64 is called `vop`. It
+The bytecode VM's default backend on arm64 and x86-64 is called `vop`. It
 compiles the hot bytecode regions to machine code with
 instruction-specific VOPs (SBCL's code templates). It runs Guile's own
 `.go` files faster than Guile 3.0.11 does, with Guile's VM or with its
@@ -203,7 +203,7 @@ about as fast to load, and its code runs faster.
 
 | backend | what it does |
 |---|---|
-| `vop` | the default on SBCL/arm64: hot regions compiled with Quasischeme's VOPs (the table above) |
+| `vop` | the default on SBCL, on arm64 and x86-64: hot regions compiled with Quasischeme's VOPs (the table above) |
 | `jit` | the default elsewhere: hot regions translated to portable Lisp and compiled |
 | `aot` | every region of an image translated when it loads, and kept as a fasl in the cache |
 | `interpret` | the bytecode interpreter alone, the reference |
@@ -279,7 +279,7 @@ docs/libguile.md has the details.
 | `GUILE_LOAD_PATH`, `GUILE_LOAD_COMPILED_PATH` | | as in Guile |
 | `GUILE_SOURCE_DIR` | found from `guile` | where Guile's Scheme sources are |
 | `QUASISCHEME_GUILE_GO` | unset | which modules load from `.go` files (above) |
-| `QUASISCHEME_GUILE_VM_BACKEND` | `vop` on arm64, else `jit` | how bytecode runs |
+| `QUASISCHEME_GUILE_VM_BACKEND` | `vop` on arm64 and x86-64, else `jit` | how bytecode runs |
 | `QUASISCHEME_GUILE_JIT_THRESHOLD` | 20 | jumps before a region is compiled |
 | `QUASISCHEME_GUILE_JIT` | on | `0`: interpret bytecode |
 | `QUASISCHEME_GUILE_COMPILER` | `native` | what `compile` to `value` uses |

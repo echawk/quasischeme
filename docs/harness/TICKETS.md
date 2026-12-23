@@ -86,7 +86,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-2.7a | Spike: stack sites on x86-64 | GATE-0 | done | Go. The human put it next on 2026-12-23, ahead of GATE-0; the report is the design in `notes/QSM-2.7b.md` |
 | QSM-2.7b | Stack sites on x86-64 | QSM-2.7a | done | Merged; figures in `notes/QSM-2.7b.md`. A call's mark is a NOP after it |
 | QSM-2.7c | The fast layer's other VOPs on x86-64 | QSM-2.7b | done | Merged; fixnum `+` and `-`, self-recursion, the frame pointer. `ack` takes half the time |
-| QSM-2.7d | Guile's VM: VOPs on x86-64 | QSM-2.7a | done | Merged; `vop` is the default backend there too, 3 to 5 times as fast as `jit` |
+| QSM-2.7d | Guile's VM: VOPs on x86-64 | QSM-2.7a | done | Merged; `vop` is the default backend there too, 3 to 4 times as fast as `jit` |
 | QSM-2.8 | Cheaper portable frame pushes | QSM-2.1 | todo | Measure on ECL as well |
 | QSM-2.9 | Spike: copying SBCL's control stack | QSM-2.1 | todo | Prototype stays off `main` |
 | GATE-2 | Milestone 2 gate | QSM-2.1–QSM-2.9 | todo | |

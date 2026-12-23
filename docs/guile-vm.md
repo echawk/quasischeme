@@ -265,15 +265,15 @@ two settings above are read when the program starts (bin/quasischeme,
 or our libguile's core), not when its image was built:
 
 - **`interpret`:** the interpreter alone, the reference.
-- **`jit`:** the default except on SBCL/arm64. Regions that run often
+- **`jit`:** the default except on SBCL (arm64, x86-64). Regions that run often
   are translated as above.
 - **`aot`:** every region of an image is translated as the image loads.
   The translation is written as a Lisp file and compiled with
   `compile-file` into a fasl kept under the cache directory, keyed by the
   image's contents. An installed module's code is translated once (srfi-1:
   58 s the first time, then loaded).
-- **`vop`:** the default on SBCL/arm64, the fastest. It's `jit`, but
-  SBCL-specific (vm-vops.lisp; SBCL on arm64, the feature
+- **`vop`:** the default on SBCL on arm64 and x86-64, the fastest. It's
+  `jit`, but SBCL-specific (vm-vops.lisp; the feature
   `:quasischeme-vops`; elsewhere `vop` is `jit`):
   - regions are compiled at `(safety 0)`, so the VM stack's slots are
     read and written unchecked;
@@ -287,7 +287,8 @@ or our libguile's core), not when its image was built:
     frame sizing and the call frame are inline;
   - each instruction is translated in one of four ways (counts of
     Guile's 169):
-    - **By VOPs written here** for arm64, after the manner of pvk.ca's
+    - **By VOPs written here**, for arm64 (whose instructions are named
+      below) and for x86-64, after the manner of pvk.ca's
       "SBCL: the ultimate assembly code breadboard", where the
       instruction's work is a few machine instructions on tagged words.
       They give NIL for the general case (the intrinsic, or the handler's
