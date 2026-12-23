@@ -560,6 +560,52 @@ binding-stack check; the body's closure is gone since, 11% of
 zeroing of new allocation regions (`__bzero`, 17-30% of `lattice` and
 `gcbench`).
 
+## Racket mode against Racket CS on 110 programs (December 2026)
+
+`bench/workloads.py` times the programs of a published comparison on both,
+on x86-64 Linux; `notes/QSM-0.22.md` has the figures. What was slow, the
+largest gains first:
+
+- **Nested loops** (`meteor`, 11 times Racket's time to about 1.1).
+  `for*`'s inner loop returns no values and its outer one goes on in a
+  `call-with-values` consumer. cp0 moves a consumer to where the producer
+  returns, but gave up at a call of a loop. `returned-count` finds how
+  many values a `letrec`'s procedure returns, when all its exits agree.
+  `check-range` and `check-list`, which `for` calls first, end in
+  `(apply raise-argument-error* ...)`, which counted as a capture site
+  and made them ones; and `(variable-reference-from-unsafe?
+  (#%variable-reference))` is folded.
+- **A module's own procedures** were wrapped in `(racket:named 'f
+  (lambda ...))` where they were bound, so no analysis saw a lambda:
+  their calls were unknown calls and sites. The variable is bound to the
+  lambda and named after (`unnamed-lambda`, `named-after`).
+- **The second start ran slower code than the first.** What a linklet
+  knew of its imports wasn't in its .zo, so if its machine code had to be
+  compiled again it was compiled without it, and cached so.
+- **Subtypes.** An accessor was inline only for an instance of its own
+  type. A struct type has its ancestors in a vector, so that an instance
+  of a subtype is told by one reference at a known depth. Types defined in
+  a procedure's body are inline too.
+- **Integer division** called a procedure even for fixnums, and
+  comparisons passed as arguments (`(sort l <)`) went through the general
+  case.
+- **The nursery**, on Linux: SBCL collects after a twentieth of the heap,
+  400 MB, so each page was new to the process, a page fault, and to the
+  cache. 64 MB, more once more is live, and 2 MB pages took up to 40% off
+  programs that allocate steadily. (On macOS smaller nurseries cost more
+  than they saved: "Tried and not kept".)
+- **Immutable hash tables, parameters, byte-string ports**: tries whose
+  hashes and shifts are typed, fixnum keys that are their own hash (so
+  near keys share nodes), a parameter told by its code and not by a
+  synchronized weak table, output bytes in a simple vector.
+
+What is left, over 2 times Racket's: calls of unknown procedures in
+loops, which are capture sites (`lazy-sieve`, `scheme-c`, `lattice2`,
+`kanren`, `combinators`: arm64 has stack sites for them, x86-64 not
+yet), and deep recursion that isn't a loop (`ack`, `nfa`), where the
+code is as good as SBCL's calls allow: a frame of 64 bytes and a return
+address moved twice, against Chez's 24 and none.
+
 ## Interpreting instead of compiling (October 2026)
 
 Much of what a mode evaluates runs once: a module's top-level forms, a
@@ -670,6 +716,8 @@ times on a loaded machine varied by 2x.
 - **A smaller nursery** (`bytes-consed-between-gcs`, 429 MB with the
   command line's 8 GB heap): 32-128 MB made `lattice` slower, by 3-75%
   in cycles; the collections cost more than the cache misses saved.
+  Kept in December 2026 for Linux alone, where each new page is a fault
+  ("Racket mode against Racket CS on 110 programs").
 - **A site's body inline** when the binding stack isn't deep, rather than
   in a `dynamic-extent` closure, alone: about 0.5 ns of a site's 3-6 ns.
   Kept later in another form: a site's body is one call of a function,
