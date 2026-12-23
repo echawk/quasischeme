@@ -67,6 +67,36 @@ names in R5RS, so the programs that need more than R5RS can provide
 clock, its times are of the whole run measured from outside, startup
 and compilation included.
 
+## Against Racket CS, by small programs
+
+`workloads.py` times Racket mode and Racket CS on the 110 programs of the
+[published comparison](https://github.com/soegaard/webracket)
+(webracket's `benchmarks/closures`, MIT licence, fetched at a fixed
+commit and not copied here). They range from a few microseconds'
+work to a few hundred milliseconds', each repeated in one process until
+it is warm.
+
+```sh
+make -C contrib/cli                        # build bin/quasischeme
+python3 bench/workloads.py setup           # fetch and write the programs (needs racket)
+python3 bench/workloads.py run             # time both systems, about 15 minutes
+python3 bench/workloads.py run ack meteor  # only these
+python3 bench/workloads.py table           # Markdown, the largest ratio first
+```
+
+`workloads/results.json` holds the last recorded times, of one machine.
+After a change, time Quasischeme alone and compare:
+
+```sh
+python3 bench/workloads.py run --system quasischeme
+git show HEAD:bench/workloads/results.json > /tmp/before.json
+python3 bench/workloads.py table --before /tmp/before.json
+```
+
+Ratios are only of times from one machine: on another, run both systems.
+A program's first run compiles it, which its times don't count but its
+collections may: run twice to compare small differences.
+
 ## Results
 
 See `RESULTS.md`. Its tables, and the ratios in the top-level README,

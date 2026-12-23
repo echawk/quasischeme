@@ -636,7 +636,19 @@ for SRFI 193's script-file.")
 	      (cons (subseq entry 0 eq) (if eq (subseq entry (1+ eq)) ""))))
 	  (environment-strings)))
 
-(defprim "current-jiffy" () (get-internal-real-time))
+(defun precise-real-time ()
+  "Monotonic time in internal time units.  On Linux, SBCL's
+GET-INTERNAL-REAL-TIME reads the kernel's coarse clock, which moves only
+every 4 ms or so."
+  #+(and sbcl linux)
+  (multiple-value-bind (seconds nanoseconds) (sb-unix:clock-gettime sb-unix:clock-monotonic)
+    (declare (type (unsigned-byte 40) seconds) (type (unsigned-byte 30) nanoseconds))
+    (+ (* seconds internal-time-units-per-second)
+       (floor nanoseconds #.(floor 1000000000 internal-time-units-per-second))))
+  #-(and sbcl linux)
+  (get-internal-real-time))
+
+(defprim "current-jiffy" () (precise-real-time))
 (defprim "jiffies-per-second" () internal-time-units-per-second)
 (defprim "current-second" ()
   ;; Seconds since the Unix epoch, to the microsecond, as an inexact
