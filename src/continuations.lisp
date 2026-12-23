@@ -1396,7 +1396,11 @@ cache) the file is compiled again so (src/guile/cache.lisp)."
 
 (defun compile-lifted (form)
   "The function FORM, a closed lambda expression, evaluates to: compiled,
-or compiled with *COMPACT-FRAMES*, or interpreted, whichever works first."
+or compiled with *COMPACT-FRAMES*, or interpreted, whichever works first.
+ECL compiles through C, a third of a second for the smallest, and what's
+around FORM is bytecode there (EVAL), so FORM is too."
+  #+ecl (evaluate-in-ecl form)
+  #-ecl
   (flet ((try (compact)
 	   (let ((*compact-frames* compact) (*error-output* (make-broadcast-stream)))
 	     (handler-bind ((warning #'muffle-warning))

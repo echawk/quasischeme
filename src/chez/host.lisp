@@ -846,8 +846,7 @@ negative mask, for a rest argument)."
 				   :input (member direction '(:input :io))
 				   :output (member direction '(:output :io))
 				   :buffering :full :auto-close t)
-  #-sbcl (open (format nil "/dev/fd/~D" fd) :element-type '(unsigned-byte 8)
-	       :direction (if (eq direction :io) :io direction) :if-exists :append))
+  #-sbcl (qs-r6rs::descriptor-stream fd direction))
 
 (defun maybe-transcoded (port transcoder)
   (if (and transcoder (not (eq transcoder qs:false)))

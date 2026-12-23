@@ -740,7 +740,7 @@ return true if that installed the library."
   (let ((name (if (listp (car (last name))) (butlast name) name)))
     (dolist (stem (stems name) nil)
       (dolist (path (qsx:candidate-files stem))
-	(when (probe-file path)
+	(when (qsx::existing-file-p path)
 	  (when (library-file-defines-at-top-level-p path name)
 	    (let ((library (list "quasischeme" "chez" "file"
 				 (princ-to-string (incf *chez-file-libraries*)))))
