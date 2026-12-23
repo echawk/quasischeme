@@ -54,7 +54,7 @@ HOST-EVAL runs it: escape-only, a top-level PROGN is its forms."
 	     (if (and (head-p form "PROGN") (cdr form)) (mapcan #'split (cdr form)) (list form))))
     (handler-bind ((warning #'muffle-warning))
       (if *full-continuations*
-	  (let ((form (cc-transform (open-top-level core))))
+	  (let ((form (transform-top-level core)))
 	    (mapcar (lambda (f) (translate-core f t))
 		    (if (and (head-p form "BEGIN") (cdr form)) (cdr form) (list form))))
 	  (split (translate-core (open-top-level core) t))))))

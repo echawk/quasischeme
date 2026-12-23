@@ -144,6 +144,18 @@
 				  (loop repeat 100 collect "(set! s (+ s (g f 1 2)))"))
 			  "(300 601 600)"))))
 
+;; a body of definitions that call unknown procedures, whose variables are
+;; all saved at each call, isn't left one form
+(setq *tests*
+      (append *tests*
+	      (list (cons (format nil "(define-library (grown) (export total) (import (scheme base)) (begin (define g (car (list (lambda (p) (p))))) (define k #f) (define n 0) ~{~A ~}(define total (list n v0 v1 (length (list ~{~A ~}))))))  (import (grown)) total"
+				  (cons "(define v0 (call/cc (lambda (q) (set! k q) 0)))"
+					(loop for i from 1 to 120
+					      collect (format nil "(define v~D (g (lambda () (list v~D v0 ~D))))" i (1- i) i)
+					      when (= i 60) collect "(set! n (+ n 1)) (if (< n 3) (k n))"))
+				  (loop for i to 120 collect (format nil "v~D" i)))
+			  "(3 2 (2 2 1) 121)"))))
+
 (let ((pass 0))
   (dolist (tc *tests*)
     (let ((got (handler-case (r7rs:write-to-string (r7rs:eval (car tc)))

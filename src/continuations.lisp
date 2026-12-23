@@ -3347,6 +3347,28 @@ a procedure, of 350,000 conses, code past arm64's branch reach."
     (find-safe-locations form)
     (cc-transform-1 (note-safe-definitions (mark-safe-lambdas form)))))
 
+
+(defparameter *grown-form-limit* 50000
+  "A top-level form this big once transformed, in conses, and three times
+what it was, is transformed again with its definitions hoisted
+(TRANSFORM-TOP-LEVEL).")
+
+(defun transform-top-level (form)
+  "Top-level FORM opened (OPEN-TOP-LEVEL) and transformed for full
+continuations.  A body of definitions and expressions kept one form has
+all its variables saved at each call that may capture, so what it makes
+grows as their product: SRFI 226's, 24,000 conses, made one function of
+128,000, half a gigabyte to compile.  Such a body is run once: its
+definitions are hoisted, as a bigger one's are, and it's many forms."
+  (let* ((opened (open-top-level form))
+	 (transformed (cc-transform opened))
+	 (size (tree-size transformed)))
+    (if (and (> size *grown-form-limit*) (> size (* 3 (tree-size opened)))
+	     (<= (tree-size form) *letrec-definitions-limit*))
+	(cc-transform (let ((*letrec-definitions-limit* (floor (tree-size form) 2)))
+			(open-top-level form)))
+	transformed)))
+
 (defun defined-lambda (value)
   "The lambda VALUE is, possibly under (%guile-with-meta lambda props)."
   (cond ((lambda-form-p value) value)

@@ -1124,7 +1124,7 @@ style warnings about the generated code (an unknown arity, say) are
 about psyntax's output, not the user's program, so they're muffled."
   (handler-bind ((warning #'muffle-warning))
     (if *full-continuations*
-	(let ((form (cc-transform (open-top-level form))))
+	(let ((form (transform-top-level form)))
 	  (call-with-full-policy
 	   (lambda ()
 	     (call-with-continuation-base

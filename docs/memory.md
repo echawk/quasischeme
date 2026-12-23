@@ -13,7 +13,7 @@ tenth:
 | building everything from nothing | over 1 GB | under 800 MB | 48 MB or less |
 | each test suite | 80-550 MB | the same | 2-32 MB |
 | `run-optimizer-tests.lisp` | 1.5 GB | 270 MB | 19 MB |
-| all 412 SRFI libraries in one session | over 1 GB | under 1 GB | 64 MB or less |
+| all 412 SRFI libraries in one session, uncached | over 1 GB | under 800 MB | 64 MB or less |
 | bench/'s `compiler`, 11,000 lines | 215 MB | 215 MB | 16 MB |
 | `earley`, `paraffins`, `mperm` | 1.1-2 GB | the same | 4 MB |
 
@@ -45,6 +45,13 @@ compiler's working memory, in three places:
   count too, and two passes of SBCL that took the square of a component's
   procedures don't (`find-dfo`, `setup-environment-tn-conflicts`): 7 s,
   most of it for the rest of the program.
+- **A library body kept one form.** Each call in it that may capture
+  saves the body's variables, so the code grows as the product of the two:
+  SRFI 226's body, 24,000 conses, made one function of 128,000, which
+  took SBCL 7 s and half a gigabyte. Such a body's definitions are now
+  hoisted, as a bigger one's are, and it compiles as many forms
+  (`transform-top-level`, src/continuations.lisp): the library loads in
+  half the time.
 - **Garbage in old generations.** SBCL seldom collects what has lived
   through a few collections, so a session that compiles a lot has several
   times as much in use as is live. Before a compilation, if two fifths of
