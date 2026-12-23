@@ -116,7 +116,13 @@ is never reached.")
 				    (call-with-full-policy
 				     (lambda () (compile-file lisp :output-file fasl :verbose nil :print nil)))
 				    (compile-file lisp :output-file fasl :verbose nil :print nil))))
-			   (error (e) (setq *compile-error* e) (values nil t t))))
+			   (error (e)
+			     (setq *compile-error* e)
+			     ;; it's compiled another way, or interpreted: a fault
+			     ;; of the compiler's here only makes a program slow
+			     (when (uiop:getenv "QUASISCHEME_WARN_INTERPRETED")
+			       (format uiop:*stderr* "~&;; SBCL failing to compile ~A: ~A~%" source e))
+			     (values nil t t))))
 		     (declare (ignore warnings-p))
 		     ;; a big chunk leaves much garbage in older generations;
 		     ;; a small one (a --racket linklet) isn't worth a full GC

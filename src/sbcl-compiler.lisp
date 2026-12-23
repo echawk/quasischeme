@@ -579,6 +579,10 @@ outside it.")
 ;;;; The arm64 VOP omits it. The x86-64 soft-card VOP can omit it when
 ;;;; the value's only storage class is DESCRIPTOR-REG, as for a known
 ;;;; sibling closure. See QSM-0.1 for the crash on Linux SBCL 2.6.10.
+;;;; On x86-64 the stores that come right after the allocation are in its
+;;;; pseudo-atomic section (SB-C::ATTEMPT-PSEUDO-ATOMIC-STORE-BUNCHING), so
+;;;; no collection comes between, and they need no mark, which was a third
+;;;; of making a closure (QSM-0.23). The siblings' stores come after.
 
 #+(and sbcl (or arm64 (and x86-64 gencgc)))
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -617,10 +621,12 @@ outside it.")
       (:args (sb-vm::object :scs (sb-vm::descriptor-reg))
              (sb-vm::value :scs (sb-vm::descriptor-reg sb-vm::any-reg)))
       (:info sb-vm::offset sb-vm::dx)
+      (:vop-var sb-vm::vop)
       (:temporary (:sc sb-vm::unsigned-reg) sb-vm::temp)
       (:generator 4
         (when (and (not sb-vm::dx)
-                   (sb-c::sc-is sb-vm::value sb-vm::descriptor-reg))
+                   (sb-c::sc-is sb-vm::value sb-vm::descriptor-reg)
+                   (not (member :pseudo-atomic (sb-c::vop-codegen-info sb-vm::vop))))
           ;; A known boxed value can be a younger sibling. Force the
           ;; card mark instead of applying SBCL's generic elision rules.
           (sb-vm::emit-gengc-barrier sb-vm::object nil sb-vm::temp t))

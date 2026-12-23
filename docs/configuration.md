@@ -108,6 +108,7 @@ Chez mode has no settings of its own beyond the library cache's. Its
 | variable | effect |
 |---|---|
 | `QUASISCHEME_CHECK_CORE=1` | check that each form a front end hands the back end is core Scheme (docs/core-language.md), and signal an error naming the bad part if it isn't. Libraries already in the compiled-library cache aren't expanded, so aren't checked: add `QUASISCHEME_LIBRARY_CACHE=0` |
+| `QUASISCHEME_WARN_INTERPRETED=1` | say on standard error when a piece of code can't be compiled and runs interpreted instead, with the compiler's error. The program's results are the same, only slower |
 | `QUASISCHEME_OPTIMIZE_TRACE=1` | print each core form before and after the optimizer |
 | `QUASISCHEME_OPTIMIZE_STATS=1` | print the optimizer's statistics at exit |
 | `QUASISCHEME_RACKET_STATS=1` | print linklet lowering and compile times at exit |

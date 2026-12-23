@@ -56,32 +56,37 @@
 	    (sb-x86-64-asm::ea-disp (sb-c:register-inline-constant :byte-array bytes)))))
 
   (defun qs-site-mark-after (vop)
-    "The QS-SITE-MARK-n that VOP, a call, comes to next, with neither
-another call nor a choice of ways between; or NIL.  A call without one
-isn't a site, or is one whose callee became part of this function (whose
-own calls in tail position then come to the mark: they return to it)."
-    (let ((v (sb-c::vop-next vop))
-	  (block (sb-c::vop-block vop)))
-      (loop repeat 200
-	    do (cond (v
-		      (cond ((eql 0 (search "QS-SITE-MARK-" (symbol-name (sb-c::vop-name v))))
-			     (return v))
-			    ((sb-c::vop-info-save-p (sb-c::vop-info v))
-			     (return nil)))
-		      (setq v (sb-c::vop-next v)))
-		     (t
-		      (let* ((here (sb-c::ir2-block-block block))
-			     (next (sb-c::ir2-block-next block)))
-			(unless (and next (eq (sb-c::ir2-block-block next) here))
-			  ;; the end of the IR1 block: on to its only successor
-			  (let ((succ (sb-c::block-succ here)))
-			    (unless (and succ (null (cdr succ))) (return nil))
-			    (setq next (sb-c::block-info (car succ)))
-			    (when (eq (car succ) (sb-c::component-tail (sb-c::block-component here)))
-			      (return nil))))
-			(setq block next
-			      v (and block (sb-c::ir2-block-start-vop block)))
-			(unless block (return nil))))))))
+    "The QS-SITE-MARK-n that VOP, a call, comes to next, with no other
+call between; or NIL.  A call without one isn't a site, or is one whose
+callee became part of this function (whose own calls in tail position
+then come to the mark: they return to it)."
+    (let ((seen '()) (budget 200))
+      (labels ((from (v block)
+		 ;; V in BLOCK, an IR2 block, and what follows
+		 (loop
+		   (when (minusp (decf budget)) (return nil))
+		   (cond (v
+			  (cond ((eql 0 (search "QS-SITE-MARK-" (symbol-name (sb-c::vop-name v))))
+				 (return v))
+				((sb-c::vop-info-save-p (sb-c::vop-info v))
+				 (return nil)))
+			  (setq v (sb-c::vop-next v)))
+			 (t
+			  (let* ((here (sb-c::ir2-block-block block))
+				 (next (sb-c::ir2-block-next block)))
+			    (if (and next (eq (sb-c::ir2-block-block next) here))
+				(setq block next v (sb-c::ir2-block-start-vop next))
+				;; the end of the IR1 block: on to its
+				;; successors, a check of the call's value and
+				;; its error, perhaps
+				(return
+				  (loop for succ in (sb-c::block-succ here)
+					  thereis (and (not (eq succ (sb-c::component-tail (sb-c::block-component here))))
+						       (not (member succ seen))
+						       (let ((next (sb-c::block-info succ)))
+							 (push succ seen)
+							 (and next (from (sb-c::ir2-block-start-vop next) next)))))))))))))
+	(from (sb-c::vop-next vop) (sb-c::vop-block vop)))))
 
   (defun qs-emit-site-nop (segment)
     "After a call: the NOP that leads to its mark's data, if it has one."
@@ -127,6 +132,37 @@ own calls in tail position then come to the mark: they return to it)."
 	     (defs ()
 	       `(progn ,@(loop for n from 2 to +qs-site-mark-arity+ collect `(def ,n)))))
     (defs))
+
+  ;; Those copies are SBCL's to place, in registers saved over the call and
+  ;; loaded again after it for the mark, unless they're told to be on the
+  ;; stack from the start.
+  (defun qs-copies-on-stack (component)
+    "Give the copies that COMPONENT's QS-STACK-COPY-ns make, and only its
+sites' marks read, the control stack as their storage class: SBCL would
+make each in a register and save it for the call, and load it again
+after for the mark, which only asks where it is."
+    (do ((block (sb-c::block-info (sb-c::component-head component)) (sb-c::ir2-block-next block)))
+	((null block))
+      (do ((vop (sb-c::ir2-block-start-vop block) (sb-c::vop-next vop)))
+	  ((null vop))
+	(when (eql 0 (search "QS-STACK-COPY-" (symbol-name (sb-c::vop-name vop))))
+	  (do ((r (sb-c::vop-results vop) (sb-c::tn-ref-across r)))
+	      ((null r))
+	    (let ((tn (sb-c::tn-ref-tn r)))
+	      (flet ((all-p (refs prefix)
+		       (loop for ref = refs then (sb-c::tn-ref-next ref)
+			     while ref
+			     always (and (sb-c::tn-ref-vop ref)
+					 (eql 0 (search prefix (symbol-name (sb-c::vop-name (sb-c::tn-ref-vop ref)))))))))
+		(when (and (eq (sb-c::tn-kind tn) :normal) (null (sb-c::tn-sc tn))
+			   (all-p (sb-c::tn-writes tn) "QS-STACK-COPY-")
+			   (all-p (sb-c::tn-reads tn) "QS-SITE-MARK-"))
+		  (setf (sb-c::tn-sc tn) (sb-c::sc-or-lose 'control-stack))))))))))
+
+  (sb-int:encapsulate 'sb-c::select-representations 'quasischeme
+		      (lambda (f component)
+			(when (quasischeme-fast-p) (qs-copies-on-stack component))
+			(funcall f component)))
 
   ;;; A fixnum plus or minus a fixnum or a small constant, an integer: on
   ;;; the tagged words, ADD or SUB and a jump if it overflowed, where
