@@ -184,5 +184,14 @@ named X becomes (sym \"x\")."
 	   (equal (rest got) (rest (r7rs:eval "(list '() 6.0 -4.0 24.0 0.125 'error #t)"))))
     (check (format nil "... for every pair of arguments: ~S" (first got)) (null (first got)))))
 
+;;; the clock: SBCL's own moves every 4 ms on Linux
+(check "current-jiffy tells a tenth of a millisecond"
+       (eq qs:true
+	   (r7rs:eval "(import (scheme base) (scheme time))
+		       (let ((start (current-jiffy)))
+			 (let loop ()
+			   (let ((now (current-jiffy)))
+			     (if (= now start) (loop) (< (- now start) (quotient (jiffies-per-second) 10000))))))")))
+
 (format t "~&Optimizer: ~D of ~D tests passed.~%" *passed* (+ *passed* *failed*))
 (uiop:quit (if (zerop *failed*) 0 1))

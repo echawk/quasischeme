@@ -1449,7 +1449,7 @@ like, compile.lisp), or else its Lisp lambda list."
 		       (format port "Throw to key ~A~%" key)))
 		 qs:false)))))
 (defguile "%get-stack-size" () 0)
-(defguile "get-internal-real-time" () (get-internal-real-time))
+(defguile "get-internal-real-time" () (qs-r7rs::precise-real-time))
 (defguile "get-internal-run-time" () (get-internal-run-time))
 (defguile "current-time" () (- (get-universal-time) #.(encode-universal-time 0 0 0 1 1 1970 0)))
 (defguile "program-arguments" () (copy-list *program-arguments*))
