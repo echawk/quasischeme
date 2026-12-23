@@ -988,7 +988,7 @@ call returns, then continue the frame."
 				       what))))
       ((:vm :vm-prompt :vm-delimit) (funcall *frame-resumer* frame inner))
       (t (let ((value (with-frame (frame) (funcall inner))))
-	   (apply head (svref frame 2) value frame (make-list (svref frame 3))))))))
+	   (apply head (svref frame 2) (cons value frame) (make-list (svref frame 3))))))))
 
 (defun rebuild-frames (frames values)
   "Re-establish FRAMES, outermost first, and return VALUES to the
@@ -1285,12 +1285,26 @@ or compiled with *COMPACT-FRAMES*, or interpreted, whichever works first."
 frame parameters): no unused-variable style warnings."
   `(progn ,@variables nil))
 
-;;; A resumed site's live variables are restored with this, not SVREF:
-;;; SBCL's compile time grows exponentially with the number of sites
-;;; when they're restored with an inline SVREF of the frame (a body of
-;;; 20 calls took 16 s), and only resuming runs it.
-(declaim (notinline %frame-ref))
-(defun %frame-ref (frame i) (svref frame i))
+;;; A resumed site's value and live variables, all from one call out of
+;;; line, which only resuming runs.  One each, inline SVREFs of the frame
+;;; made SBCL's compile time grow exponentially with the number of sites
+;;; (a body of 20 calls took 16 s), and calls kept the frame's parameter
+;;; live across them, and so stored as the machine was entered, resumed
+;;; or not.
+(declaim (notinline resumed-values))
+(defun resumed-values (resumption)
+  "RESUMPTION is (value . frame), RESUME-FRAME's."
+  (values-list (cons (car resumption) (coerce (subseq (cdr resumption) 4) 'list))))
+
+(defmacro %resume (resumption n &rest assignments)
+  "Make ASSIGNMENTS, in which (%resumed 0) is the value RESUMPTION, a
+machine's second argument, returns to its site, and (%resumed i) the Ith
+of its N live variables."
+  (let ((values (loop repeat (1+ n) collect (gensym "V"))))
+    `(multiple-value-bind ,values (resumed-values ,resumption)
+       (declare (ignorable ,@values))
+       (macrolet ((%resumed (i) (nth i ',values)))
+	 ,@assignments))))
 
 ;;; ------------------------------------------------------------------
 ;;; Which calls may capture
@@ -2353,12 +2367,14 @@ called on the spot) may make a call that captures, in any position."
   "The start of the name of a machine's function, which tells a backtrace
 (src/guile/stacks.lisp) its frames from others.")
 
-(defun fresh-machine-name (&optional procedure-name rest)
+(defun fresh-machine-name (&optional procedure-name rest (captured 0))
   "A name for a machine: unique, with * after the prefix if REST (its
-procedure's last parameter is a rest list), and with PROCEDURE-NAME (a
-Scheme symbol), the procedure's, after a |."
+procedure's last parameter is a rest list), +N+ if N variables its
+procedure closes over are passed to it (CAPTURED), and with
+PROCEDURE-NAME (a Scheme symbol), the procedure's, after a |."
   (let* ((g (fresh))
-	 (name (format nil "~A~:[~;*~]~A~@[|~A~]" +machine-prefix+ rest (symbol-name g)
+	 (name (format nil "~A~:[~;*~]~@[+~D+~]~A~@[|~A~]" +machine-prefix+ rest
+		       (and (plusp captured) captured) (symbol-name g)
 		       (and procedure-name
 			    (if (stringp procedure-name) procedure-name (qs:scheme-symbol-name procedure-name))))))
     (if (symbol-package g) (intern name (symbol-package g)) (make-symbol name))))
@@ -2368,6 +2384,16 @@ Scheme symbol), the procedure's, after a |."
   (let ((name (symbol-name machine)))
     (and (> (length name) (length +machine-prefix+))
 	 (char= (char name (length +machine-prefix+)) #\*))))
+
+(defun machine-own-arguments (machine)
+  "How many of machine MACHINE's arguments, its first, aren't its
+procedure's: the site to enter at, the value and frame to resume, and
+the variables its procedure closes over, if they're passed (BUILD-MACHINE)."
+  (let* ((name (symbol-name machine))
+	 (at (+ (length +machine-prefix+) (if (machine-rest-p machine) 1 0))))
+    (if (and (< at (length name)) (char= (char name at) #\+))
+	(+ 2 (parse-integer name :start (1+ at) :junk-allowed t))
+	2)))
 
 (defun machine-procedure-name (machine)
   "The name of the procedure whose machine is named MACHINE, a string; or NIL."
@@ -2494,7 +2520,128 @@ Scheme symbol), the procedure's, after a |."
       (if (zerop (hash-table-count boxed)) form (rewrite form)))))
 
 ;;; ------------------------------------------------------------------
+;;; Closures over a machine's variables
+;;;
+;;; A machine's variables are assigned when a frame is resumed, and Lisp
+;;; keeps an assigned variable that a closure refers to in a cell of its
+;;; own on the heap.  But a Scheme variable that nothing assigns keeps
+;;; the value it's bound to, so a closure made in a machine is closed
+;;; over copies of those it refers to instead:
+;;;
+;;;    ((lambda (x*) (lambda () ... x* ...)) x)
+;;;
+;;; A machine is itself a procedure, which frames refer to, so a closure
+;;; of a lambda that becomes one was two: the lambda's and its machine's.
+;;; The variables such a machine would close over are its first
+;;; parameters instead, and so in its frames where they're live, and the
+;;; machine a constant (CAPTURED-PARAMETERS).
+
+(defvar *data-variables* nil
+  "A hash table of the variables, in the form being transformed, that a
+lambda binds and nothing assigns; or NIL.")
+
+(defvar *procedure-variables* nil
+  "A hash table of the other variables the form binds: to :CLOSED for a
+letrec's procedure that refers to no variable outside it but others that
+are, to :OPEN for the rest; or NIL.")
+
+(defun classify-variables (form)
+  "Values for *DATA-VARIABLES* and *PROCEDURE-VARIABLES* for FORM."
+  (let ((data (make-hash-table :test 'eq))
+	(procedures (make-hash-table :test 'eq))
+	(lexicals (make-hash-table :test 'eq))
+	(assigned '())
+	(lambdas '()))			; (variable . lambda) of letrecs
+    (labels ((walk (e)
+	       (cond ((atom e))
+		     ((quote-form-p e))
+		     ((lambda-form-p e)
+		      (dolist (v (formal-variables (cadr e)))
+			(setf (gethash v data) t (gethash v lexicals) t))
+		      (walk (caddr e)))
+		     ((keyword-p (car e) "SET!")
+		      (push (cadr e) assigned)
+		      (walk (caddr e)))
+		     ((keyword-p (car e) "LETREC")
+		      (dolist (b (cadr e))
+			(setf (gethash (car b) procedures) (if (lambda-form-p (cadr b)) :closed :open)
+			      (gethash (car b) lexicals) t)
+			(when (lambda-form-p (cadr b)) (push b lambdas))
+			(walk (cadr b)))
+		      (walk (caddr e)))
+		     (t (loop for x on e do (walk (car x)) while (consp (cdr x)))))))
+      (walk form)
+      (dolist (v assigned)
+	(when (gethash v lexicals)
+	  (remhash v data)
+	  (setf (gethash v procedures) :open)))
+      ;; A lifted chunk's parameters have the names of the variables it
+      ;; refers to (LIFT-CHUNKS): a procedure's is not to be moved.
+      (loop for v being the hash-keys of procedures
+	    do (when (gethash v data)
+		 (remhash v data)
+		 (setf (gethash v procedures) :open)))
+      ;; what refers to an open one, or to a data variable, is open
+      (let ((users (make-hash-table :test 'eq)) (open '()))
+	(loop for (f l) in lambdas
+	      do (dolist (v (free-lexicals l lexicals))
+		   (if (eq (gethash v procedures) :closed)
+		       (push f (gethash v users))
+		       (push f open))))
+	(loop while open
+	      do (let ((f (pop open)))
+		   (unless (eq (gethash f procedures) :opened)
+		     (setf (gethash f procedures) :opened)
+		     (dolist (g (gethash f users)) (push g open)))))
+	(maphash (lambda (v kind) (when (eq kind :opened) (setf (gethash v procedures) :open)))
+		 procedures)))
+    (values data procedures)))
+
+(defmacro with-classified-variables ((form) &body body)
+  `(multiple-value-bind (*data-variables* *procedure-variables*) (classify-variables ,form)
+     ,@body))
+
+(defvar *m* nil "The machine being built (MACHINE), or NIL.")
+
+(defun rename-variables (e names)
+  "E with each variable that has one in table NAMES replaced by it."
+  (labels ((walk (x)
+	     (cond ((null x) x)
+		   ((symbolp x) (or (gethash x names) x))
+		   ((atom x) x)
+		   ((quote-form-p x) x)
+		   (t (let* ((head (list nil)) (tail head))
+			(loop do (setf (cdr tail) (list (walk (car x))) tail (cdr tail)
+				       x (cdr x))
+			      while (consp x))
+			(setf (cdr tail) (walk x))
+			(cdr head))))))
+    (walk e)))
+
+(defun over-copies (e &optional (closures e))
+  "E, an expression in machine *M*, closed over copies of the data
+variables CLOSURES, what in it makes closures, refers to."
+  (let ((free (and *m* *data-variables* (free-lexicals closures *data-variables*))))
+    (if (null free)
+	e
+	(let ((names (make-hash-table :test 'eq)) (copies '()))
+	  (dolist (v free)
+	    (let ((copy (fresh-from v)))
+	      (setf (gethash v names) copy)
+	      (push copy copies)))
+	  `((,(sym "lambda") ,(reverse copies) ,(rename-variables e names)) ,@free)))))
+
+;;; ------------------------------------------------------------------
 ;;; Simple expressions, and procedures
+
+(defvar *in-line-lambdas* '()
+  "The lambdas in *M* closed over no copies (OVER-COPIES), but over its
+own variables: a primitive's operands, perhaps compiled in line, and
+those made on the stack (%cp-dx).")
+
+(defvar *let-operator* nil
+  "True while TRANSFORM-LAMBDA transforms a let's operator: its body is
+the machine's own.")
 
 (defun letrec-bindings (variable value)
   "Bindings for a letrec that binds VARIABLE to VALUE, transformed: a
@@ -2513,21 +2660,38 @@ primitives in *FULL-REPLACEMENTS* replaced."
 	((and (consp e) (keyword-p (car e) "PRIMITIVE")) (replacement e))
 	((symbolp e) (if (scheme-symbol-p e) (replacement e) e))
 	((atom e) e)
-	((lambda-form-p e)
-	 ;; a lambda MARK-SAFE-LAMBDAS marked: its closures noted safe
-	 (multiple-value-bind (safe body) (safe-code-marker (caddr e))
-	   (if safe
-	       `(,(sym "%note-safe-code") ,(transform-lambda (list (car e) (cadr e) body)))
-	       (transform-lambda e))))
+	((lambda-form-p e) (over-copies (simple-lambda e)))
+	((and *m* (keyword-p (car e) "%CP-DX"))
+	 ;; an operand made on the stack, around its call: no copies between
+	 (let ((e (let ((*m* nil)) (mapcar #'simple e))))
+	   (push e *in-line-lambdas*)
+	   e))
 	((keyword-p (car e) "LETREC")
-	 `(,(car e) ,(mapcan (lambda (b) (letrec-bindings (car b) (transform-bound-lambda (car b) (cadr b))))
-			     (cadr e))
-	   ,(simple (caddr e))))
+	 (over-copies
+	  (let ((*m* nil))
+	    `(,(car e) ,(mapcan (lambda (b)
+				  (letrec-bindings (car b) (transform-bound-lambda (car b) (cadr b))))
+				(cadr e))
+	      ,(simple (caddr e))))))
 	((or (keyword-p (car e) "SET!") (keyword-p (car e) "DEFINE"))
 	 `(,(car e) ,(cadr e) ,(simple (caddr e))))
 	((plain-primitive-call-p e) (cons (car e) (mapcar #'simple (cdr e))))
 	((escape-call/cc-p e) (escape-call/cc-form (escape-call/cc-p e) (mapcar #'simple (cdr e))))
+	((and *m* (lambda-form-p (car e)))
+	 `(,(let ((*let-operator* t)) (transform-lambda (car e))) ,@(mapcar #'simple (cdr e))))
+	((and *m* (not (consp (car e))) (primitive-name (car e)) (some #'lambda-form-p (cdr e)))
+	 ;; perhaps compiled in line with its lambdas, which stay operands
+	 (let ((e (mapcar (lambda (x) (if (lambda-form-p x) (simple-lambda x) (simple x))) e)))
+	   (over-copies (wrap-barrier e) (remove-if-not #'consp (cdr e)))))
 	(t (wrap-barrier (mapcar #'simple e)))))
+
+(defun simple-lambda (e)
+  "Lambda E, not called on the spot, transformed."
+  ;; one MARK-SAFE-LAMBDAS marked: its closures noted safe
+  (multiple-value-bind (safe body) (safe-code-marker (caddr e))
+    (if safe
+	`(,(sym "%note-safe-code") ,(transform-lambda (list (car e) (cadr e) body)))
+	(transform-lambda e))))
 
 (defun tail-simple-p (e)
   "Whether E makes no call that may capture except in tail position: a
@@ -2606,7 +2770,9 @@ W running M instead while one is in force.")
 			       binder)))))
     (let ((formals (cadr e)))
       (if (tail-simple-p body)
-	  `(,(car e) ,formals ,(let ((body (keep-tail-frames (simple body))))
+	  `(,(car e) ,formals ,(let ((body (keep-tail-frames
+					    (let ((*m* (and *let-operator* *m*)) (*let-operator* nil))
+					      (simple body)))))
 				 ;; a named procedure's: recursion goes through one
 				 (if (and *frameless-stack-checks* self (not (gethash self *guarded-frameless*)))
 				     `(,(sym "begin") (%check-stack-limit) ,body)
@@ -2645,8 +2811,6 @@ spot)."
   (sites '())				; (site label variable)
   (count 0)
   (labels 0))
-
-(defvar *m*)
 
 (defun emit (statement) (push statement (m-statements *m*)))
 
@@ -2741,6 +2905,14 @@ before, not what comes after."
     `((,(sym "lambda") (,op) ((,(sym "lambda") (,acc) ,body) (,(sym "quote") ())))
       ,(car e))))
 
+(defun in-line-primitive-p (operator)
+  "Whether OPERATOR is a primitive, other than those of
+*FULL-REPLACEMENTS*, which are procedures."
+  (let ((name (primitive-name operator)))
+    (and name
+	 (not (assoc name *full-replacements* :test #'string=))
+	 (not (rassoc name *full-replacements* :test #'string=)))))
+
 (defun flat-call (e k)
   (when (> (count-if-not #'simple-p (cdr e)) *spread-arguments*)
     (return-from flat-call (flat (spread-call e) k)))
@@ -2748,7 +2920,7 @@ before, not what comes after."
 		   ;; the primitive itself, not its frame-aware version
 		   (cons (car e) (cdr (operands e))))
 		  ((escape-call/cc-p e) (escape-call/cc-form (escape-call/cc-p e) (cdr (operands e))))
-		  (t (wrap-barrier (operands e))))))
+		  (t (wrap-barrier (operands e (in-line-primitive-p (car e))))))))
     (cond ((not (capturing-call-p e))
 	   (finish xs k))
 	  ((and (eq k :return) (m-self *m*) (eq (car xs) (m-self *m*))
@@ -2772,13 +2944,20 @@ before, not what comes after."
 	       (emit `',label)
 	       (push (list site label var) (m-sites *m*)))))))
 
-(defun operands (es)
+(defun operands (es &optional in-line)
   "Simple expressions for ES, left to right.  One that isn't atomic is
-bound to a variable first if one after it may capture, to keep order."
+bound to a variable first if one after it may capture, to keep order.
+IN-LINE: their call's operator is a primitive that may be compiled with
+its lambdas in line, which stay lambdas (elsewhere, OVER-COPIES)."
   (let ((out '()))
     (loop for (e . more) on es
 	  do (if (simple-p e)
-		 (push (simple e) out)
+		 (push (if (and in-line (lambda-form-p e))
+			   (let ((l (simple-lambda e)))
+			     (push l *in-line-lambdas*)
+			     l)
+			   (simple e))
+		       out)
 		 (progn
 		   (setq out (mapcar (lambda (x)
 				       (if (atomic-p x)
@@ -2804,6 +2983,82 @@ bound to a variable first if one after it may capture, to keep order."
       (walk e))
     found))
 
+(defparameter *captured-parameters* 8
+  "The most variables a machine takes as parameters rather than close over.")
+
+(defun captured-parameters (statements variables)
+  "The variables outside machine *M*, of STATEMENTS and VARIABLES (a
+table), that it would close over, if with them as parameters it's closed;
+second, STATEMENTS with fresh variables for them, the third value."
+  (flet ((none () (return-from captured-parameters (values '() statements '()))))
+    (unless *data-variables* (none))
+    (let* ((letrecs (m-letrecs *m*))
+	   (all (cons (coerce statements 'list) (mapcar #'cadr letrecs)))
+	   (own (mapcar #'car letrecs))
+	   (free (remove-if (lambda (v) (gethash v variables)) (free-lexicals all *data-variables*))))
+      (when (or (null free) (> (length free) *captured-parameters*)
+		(some (lambda (v) (and (not (member v own :test #'eq)) (eq (gethash v *procedure-variables*) :open)
+				       (not (gethash v variables))))
+		      (free-lexicals all *procedure-variables*))
+		;; assigned when a frame is resumed, they'd be in cells
+		(intersection free (free-lexicals (append (mapcar #'cadr letrecs) *in-line-lambdas*) *data-variables*)
+			      :test #'eq))
+	(none))
+      (let ((names (make-hash-table :test 'eq)) (parameters '()))
+	(dolist (v free)
+	  (let ((p (fresh-from v)))
+	    (setf (gethash v names) p)
+	    (push p parameters)))
+	(values free
+		(map 'vector (lambda (s) (rename-variables s names)) statements)
+		(reverse parameters))))))
+
+(defun live-at-sites (statements captured params locals letrecs)
+  "For each site of STATEMENTS in order, (index site-form . live), LIVE
+the parameters, CAPTURED and PARAMS, and LOCALS its frame holds."
+  (let ((vars (make-hash-table :test 'eq))
+	(first-def (make-hash-table :test 'eq))
+	(last-use (make-hash-table :test 'eq))
+	(sites '()))
+    (dolist (v (append captured params)) (setf (gethash v vars) t (gethash v first-def) -1))
+    (dolist (v locals) (setf (gethash v vars) t))
+    ;; Liveness: control only jumps forward, so a variable is live at a
+    ;; site if it was assigned before it and is referred to after it.
+    ;; (A tail call to itself jumps to the start, but assigns PARAMS;
+    ;; CAPTURED keep their values, so may be needed after any site.)
+    (loop for s across statements for i from 0
+	  do (let ((assigned (and (consp s) (keyword-p (car s) "SET!") (cadr s))))
+	       (when (and assigned (gethash assigned vars) (not (gethash assigned first-def)))
+		 (setf (gethash assigned first-def) i))
+	       (dolist (v (variables-in (if assigned (caddr s) s) vars))
+		 (setf (gethash v last-use) i))))
+    ;; The procedures bound around the statements may be called after
+    ;; any site: what they refer to is live to the end.
+    (dolist (v (variables-in (mapcar #'cadr letrecs) vars))
+      (setf (gethash v last-use) (length statements)))
+    (when (find `(%go ',(new-label-named "%ENTRY")) statements :test #'equal)
+      (dolist (v captured)
+	(when (gethash v last-use) (setf (gethash v last-use) (length statements)))))
+    (loop for s across statements for i from 0
+	  do (let ((site-form (cond ((and (consp s) (eq (car s) '%site)) s)
+				    ((and (consp s) (keyword-p (car s) "SET!")
+					  (consp (caddr s)) (eq (car (caddr s)) '%site))
+				     (caddr s)))))
+	       (when site-form
+		 (let ((var (third (assoc (second site-form) (m-sites *m*)))))
+		   (push (list* i site-form
+				(loop for v being the hash-keys of vars
+				      when (and (not (eq v var))
+						(let ((d (gethash v first-def)) (u (gethash v last-use)))
+						  (and d u (< d i) (> u i))))
+					collect v))
+			 sites)))))
+    (nreverse sites)))
+
+(defparameter *stack-site-variables* 14
+  "The most variables a stack site's frame holds: SB-VM::+QS-SITE-MARK-ARITY+
+less the machine and its cache.")
+
 (defun build-machine (formals body &optional self name)
   "The machine for a procedure with FORMALS and BODY.  SELF: its
 variable, if its tail calls to itself can be jumps back to its start
@@ -2811,63 +3066,51 @@ variable, if its tail calls to itself can be jumps back to its start
 which would capture bindings the jump reuses).  NAME: the procedure's
 name, which its machine's is made with, for backtraces."
   (let* ((params (formal-variables formals))
-	 (*m* (make-machine :self self :params params)))
+	 (*m* (make-machine :self self :params params))
+	 (*in-line-lambdas* '()))
     (flat body :return)
     (let* ((statements (coerce (reverse (m-statements *m*)) 'vector))
 	   (locals (remove-duplicates (set-difference (m-locals *m*) params)))
 	   (vars (make-hash-table :test 'eq))
-	   (first-def (make-hash-table :test 'eq))
-	   (last-use (make-hash-table :test 'eq))
-	   (m (fresh-machine-name name (not (listp (cdr (last (if (listp formals) formals (list nil formals))))))))
-	   (entry (fresh)) (value (fresh)) (frame (fresh))
-	   (n (length params)))
-      (dolist (v params) (setf (gethash v vars) t (gethash v first-def) -1))
+	   (captured '()) (parameters params) (sites '()))
+      (dolist (v params) (setf (gethash v vars) t))
       (dolist (v locals) (setf (gethash v vars) t))
-      ;; Liveness: control only jumps forward, so a variable is live at a
-      ;; site if it was assigned before it and is referred to after it.
-      (loop for s across statements for i from 0
-	    do (let ((assigned (and (consp s) (keyword-p (car s) "SET!") (cadr s))))
-		 (when (and assigned (gethash assigned vars) (not (gethash assigned first-def)))
-		   (setf (gethash assigned first-def) i))
-		 (dolist (v (variables-in (if assigned (caddr s) s) vars))
-		   (setf (gethash v last-use) i))))
-      ;; The procedures bound around the statements may be called after
-      ;; any site: what they refer to is live to the end.
-      (dolist (v (variables-in (mapcar #'cadr (m-letrecs *m*)) vars))
-	(setf (gethash v last-use) (length statements)))
-      (let ((dispatch '()) (resumes '()))
-	(loop for s across statements for i from 0
-	      do (let* ((site-form (cond ((and (consp s) (eq (car s) '%site)) s)
-					 ((and (consp s) (keyword-p (car s) "SET!")
-					       (consp (caddr s)) (eq (car (caddr s)) '%site))
-					  (caddr s))))
-			(site (and site-form (second site-form))))
-		   (when site
-		     (let* ((info (assoc site (m-sites *m*)))
-			    (var (third info))
-			    (live (loop for v being the hash-keys of vars
-					when (and (not (eq v var))
-						  (let ((d (gethash v first-def)) (u (gethash v last-use)))
-						    (and d u (< d i) (> u i))))
-					  collect v)))
-		       (setf (second site-form)
-			     `(vector ,m (,(sym "quote") ()) ,site ,n ,@live))
-		       ;; Resuming the site: restore its live variables, set
-		       ;; its variable to the value returned, and go on after it.
-		       (let ((resume (new-label)))
-			 (push (cons site resume) dispatch)
-			 (setq resumes
-			       (append resumes
-				       `(',resume
-					 ,@(loop for v in live for j from 4
-						 collect `(,(sym "set!") ,v (%frame-ref ,frame ,j)))
-					 ,@(when var `((,(sym "set!") ,var ,value)))
-					 (%go ',(second info))))))))))
+      (multiple-value-bind (outer renamed fresh) (captured-parameters statements vars)
+	(when outer
+	  (setq sites (live-at-sites renamed fresh params locals (m-letrecs *m*)))
+	  ;; unless some site's frame would then be too big for a stack site's
+	  (when (every (lambda (site) (<= (length (cddr site)) *stack-site-variables*)) sites)
+	    (setq captured outer statements renamed parameters (append fresh params))))
+	(unless captured
+	  (setq sites (live-at-sites statements '() params locals (m-letrecs *m*)))))
+      (let ((m (fresh-machine-name name (not (listp (cdr (last (if (listp formals) formals (list nil formals))))))
+				   (length captured)))
+	    (entry (fresh)) (resumption (fresh))
+	    (n (length parameters))
+	    (dispatch '()) (resumes '()))
+	(loop for (nil site-form . live) in sites
+	      do (let* ((site (second site-form))
+			(info (assoc site (m-sites *m*)))
+			(var (third info)))
+		   (setf (second site-form)
+			 `(vector ,m (,(sym "quote") ()) ,site ,n ,@live))
+		   ;; Resuming the site: restore its live variables, set
+		   ;; its variable to the value returned, and go on after it.
+		   (let ((resume (new-label)))
+		     (push (cons site resume) dispatch)
+		     (setq resumes
+			   (append resumes
+				   `(',resume
+				     (%resume ,resumption ,(length live)
+					      ,@(loop for v in live for j from 1
+						      collect `(,(sym "set!") ,v (%resumed ,j)))
+					      ,@(when var `((,(sym "set!") ,var (%resumed 0)))))
+				     (%go ',(second info))))))))
 	`(,(sym "letrec")
-	  ((,m (,(sym "lambda") (,entry ,value ,frame ,@params)
+	  ((,m (,(sym "lambda") (,entry ,resumption ,@parameters)
 		((,(sym "lambda") ,locals
 		  ,(let ((body `(%machine ,entry (,(sym "quote") ,dispatch)
-					   (%ignorable ,value ,frame)
+					   (%ignorable ,resumption)
 					   ,@(when (or resumes self) `((%go ',(new-label-named "%ENTRY"))))
 					   ,@resumes
 					   ,@(when (or resumes self) `(',(new-label-named "%ENTRY")))
@@ -2877,7 +3120,7 @@ name, which its machine's is made with, for backtraces."
 			 body)))
 		 ,@(mapcar (lambda (v) (declare (ignore v)) `(,(sym "quote") ,qs:false)) locals)))))
 	  (,(sym "lambda") ,formals
-	   (,m 0 (,(sym "quote") ,qs:false) (,(sym "quote") ,qs:false) ,@params)))))))
+	   (,m 0 (,(sym "quote") ,qs:false) ,@captured ,@params)))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Keeping machines small
@@ -3780,15 +4023,18 @@ left as they are, so continuations captured in them are escape-only.")
 	 `(,(car form) ,@(mapcar #'cc-transform-1 (cdr form))))
 	((and (consp form) (keyword-p (car form) "DEFINE"))
 	 (if (simple-p (caddr form))
-	     `(,(car form) ,(cadr form) ,(transform-bound-lambda (cadr form) (prepare (caddr form))))
+	     (let ((prepared (prepare (caddr form))))
+	       `(,(car form) ,(cadr form)
+		 ,(with-classified-variables (prepared) (transform-bound-lambda (cadr form) prepared))))
 	     ;; defined first, so that the assignment can be in a frame
 	     `(,(sym "begin")
 	       (,(car form) ,(cadr form) (,(sym "quote") ,qs:false))
 	       ,(cc-transform-1 `(,(sym "set!") ,(cadr form) ,(caddr form))))))
 	(t (let* ((prepared (prepare form))
-		  (transformed (if (tail-simple-p prepared)
-				   (simple prepared)
-				   `(,(build-machine '() prepared)))))
+		  (transformed (with-classified-variables (prepared)
+				 (if (tail-simple-p prepared)
+				     (simple prepared)
+				     `(,(build-machine '() prepared))))))
 	     (if (> (largest-component-size transformed) *cc-transform-limit*)
 		 form
 		 transformed)))))

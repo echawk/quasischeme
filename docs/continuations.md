@@ -81,13 +81,14 @@ might capture: a state machine", with the hoisted locals and the
 `%ignorable` and cache details left out.)
 
 ```lisp
-(defun f-machine (entry value frame n)     ; entry 0 = normal call
+(defun f-machine (entry resumption n)      ; entry 0 = normal call
   (let ((tmp nil))
     (%machine entry ((1 . resume-1))       ; dispatch: entry -> label
       (go start)                           ; entry 0
      resume-1                              ; re-entered at site 1
-      (setq n (%frame-ref frame 4))        ;   restore the live variable
-      (setq tmp value)                     ;   the call's value
+      (%resume resumption 1                ; (value . frame)
+        (setq n (%resumed 1))              ;   restore the live variable
+        (setq tmp (%resumed 0)))           ;   the call's value
       (go after-1)
      start
       (if (not (= n 0)) (go else))
@@ -372,18 +373,20 @@ something that captures:
 ```scheme
 (lambda (v5 v6)
   (letrec ((v16                                   ; loop's machine
-            (lambda (v17 v18 v19 v12)             ; entry, value, frame, l
+            (lambda (v17 v18 v12)                 ; entry, resumption, l
               ((lambda (v14 v15)                  ; the hoisted locals
                  (%machine v17 '((2 . %l5) (1 . %l4))
-                   (%ignorable v18 v19)
+                   (%ignorable v18)
                    (%go '%entry)
                    '%l4                           ; resuming site 1:
-                   (set! v12 (%frame-ref v19 4))  ;   restore l from the frame
-                   (set! v14 v18)                 ;   the call's value
+                   (%resume v18 1
+                     (set! v12 (%resumed 1))      ;   restore l from the frame
+                     (set! v14 (%resumed 0)))     ;   the call's value
                    (%go '%l2)
                    '%l5                           ; resuming site 2
-                   (set! v14 (%frame-ref v19 4))
-                   (set! v15 v18)
+                   (%resume v18 1
+                     (set! v14 (%resumed 1))
+                     (set! v15 (%resumed 0)))
                    (%go '%l3)
                    '%entry
                    (if (null? v12) '#f (%go '%l1))
@@ -397,7 +400,7 @@ something that captures:
                    '%l3
                    (%return (cons v14 v15))))
                '#f '#f)))
-           (v10 (lambda (v12) (v16 0 '#f '#f v12))))   ; loop itself
+           (v10 (lambda (v12) (v16 0 '#f v12))))       ; loop itself
     (v10 v6)))
 ```
 
@@ -435,12 +438,44 @@ something that captures:
   component makes SBCL compile all of the component's functions more
   slowly. The check is two loads and a compare; the r7rs benchmarks pay
   1-3% for it.)
-- **Resuming** calls the machine with the site number, the value the
-  call returned, and the frame. `%machine`'s `case` jumps to that
+- **Resuming** calls the machine with the site number and the pair of
+  the value the call returned and the frame. `%machine`'s `case` jumps to that
   site's resume label (`%l4` for site 1), which restores the live
   variables from the frame and goes to the label after the call
   (`%l2`). From there the procedure continues as if the call had just
   returned.
+
+#### Closures made in a machine
+
+A stream's tail is a typical closure: it refers to its maker's variables
+and calls something.
+
+```scheme
+(lambda (p stream)
+  ... (cons (car stream) (lambda () (without p ((cdr stream))))) ...)
+```
+
+Compiled as above, making it allocated four objects besides the pair. A
+machine's variables are assigned when a frame is resumed, and Lisp keeps
+an assigned variable that a closure refers to in a cell on the heap: two
+cells. And the closure's lambda has a site, so it was itself a small
+function and a machine, which frames refer to: two closures over the
+same variables. Two rules leave one (`over-copies`,
+`captured-parameters`, src/continuations.lisp):
+
+- A Scheme variable that nothing assigns keeps its value, so a closure
+  made in a machine is closed over *copies* of those it refers to,
+  `((lambda (p* stream*) (lambda () ...)) p stream)`, and no closure
+  refers to what a resumption assigns. (A lambda that a primitive may be
+  compiled in line with, or that is made on the stack, stays as it is.)
+- The variables a machine would close over are its first *parameters*
+  instead, if there are at most eight and a stack site still has room
+  for them. They're in its frames where they're live, and the machine
+  is a constant. Its name says how many there are (`%machine+2+...`), so
+  that a backtrace leaves them out (`machine-own-arguments`).
+
+Details of the real output:
+
 - `'()` and `'#f` print as `common-lisp:nil` and `qs:false` in the real
   output; they are written the Scheme way above.
 
@@ -472,7 +507,8 @@ over:
 ```
 
 A copy is live across the call, so SBCL keeps it in a stack slot or
-saves its register in one, and the mark records that slot (its
+saves its register in one (on x86-64 it's told to use a slot from the
+start: `qs-copies-on-stack`), and the mark records that slot (its
 sc+offset; a constant is recorded as the code's constant or the
 immediate). Copying matters: SBCL may keep a variable in a register it
 doesn't save (an environment TN), or read it again after the call from
@@ -707,9 +743,12 @@ making the R6RS test libraries and the larger benchmarks compile:
   so the register allocator's tables grow as functions × blocks.
   Full-mode code is compiled with `(sb-c::insert-debug-catch 0)`
   (`*full-policy*`).
-- A resumed site's live variables are restored with `%frame-ref`, a
-  `notinline` `svref`. With an inline `svref`, compile time grew
-  exponentially with the number of sites: a body of 20 calls took 16 s.
+- A resumed site's value and live variables all come from one call out
+  of line (`%resume`, `resumed-values`). With an inline `svref` for each,
+  compile time grew exponentially with the number of sites: a body of 20
+  calls took 16 s. With a `notinline` one for each, as it was until
+  December 2026, the frame was live across those calls, so SBCL stored it
+  at every entry of the machine.
 - A big program (bench/'s `compiler`, 11,000 lines) exhausted an 8 GB
   heap as one component. A top-level form bigger than
   `qsx::*letrec-definitions-limit*` has its definitions hoisted into
@@ -923,8 +962,9 @@ re-entry, which logs `(in out in body out)`, nested tags, and a loop of
   would restore the pointer. (SBCL on arm64 and x86-64 pushes nothing:
   "Stack sites".)
 - **Fewer hoisted locals**: only variables live across a label need to
-  be hoisted; others could stay `let`-bound, which avoids SBCL's value
-  cells for the ones closures capture.
+  be hoisted; others could stay `let`-bound. (Closures no longer make
+  them value cells: "Closures made in a machine". The procedures of a
+  `letrec` in a machine's body still do.)
 - **Lazy rebuilding**: rebuild only the innermost few frames, on top of
   an *underflow* frame that rebuilds the next few when they return
   (Hieb, Dybvig and Bruggeman's segmented stacks). That bounds the work
