@@ -208,7 +208,7 @@ argument type is within, else DEFAULT."
 (defvar *emitting* nil)	; true in the final walk, which rewrites
 (defvar *rtypes*)	; known procedure's variable -> its result type (this iteration's)
 (defvar *rtypes-next*)	; ... joined from its body's type this iteration
-(defvar *typed-versions* (make-hash-table :test 'eq :weakness :key)
+(defvar *typed-versions* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
   "The variables of flonum and fixnum versions of procedures (ADD-TYPED-VERSIONS).")
 (defvar *known-lambdas*) ; a known procedure's lambda -> its variable
 (defvar *bounds* '())	; ((var . :upper or :lower) ...): var is below or above a fixnum
