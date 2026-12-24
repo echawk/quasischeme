@@ -284,6 +284,8 @@ references to these."
     ("set-car!" 2 2) ("set-cdr!" 2 2) ("char=?" 2 2) ("vector-set!" 3 3)
     ("memq" 2 2) ("memv" 2 2) ("length" 1 1) ("append" 2 nil) ("list" 0 nil)
     ("quotient" 2 2) ("remainder" 2 2) ("modulo" 2 2)
+    ("/" 2 2) ("exact->inexact" 1 1) ("sqrt" 1 1) ("abs" 1 1) ("1+" 1 1) ("1-" 1 1)
+    ("positive?" 1 1) ("negative?" 1 1)
     ;; the host's, which the continuation transformation sees: an escape
     ;; (call/cc (lambda (k) ...)) of a K only called isn't a capture
     ("call-with-current-continuation" 1 1) ("call/cc" 1 1))
@@ -355,6 +357,9 @@ its read-only check)."
 
 (defun compile-resolved-primitive (name args)
   (let ((string (qs:scheme-symbol-name name)))
+    (when (member string '("1+" "1-") :test #'string=)
+      (return-from compile-resolved-primitive
+	(list (core (subseq string 1)) (compile-tree-il (first args)) (quoted 1))))
     (if (and (string= string "-") (= (length args) 2)
 	     (not (and (eq (node-type (second args)) :const) (rationalp (node-field (second args) 1)))))
 	;; exact 0 minus a flonum zero is -0.0 in Guile's (see "-" in runtime.lisp)
@@ -367,6 +372,9 @@ its read-only check)."
 					   ("struct-ref" . "%guile-struct-ref") ("struct-set!" . "%guile-struct-set!")
 					   ("struct-vtable" . "%guile-struct-vtable")
 					   (">=" . "%guile->=") ("=" . "%guile-=")
+					   ("/" . "%guile-/") ("exact->inexact" . "%guile-inexact")
+					   ("sqrt" . "%guile-sqrt") ("abs" . "%guile-abs")
+					   ("positive?" . "%guile-positive?") ("negative?" . "%guile-negative?")
 					   ("null?" . "%guile-null?") ("not" . "%guile-not")
 					   ("symbol?" . "%guile-symbol?")
 					   ;; fixnums in line, else the root's (flonums, errors)
@@ -1229,7 +1237,15 @@ is (%guile-set! 'site value) or defines the same variable
 	qsx::*downward-guard-hook* 'downward-guard-form)
   (qsx::register-inert-primitives
    '("%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-sub2"
+     "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-positive?" "%guile-negative?"
      "%guile-null?" "%guile-not" "%guile-true" "%guile-symbol?"))
+  ;; what they do is the standard ones', but for a wrong type's error
+  (loop for (name standard) in '(("%guile-<" "<") ("%guile->" ">") ("%guile-<=" "<=") ("%guile->=" ">=")
+				 ("%guile-=" "=") ("%guile-sub2" "-") ("%guile-quotient" "quotient")
+				 ("%guile-remainder" "remainder") ("%guile-modulo" "modulo")
+				 ("%guile-/" "/") ("%guile-inexact" "exact->inexact") ("%guile-sqrt" "sqrt")
+				 ("%guile-abs" "abs") ("%guile-positive?" "positive?") ("%guile-negative?" "negative?"))
+	do (qsx::type-primitive-as name standard))
   (qsx:defhost "%guile-downward-p" (site i) (bool (site-downward-p site i)))
   (qsx:defhost "%guile-note-guarded" (f sites)
     (setf (gethash f *guarded-procedures*) sites)
@@ -1302,6 +1318,12 @@ is (%guile-set! 'site value) or defines the same variable
 					 (bool (,test x y))
 					 (funcall (root-value ,name) x y)))))))
     (comparisons ("<" <) (">" >) ("<=" <=) (">=" >=) ("=" =)))
+  (qsx:defhost "%guile-/" (x y) (funcall (root-value "/") x y))
+  (qsx:defhost "%guile-inexact" (x) (funcall (root-value "exact->inexact") x))
+  (qsx:defhost "%guile-sqrt" (x) (funcall (root-value "sqrt") x))
+  (qsx:defhost "%guile-abs" (x) (funcall (root-value "abs") x))
+  (qsx:defhost "%guile-positive?" (x) (funcall (root-value "positive?") x))
+  (qsx:defhost "%guile-negative?" (x) (funcall (root-value "negative?") x))
   (qsx:defhost "%guile-quotient" (n d) (funcall (root-value "quotient") n d))
   (qsx:defhost "%guile-remainder" (n d) (funcall (root-value "remainder") n d))
   (qsx:defhost "%guile-modulo" (n d) (funcall (root-value "modulo") n d))
@@ -1370,7 +1392,7 @@ is (%guile-set! 'site value) or defines the same variable
    '("%guile-append2" "%guile-nil:memq" "%guile-nil:memv" "%guile-nil:assq" "%guile-nil:assv"
      "%guile-nil:length" "%guile-nil:list?" "%guile-nil:reverse" "%guile-nil:last-pair"
      "%guile-nil:append"
-     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
+     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-positive?" "%guile-negative?" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
      "%guile-bv-length" "%guile-bv-u8-ref" "%guile-bv-u8-set!"
      "%guile-quotient" "%guile-remainder" "%guile-modulo"
      "%guile-with-meta" "%guile-inline"
@@ -1445,6 +1467,19 @@ is (%guile-set! 'site value) or defines the same variable
 	    collect `(,(format nil "%guile-~A" name) (x y)
 		      (cond ((and (typep x 'fixnum) (typep y 'fixnum)) (bool (,test x y)))
 			    ((and (typep x 'double-float) (typep y 'double-float)) (bool (,test x y)))
+			    (t :call))))
+    ("%guile-/" (x y) (if (and (typep x 'double-float) (typep y 'double-float)) (/ x y) :call))
+    ("%guile-inexact" (x)
+     (cond ((typep x 'double-float) x) ((typep x 'fixnum) (coerce x 'double-float)) (t :call)))
+    ;; not of a subnormal, whose root the host gets wrong (primitives.lisp)
+    ("%guile-sqrt" (x)
+     (if (and (typep x 'double-float) (>= x least-positive-normalized-double-float)) (sqrt x) :call))
+    ("%guile-abs" (x)
+     (cond ((typep x 'double-float) (abs x)) ((typep x 'fixnum) (abs x)) (t :call)))
+    ,@(loop for (name test) in '(("positive?" plusp) ("negative?" minusp))
+	    collect `(,(format nil "%guile-~A" name) (x)
+		      (cond ((typep x 'fixnum) (bool (,test x)))
+			    ((typep x 'double-float) (bool (,test x)))
 			    (t :call))))
     ;; a mutable bytevector's byte: else the site's procedure (its
     ;; errors, and its refusal of a read-only bytevector, after which a
