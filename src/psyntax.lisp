@@ -370,7 +370,7 @@ circular, R7RS 2.4)."
     (dolist (name (all-primitive-names)) (setf (gethash name *primitive-symbols*) t))
     ;; and the optimizer's own, which it emits and then analyzes again
     ;; (src/cptypes.lisp)
-    (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-assume-fixnum"
+    (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-flonum-result" "%cp-assume-fixnum"
 		    ;; EXPOSE-RECORDS (src/cplibrary.lisp)
 		    "r7rs:record-ref" "r7rs:record-set!" "r7rs:record?" "r7rs:make-record"
 		    "make-record-type-descriptor" "make-record-constructor-descriptor"

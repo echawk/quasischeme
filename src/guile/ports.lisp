@@ -64,7 +64,7 @@
 (defun gport-p (x) (typep x 'gport))
 
 (setq *gport-class* (find-class 'gport))
-(sb-mop:finalize-inheritance *gport-class*) ; its layout, for DIRECT-GPORT-P
+#+sbcl (sb-mop:finalize-inheritance *gport-class*) ; its layout, for DIRECT-GPORT-P
 
 (defun make-port-buffer (size position)
   (vector (make-octets size) 0 0 qs:false position))
@@ -391,6 +391,8 @@ there is one, at the start; big-endian otherwise."
 (defmacro direct-gport-p (x)
   "Is X, a variable, a gport?  By its layout: gport has no subclasses, and
 CLASS-OF, a full call, was a third of reading characters."
+  #-sbcl `(gport-p ,x)
+  #+sbcl
   `(and (sb-kernel:%instancep ,x)
 	(eq (sb-kernel:%instance-layout ,x)
 	    (load-time-value (sb-kernel:%instance-layout (sb-mop:class-prototype (find-class 'gport))) t))))
