@@ -154,6 +154,13 @@ fewer spellings than iconv: SHIFT-JIS is its SHIFT_JIS, IBM850 its CP850."
 	  (and (uiop:string-prefix-p "IBM" name)
 	       (format-named (concatenate 'string "CP" (subseq name 3))))))))
 
+(defun octets-character (octets end format)
+  "The one character that OCTETS up to END are in FORMAT, an external
+format, or NIL."
+  (ignore-errors
+   (let ((s (sb-ext:octets-to-string octets :end end :external-format (list format :replacement #\Nul))))
+     (and (= (length s) 1) (char/= (char s 0) #\Nul) (char s 0)))))
+
 (defun encoding-codec (encoding)
   (cond ((string= encoding "UTF-8") :utf-8)
 	((string= encoding "ISO-8859-1") :latin-1)
@@ -168,11 +175,8 @@ fewer spellings than iconv: SHIFT-JIS is its SHIFT_JIS, IBM850 its CP850."
 		 (decode (make-array 256 :initial-element nil)))
 	     (dotimes (b 256)
 	       (setf (svref decode b)
-		     (ignore-errors
-		      (let ((s (sb-ext:octets-to-string (make-array 1 :element-type '(unsigned-byte 8)
-								      :initial-element b)
-							:external-format (list format :replacement #\Nul))))
-			(and (= (length s) 1) (char/= (char s 0) #\Nul) (char s 0))))))
+		     (octets-character (make-array 1 :element-type '(unsigned-byte 8) :initial-element b)
+				       1 format)))
 	     (list :table format decode)))))
 
 (defun set-encoding (port encoding)
@@ -506,10 +510,8 @@ octets after FIRST left unread."
 	       (unread-octets port octets 1 n)
 	       (return nil))
 	     (setf (aref octets n) b)
-	     (let ((s (ignore-errors
-		       (sb-ext:octets-to-string octets :end (1+ n) :external-format (list format :replacement #\Nul)))))
-	       (when (and s (= (length s) 1) (char/= (char s 0) #\Nul))
-		 (return (char s 0))))
+	     (let ((char (octets-character octets (1+ n) format)))
+	       (when char (return char)))
 	  finally (unread-octets port octets 1 4))))
 
 (defun encodable-p (char codec)

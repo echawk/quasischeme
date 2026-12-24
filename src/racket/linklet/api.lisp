@@ -297,7 +297,7 @@ and hashing the text took a tenth of a warm start's time, SBCL's printer
 checking each symbol's name for normalization; this walks the tree.  Each
 uninterned symbol counts by its name and the order it first appears in,
 as printing with *PRINT-CIRCLE* labels them; a leaf of a kind not listed
-is hashed by its printed text."
+is hashed by its printed text, Lisp's or Racket's."
   (let ((hash #xcbf29ce484222325)
 	(scheme (find-package "SCHEME"))
 	(uninterned (make-hash-table :test 'eq)))
@@ -328,10 +328,15 @@ is hashed by its printed text."
 		       ((characterp x) (mix 7) (mix (char-code x)) (return))
 		       ((simple-vector-p x) (mix 8) (mix (length x)) (map nil #'walk x) (return))
 		       (t (mix 9)
-			  (mix-string (with-standard-io-syntax
+			  (let ((text (with-standard-io-syntax
 					(let ((*package* (find-package "SCHEME")) (*print-circle* t)
 					      (*print-readably* nil))
-					  (prin1-to-string x))))
+					  (prin1-to-string x)))))
+			    (mix-string text)
+			    ;; a prefab struct, a box or a hash table: as Racket
+			    ;; writes it, with what it holds
+			    (when (uiop:string-prefix-p "#<" text)
+			      (mix-string (or (ignore-errors (written x)) ""))))
 			  (return))))))
       (walk (correlated->datum form)))
     hash))

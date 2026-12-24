@@ -421,6 +421,16 @@ cat > $tmp/space.rkt <<'S'
 S
 if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
   check "racket: where compiled code goes" "heap" $PS --racket $tmp/space.rkt
+  # linklets alike but for what a quoted prefab struct holds are cached
+  # apart: (pattern (~datum a)) of one program was another's (~datum b)
+  cat > $tmp/prefab.rkt <<'S'
+#lang racket/base
+(require (prefix-in cl: cl/common-lisp))
+(define hash-of (cl:eval (cl:read-from-string "(function quasischeme-racket::linklet-hash)")))
+(define (same? a b) (= (hash-of (list 'quote a)) (hash-of (list 'quote b))))
+(write (list (same? '#s(p 5) '#s(p 6)) (same? '#s(p 5) '#s(p 5)) (same? '#&5 '#&6)))
+S
+  check "racket: a prefab struct's fields" "(#f #t #f)" $PS --racket $tmp/prefab.rkt
 fi
 
 echo "$((n-fail)) of $n CLI tests passed"
