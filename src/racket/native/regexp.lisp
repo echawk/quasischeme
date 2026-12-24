@@ -235,7 +235,7 @@ results are bytes."
   (cond ((stringp input) (values input nil))
 	((typep input '(simple-array (unsigned-byte 8) (*))) (values (latin-1 input) t))
 	((rpath-p input) (values (rpath-string input) t))
-	(t (racket-error "regexp-match" "contract violation~%  expected: (or/c string? bytes? path?)~%  given: ~A"
+	(t (racket-error "regexp-match" "contract violation~%  expected: (or/c string? bytes? path? input-port?)~%  given: ~A"
 			 (written input)))))
 
 (defun match-positions (pattern input start end)
@@ -253,27 +253,6 @@ groups (vectors), or NIL."
       (if bytes (map '(simple-array (unsigned-byte 8) (*)) #'char-code (subseq text s e)) (subseq text s e))
       qs:false))
 
-(defnative "regexp-match" (pattern input &optional (start 0) (end nil) out prefix) ()
-  (declare (ignore out prefix))
-  (multiple-value-bind (r text bytes s e gs ge) (match-positions pattern input start end)
-    (declare (ignore r))
-    (if s
-	(cons (result-substring text bytes s e)
-	      (loop for g across gs for h across ge collect (result-substring text bytes g h)))
-	qs:false)))
-
-(defnative "regexp-match?" (pattern input &optional (start 0) (end nil) out prefix) ()
-  (declare (ignore out prefix))
-  (bool (nth-value 3 (match-positions pattern input start end))))
-
-(defnative "regexp-match-positions" (pattern input &optional (start 0) (end nil) out prefix) ()
-  (declare (ignore out prefix))
-  (multiple-value-bind (r text bytes s e gs ge) (match-positions pattern input start end)
-    (declare (ignore r text bytes))
-    (if s
-	(cons (cons s e) (loop for g across gs for h across ge collect (if g (cons g h) qs:false)))
-	qs:false)))
-
 (defun last-bytes (text bytes e count)
   "The COUNT (at most) bytes of TEXT before position E, as a byte string:
 the /end variants' second value."
@@ -282,25 +261,6 @@ the /end variants' second value."
 	(coerce (if (stringp piece) (map 'vector #'char-code piece) piece) '(simple-array (unsigned-byte 8) (*)))
 	(let ((b (sb-ext:string-to-octets piece :external-format :utf-8)))
 	  (subseq b (max 0 (- (length b) count)))))))
-
-(defnative "regexp-match-positions/end" (pattern input &optional (start 0) (end nil) out prefix (count 1)) ()
-  (declare (ignore out prefix))
-  (multiple-value-bind (r text bytes s e gs ge) (match-positions pattern input start end)
-    (declare (ignore r))
-    (if s
-	(values (cons (cons s e) (loop for g across gs for h across ge collect (if g (cons g h) qs:false)))
-		(last-bytes text bytes e count))
-	(values qs:false qs:false))))
-
-(defnative "regexp-match/end" (pattern input &optional (start 0) (end nil) out prefix (count 1)) ()
-  (declare (ignore out prefix))
-  (multiple-value-bind (r text bytes s e gs ge) (match-positions pattern input start end)
-    (declare (ignore r))
-    (if s
-	(values (cons (result-substring text bytes s e)
-		      (loop for g across gs for h across ge collect (result-substring text bytes g h)))
-		(last-bytes text bytes e count))
-	(values qs:false qs:false))))
 
 (defun replacement (insert text bytes s e gs ge)
   "INSERT for one match: a procedure of the matched strings, or a string
@@ -445,6 +405,78 @@ the match and of its groups (vectors), or NIL."
 (define-peek-match "regexp-match-peek-positions" nil t)
 (define-peek-match "regexp-match-peek-immediate" t nil)
 (define-peek-match "regexp-match-peek-positions-immediate" t t)
+
+;;; Of a string, bytes or a path; and of an input port, which is read to
+;;; the end of the match, or, if there is none, to END or the port's end,
+;;; what was before the match going to OUT.
+
+(defun match-port (who pattern in start end out)
+  "Match PATTERN against input port IN as PEEK-MATCH does, and read what it
+used."
+  (multiple-value-bind (raw s e gs ge) (peek-match who pattern in start end nil)
+    (when (plusp start) (funcall (primitive "read-bytes") start in))
+    (let ((n (or e (length raw))))
+      (when (plusp n) (funcall (primitive "read-bytes") n in)))
+    (when (and out (truthy out))
+      (funcall (primitive "write-bytes") raw out 0 (or s (length raw))))
+    (values raw s e gs ge)))
+
+(defun matched-port-p (input)
+  (not (or (stringp input) (typep input '(simple-array (unsigned-byte 8) (*))) (rpath-p input)
+	   (not (truthy (funcall (primitive "input-port?") input))))))
+
+(defun match-groups (pattern input start end out)
+  "regexp-match's list, or NIL; and the text, whether it's bytes, and the
+end of the match in it."
+  (if (matched-port-p input)
+      (multiple-value-bind (raw s e gs ge) (match-port "regexp-match" pattern input start end out)
+	(values (and s (peek-match-groups raw s e gs ge)) raw t e))
+      (multiple-value-bind (r text bytes s e gs ge) (match-positions pattern input start end)
+	(declare (ignore r))
+	(values (and s
+		     (cons (result-substring text bytes s e)
+			   (loop for g across gs for h across ge collect (result-substring text bytes g h))))
+		text bytes e))))
+
+(defun match-group-positions (pattern input start end out)
+  "The same for regexp-match-positions."
+  (if (matched-port-p input)
+      (multiple-value-bind (raw s e gs ge) (match-port "regexp-match-positions" pattern input start end out)
+	(values (and s (peek-match-positions start s e gs ge)) raw t e))
+      (multiple-value-bind (r text bytes s e gs ge) (match-positions pattern input start end)
+	(declare (ignore r))
+	(values (and s
+		     (cons (cons s e)
+			   (loop for g across gs for h across ge collect (if g (cons g h) qs:false))))
+		text bytes e))))
+
+(defnative "regexp-match" (pattern input &optional (start 0) (end nil) out prefix) ()
+  (declare (ignore prefix))
+  (or (match-groups pattern input start end out) qs:false))
+
+(defnative "regexp-match?" (pattern input &optional (start 0) (end nil) out prefix) ()
+  (declare (ignore prefix))
+  (bool (if (matched-port-p input)
+	    (match-groups pattern input start end out)
+	    (nth-value 3 (match-positions pattern input start end)))))
+
+(defnative "regexp-match-positions" (pattern input &optional (start 0) (end nil) out prefix) ()
+  (declare (ignore prefix))
+  (or (match-group-positions pattern input start end out) qs:false))
+
+(defnative "regexp-match-positions/end" (pattern input &optional (start 0) (end nil) out prefix (count 1)) ()
+  (declare (ignore prefix))
+  (multiple-value-bind (result text bytes e) (match-group-positions pattern input start end out)
+    (if result
+	(values result (last-bytes text bytes e count))
+	(values qs:false qs:false))))
+
+(defnative "regexp-match/end" (pattern input &optional (start 0) (end nil) out prefix (count 1)) ()
+  (declare (ignore prefix))
+  (multiple-value-bind (result text bytes e) (match-groups pattern input start end out)
+    (if result
+	(values result (last-bytes text bytes e count))
+	(values qs:false qs:false))))
 
 ;;; The number of groups a regexp captures: the ( not followed by ?,
 ;;; outside classes and escapes
