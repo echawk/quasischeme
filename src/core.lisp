@@ -251,7 +251,11 @@ reader annotates (Chez annotates the literal, not its bytes)."
 (defstruct (source-object (:constructor make-source-object (sfd bfp efp &optional line column))
 			  (:constructor %make-source-object))
   sfd bfp efp line column)
-(defmethod make-load-form ((x annotation) &optional env) (make-load-form-saving-slots x :environment env))
+(defmethod make-load-form ((x annotation) &optional env)
+  (multiple-value-bind (create init) (make-load-form-saving-slots x :environment env)
+    ;; loaded, it is an annotation to strip, though this process's reader
+    ;; may have made none
+    (values `(progn (setq *annotations-made* t) ,create) init)))
 (defmethod make-load-form ((x sfd) &optional env) (make-load-form-saving-slots x :environment env))
 (defmethod make-load-form ((x source-object) &optional env) (make-load-form-saving-slots x :environment env))
 
@@ -321,16 +325,60 @@ UNIQUE, made (named PRETTY) if there is none."
 	(setf (get symbol 'gensym-unique-name) unique
 	      (gethash unique *gensyms-by-unique-name*) symbol))))
 
+(defvar *gensym-unique-prefix* nil
+  "What this process's unique names begin with, once it has made one.")
 (defvar *gensym-unique-counter* 0)
 
+;; compiled files keep unique names, so no two processes may make the same
+;; ones: a saved image starts with no prefix
+(uiop:register-image-restore-hook (lambda () (setq *gensym-unique-prefix* nil)) nil)
+
 (defun gensym-unique-name (symbol)
-  "The unique name of gensym SYMBOL, made now if it has none."
+  "The unique name of gensym SYMBOL, made now if it has none, as Chez makes
+one: 25 digits of base 36, -, a count."
   (or (get symbol 'gensym-unique-name)
-      (let ((unique (format nil "g~36R-~D" (random (expt 36 12) (load-time-value (make-random-state t)))
-			    (incf *gensym-unique-counter*))))
+      (let ((unique (format nil "~A-~D"
+			    (or *gensym-unique-prefix*
+				(let ((state (make-random-state t)))
+				  (setq *gensym-unique-prefix*
+					(coerce (loop repeat 25
+						      collect (char "0123456789abcdefghijklmnopqrstuvwxyz" (random 36 state)))
+						'string))))
+			    (1- (incf *gensym-unique-counter*)))))
 	(setf (get symbol 'gensym-unique-name) unique
 	      (gethash unique *gensyms-by-unique-name*) symbol)
 	unique)))
+
+;;; A gensym in compiled code.  COMPILE-FILE makes a new symbol of an
+;;; uninterned one each time the file is loaded, and printing one readably
+;;; forgets which it was, but a Chez gensym is the same symbol wherever its
+;;; unique name is read (the uid of a nongenerative record type, say, in
+;;; two compiled libraries).  So in what is written to a compiled file a
+;;; GENSYM-CONSTANT stands for the gensym (src/compiled-files.lisp), and
+;;; loads as it.
+
+(defstruct (gensym-constant (:constructor %make-gensym-constant (pretty unique)))
+  pretty unique)
+
+(defvar *gensym-constants* (make-shared-hash-table :test 'equal :weakness :value))
+
+(defun gensym-constant (pretty unique)
+  "The one GENSYM-CONSTANT for the gensym #{PRETTY UNIQUE}."
+  (or (gethash unique *gensym-constants*)
+      (setf (gethash unique *gensym-constants*) (%make-gensym-constant pretty unique))))
+
+(defun gensym-load-form (symbol)
+  "A form whose value is gensym SYMBOL, in this process or another."
+  `(make-gensym-with-unique-name ,(scheme-symbol-name symbol) ,(gensym-unique-name symbol)))
+
+(defmethod make-load-form ((x gensym-constant) &optional environment)
+  (declare (ignore environment))
+  `(make-gensym-with-unique-name ,(gensym-constant-pretty x) ,(gensym-constant-unique x)))
+
+(defmethod print-object ((x gensym-constant) stream)
+  (if *print-readably*
+      (format stream "#.(~S ~S ~S)" 'gensym-constant (gensym-constant-pretty x) (gensym-constant-unique x))
+      (format stream "#{~A ~A}" (gensym-constant-pretty x) (gensym-constant-unique x))))
 
 (defun fold-symbol-name (string)
   "STRING case-folded, as #!fold-case folds an identifier (string-foldcase)."

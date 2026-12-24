@@ -56,7 +56,7 @@ copy of IN, which runs as the source does."
 	(handler-case
 	    (qsx::write-compiled-file
 	     out (cons `(require-program-libraries ,(qsx::build-signature) ',specs)
-		       (qsx::translate-top-level (second expanded)))
+		       (mapcar #'qsx::dumpable-gensyms (qsx::translate-top-level (second expanded))))
 	     :header (first-line-if-script-header in) :source (namestring in))
 	  (error (e)
 	    (format *error-output* "~&;; compile-program: ~A not compiled (~A); its object file is a copy~%"
