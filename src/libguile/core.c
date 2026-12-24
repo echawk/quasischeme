@@ -185,6 +185,17 @@ psg_init_gc (void)
   initialized = 1;
   GC_set_all_interior_pointers (1);
   GC_set_finalize_on_demand (1);
+  /* The collector takes the thread that starts it for the process's main
+     one, and scans from its stack pointer to the process's first stack.
+     SBCL runs its main thread on a stack of its own making, past whose end
+     is a guard page: load-libguile (impl.lisp) says where that end is.  */
+  const char *base = getenv ("QUASISCHEME_LIBGUILE_STACK_BASE");
+  if (base && *base)
+    {
+      struct GC_stack_base sb;
+      sb.mem_base = (void *) strtoul (base, NULL, 10);
+      GC_set_stackbottom (NULL, &sb);
+    }
   GC_INIT ();
   GC_allow_register_threads ();
   init_marked_kind ();

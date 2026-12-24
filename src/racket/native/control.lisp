@@ -107,10 +107,8 @@
   (bool (qsx::find-prompt tag)))
 
 (defun default-prompt-handler (tag)
-  (if (eq tag *default-prompt-tag*)
-      ;; the default tag's: call the thunk aborted with, under the prompt again
-      (lambda (thunk) (call-with-continuation-prompt thunk tag nil))
-      #'values))
+  ;; any tag's: call the thunk aborted with, under the prompt again
+  (lambda (thunk) (call-with-continuation-prompt thunk tag nil)))
 
 (defvar *prompt-marks* '()
   "(tag . marks) for each prompt the current continuation has, innermost
@@ -297,9 +295,70 @@ parameter holds a struct with prop:output-port or prop:input-port)."
 (defstruct (thread-cell (:constructor make-thread-cell* (value preserved))) value preserved)
 
 (defnative "call-with-continuation-barrier" (thunk) () (funcall thunk))
+;;; Continuations delimited by a prompt.  Their frames are the shared
+;;; copies of QSX::CAPTURE-FRAMES, as a full continuation's are, up to the
+;;; prompt's own: capturing one costs the frames pushed since the last
+;;; capture, not all those inside the prompt (Schelog, a Prolog that
+;;; backtracks through call/cc, takes one at every step).
+
+(defun capture-inside (prompt)
+  "The current frames, innermost first, and the tail of them that starts
+with PROMPT's copy: those before it are inside it."
+  (let ((frames (qsx::capture-frames)))
+    ;; a prompt rebuilt with a continuation isn't the vector its copy was
+    ;; made of, but has its catch tag
+    (unless (svref prompt 1)
+      (setf (svref prompt 1)
+	    (svref (find-if (lambda (f) (and (eq (svref f 0) :prompt) (eq (svref f 2) (svref prompt 2)))) frames)
+		   1)))
+    (values frames (cdr (svref prompt 1)))))
+
+(defun compose-inside (frames end winders values)
+  "Rebuild FRAMES before their tail END on top of the current
+continuation, whatever it is, and return VALUES to the innermost."
+  (qsx::compose-continuation (ldiff frames end) winders values))
+
+(defun reenter-inside (prompt frames end winders values)
+  "Rebuild FRAMES before their tail END just inside PROMPT, and return
+VALUES to the innermost.  Under the very prompt they were captured in,
+what is outside each is what it was, so they're continued as they are,
+not copied, and the next capture shares them."
+  (if (not (eq end (cdr (svref prompt 1))))
+      (compose-inside frames end winders values)
+      (let ((stretches '())		; outermost first: a frame, or (frames . end)
+	    (qsx::*rewinding* winders))
+	(loop until (eq frames end)
+	      do (let ((extent (qsx::next-extent frames)))
+		   (unless (eq extent frames) (push (cons frames extent) stretches))
+		   (cond ((eq extent end) (setq frames end))
+			 (t (push (car extent) stretches) (setq frames (cdr extent))))))
+	(labels ((rebuild (stretches)
+		   (let ((next (car stretches)))
+		     (cond ((null stretches) (qsx::rebuild-frames '() values))
+			   ((consp next)
+			    (qsx::resume-frames (car next) (cdr next) (lambda () (rebuild (cdr stretches)))))
+			   (t (qsx::resume-frame next (lambda () (rebuild (cdr stretches)))))))))
+	  (rebuild stretches)))))
+
+#-sbcl
 (defvar *delimited-continuations* (make-hash-table :test 'eq :weakness :key :synchronized t)
-  "The continuations call-with-current-continuation makes under a prompt
-(more.lisp, DELIMITED-CALL/CC).")
+  "The continuations DELIMITED-CALL/CC (more.lisp) makes.")
+
+(defvar *composable-continuations* (make-hash-table :test 'eq :weakness :key :synchronized t)
+  "The procedures call-with-composable-continuation makes.")
+
+(defun continuation-p (x)
+  "Whether X is a continuation, of any kind."
+  (and (functionp x)
+       (or (qsx::continuation-procedure-p x)
+	   (gethash x *composable-continuations*)
+	   #-sbcl (gethash x *delimited-continuations*)
+	   ;; told by its function's name, as CONTINUATION-PROCEDURE-P does
+	   #+sbcl (and (sb-kernel:closurep x)
+		       (let ((name (sb-kernel:%fun-name (sb-kernel:%closure-fun x))))
+			 (and (consp name)
+			      (eq (second (member :in name)) 'delimited-call/cc)))))
+       t))
 
 (defnative "call-with-escape-continuation" (proc) ()
   (unless (accepts-arity-p proc 1)

@@ -853,6 +853,10 @@ between two digits of RADIX; else NIL."
 ;;; ------------------------------------------------------------------
 ;;; Printing (NUMBER->STRING and the writer)
 
+(defvar *chez-flonum-string* nil
+  "A function of a flonum, a radix and whether an exponent has its sign,
+that writes the flonum as Chez does (src/chez/host.lisp sets it): 1e10.")
+
 (defun format-real (x radix)
   (cond ((rationalp x)
 	 (let ((s (let ((*print-base* radix) (*print-radix* nil)) (princ-to-string x))))
@@ -860,6 +864,7 @@ between two digits of RADIX; else NIL."
 	   (if *chez-reader* s (string-downcase s))))
 	((nan-p x) "+nan.0")
 	((infinite-p x) (if (> x 0) "+inf.0" "-inf.0"))
+	((and *chez-reader* *chez-flonum-string* (floatp x)) (funcall *chez-flonum-string* x radix nil))
 	(t (let ((*read-default-float-format* 'double-float))
 	     (let ((s (prin1-to-string (coerce x 'double-float))))
 	       ;; CL writes 1.0e10 as "1.0e10", 1.0e-5 as "1.0e-5" and

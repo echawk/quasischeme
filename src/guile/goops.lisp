@@ -22,7 +22,11 @@
 
 (defvar *goops-module* nil "(oop goops), once its C half is loaded.")
 (defvar *goops-classes* (make-hash-table :test 'equal)
-  "The classes %goops-early-init looks up, by name: <integer>, <pair>, ...")
+  "The classes %goops-early-init looks up, by name (<integer>, <pair>,
+...): a name's cell, whose car is its class, or NIL before it has one.")
+
+(defun goops-class-cell (name)
+  (or (gethash name *goops-classes*) (setf (gethash name *goops-classes*) (list nil))))
 
 (defun goops-value (name)
   "The value of NAME in (oop goops)."
@@ -30,9 +34,17 @@
     (and v (not (eq (gvariable-value v) +unbound+)) (gvariable-value v))))
 
 (defun goops-class (name)
-  (or (gethash name *goops-classes*) (gethash "<unknown>" *goops-classes*)))
+  (or (car (goops-class-cell name)) (car (goops-class-cell "<unknown>"))))
 
-(defun goops-ready-p () (plusp (hash-table-count *goops-classes*)))
+(define-compiler-macro goops-class (&whole form name)
+  ;; class-of is every generic call's: no lookup by name for a constant one
+  (if (stringp name)
+      `(or (car (the cons (load-time-value (goops-class-cell ,name)))) (car (goops-class-cell "<unknown>")))
+      form))
+
+(defun (setf goops-class) (class name) (setf (car (goops-class-cell name)) class))
+
+(defun goops-ready-p () (and (car (goops-class-cell "<top>")) t))
 
 ;;; ------------------------------------------------------------------
 ;;; class-of
@@ -89,7 +101,8 @@ applicable), and what is an instance of each here.")
 	when (and predicate (funcall predicate x)) return (goops-class name)))
 
 (defun goops-class-of (x)
-  (cond ((struct-p x) (struct-class x))
+  (cond ((typep x 'fixnum) (goops-class "<integer>"))
+	((struct-p x) (struct-class x))
 	((null x) (goops-class "<null>"))
 	((consp x) (goops-class "<pair>"))
 	((or (eq x qs:true) (eq x qs:false)) (goops-class "<boolean>"))
@@ -182,7 +195,9 @@ applicable), and what is an instance of each here.")
 	 (rotatef (gstruct-slots old) (gstruct-slots new)))
 	((and (typep old 'applicable-struct) (typep new 'applicable-struct))
 	 (rotatef (astruct-vtable old) (astruct-vtable new))
-	 (rotatef (astruct-slots old) (astruct-slots new)))
+	 (rotatef (astruct-slots old) (astruct-slots new))
+	 (refresh-applicable old)
+	 (refresh-applicable new))
 	(t (wrong-type "%modify-instance" 2 new)))
   *unspecified*)
 
@@ -194,13 +209,16 @@ applicable), and what is an instance of each here.")
 
 (defparameter *primitive-generic-names*
   '("+" "-" "*" "/" "<" ">" "<=" ">=" "=" "max" "min" "abs" "quotient" "remainder"
-    "modulo" "gcd" "lcm" "exact->inexact" "inexact->exact" "exp" "log" "sqrt" "sin" "cos"
-    "tan" "asin" "acos" "atan" "sinh" "cosh" "tanh" "expt" "zero?" "positive?"
-    "negative?" "odd?" "even?" "integer?" "rational?" "real?" "complex?" "number?"
-    "floor" "ceiling" "round" "truncate" "numerator" "denominator" "magnitude" "angle"
-    "real-part" "imag-part" "1+" "1-" "equal?" "write" "display" "length" "append"
-    "list-tail" "vector-ref" "vector-set!" "vector-length")
-  "The primitives that libguile defines with SCM_PRIMITIVE_GENERIC, roughly.")
+    "modulo" "gcd" "lcm" "exact->inexact" "inexact->exact" "exp" "log" "log10" "sqrt" "sin" "cos"
+    "tan" "asin" "acos" "atan" "sinh" "cosh" "tanh" "asinh" "acosh" "atanh" "expt" "zero?" "positive?"
+    "negative?" "odd?" "even?" "exact?" "inexact?" "finite?" "inf?" "nan?"
+    "floor" "ceiling" "round" "truncate" "floor/" "floor-quotient" "floor-remainder"
+    "ceiling/" "ceiling-quotient" "ceiling-remainder" "truncate/" "truncate-quotient"
+    "truncate-remainder" "centered/" "centered-quotient" "centered-remainder"
+    "round/" "round-quotient" "round-remainder" "numerator" "denominator" "magnitude" "angle"
+    "real-part" "imag-part" "equal?" "write" "display")
+  "The primitives that libguile defines with SCM_PRIMITIVE_GENERIC, and
+the two that (oop goops) makes generics.")
 
 (defun goops-generic-primitive-p (name)
   "Whether GOOPS is loaded and NAME's root variable is one that it makes
@@ -276,13 +294,13 @@ which GOOPS can make only once it is loaded."
 		  "<unknown>" "<procedure>" "<primitive-generic>" "<port>" "<input-port>"
 		  "<output-port>" "<input-output-port>"))
     (let ((class (goops-value name)))
-      (when class (setf (gethash name *goops-classes*) class))))
+      (when class (setf (goops-class name) class))))
   ;; a class for each named vtable there is so far, records' among them
   (make-vtable-classes nil)
   ;; the smob classes
   (let ((make-class (goops-value "make-standard-class")))
     (loop for (name) in *smob-classes*
-	  do (setf (gethash name *goops-classes*)
+	  do (setf (goops-class name)
 		   (funcall make-class (goops-class "<class>") (ssym name)
 			    (list (goops-class (if (string= name "<guardian>") "<applicable>" "<top>")))
 			    '()))))
@@ -290,11 +308,11 @@ which GOOPS can make only once it is loaded."
   (let* ((make-class (goops-value "make-standard-class"))
 	 (meta (goops-class "<class>"))
 	 (port (funcall make-class meta (ssym "<file-port>") (list (goops-class "<port>")) '())))
-    (setf (gethash "<file-port>" *goops-classes*) port)
+    (setf (goops-class "<file-port>") port)
     (loop for (name super) in '(("<file-input-port>" "<input-port>")
 				("<file-output-port>" "<output-port>")
 				("<file-input-output-port>" "<input-output-port>"))
-	  do (setf (gethash name *goops-classes*)
+	  do (setf (goops-class name)
 		   (funcall make-class meta (ssym name) (list port (goops-class super)) '()))))
   *unspecified*)
 
@@ -323,7 +341,8 @@ which GOOPS can make only once it is loaded."
    (cons "%goops-early-init" #'goops-early-init)
    (cons "%goops-loaded" (lambda ()
 			   (make-vtable-classes t)
-			   (setq *goops-write* (gethash "write" *printing-generics*))
+			   (setq *goops-write* (gethash "write" *printing-generics*)
+				 *goops-display* (gethash "display" *printing-generics*))
 			   *unspecified*))
    (cons "vtable-flag-vtable" +vtable-flag-vtable+)
    (cons "vtable-flag-applicable-vtable" +vtable-flag-applicable-vtable+)
