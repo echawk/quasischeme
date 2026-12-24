@@ -214,6 +214,8 @@ if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
 two
 three" sh -c "echo zero | $PS --racket $tmp/sys.rkt"
   printf '#lang racket/base\n(define b (box 1))\n(set-box! b 2)\n(define i (box-immutable 3))\n(list (unbox b) (immutable? b) (immutable? i) (equal? i (box-immutable 3)) (with-handlers ([exn:fail:contract? (lambda (e) "no")]) (set-box! i 4) "yes") (box-cas! b 2 5) (unbox b))\n' > $tmp/box.rkt
+  printf '#lang racket/base\n(define (up n) (if (= n 0) 0 (+ 1 (up (- n 1)))))\n(up 4000000)\n' > $tmp/deep.rkt
+  check "racket: recursion as deep as memory" "4000000" $PS --racket $tmp/deep.rkt
   check "racket: boxes" "'(2 #f #t #t \"no\" #t 5)" $PS --racket $tmp/box.rkt
   exe_check "--compile racket" '#("a" "b c" "--help")' 7 pr.rkt --racket
 fi
