@@ -28,6 +28,12 @@
 (defparameter false 'false)  ;You can set this to 'nil if you want
 (defparameter true  't)
 
+;; what follows a call that only errors, so that the host's compiler knows it
+;; goes no further (the inline f64vector-ref in src/psyntax.lisp)
+(declaim (ftype (function () nil) not-reached))
+(defun not-reached ()
+  (error "A call that should have raised an error returned."))
+
 (declaim (inline truep true? scheme-symbol-p))
 
 ;; FALSE's value as these are compiled into the code that uses them (they
@@ -507,8 +513,14 @@ docs/interop.md): named by inverting case, like a Scheme symbol, so
 
 ; Miscellaneous objects
 
-(defvar unspecific (make-photon "#{Unspecific}"))
-(defvar unassigned  (make-photon "#{Unassigned}"))
+(defmacro define-object (name form)
+  "Define NAME as a variable whose value, FORM's, is never changed or
+bound: in SBCL a global one, so that compiled code needn't look for a
+thread's own binding, or check that it has a value, at each use."
+  `(#+sbcl sb-ext:define-load-time-global #-sbcl defvar ,name ,form))
+
+(define-object unspecific (make-photon "#{Unspecific}"))
+(define-object unassigned (make-photon "#{Unassigned}"))
 
 ; A letrec variable's value where its init expressions refer to it,
 ; before it may have been assigned.
@@ -517,9 +529,9 @@ docs/interop.md): named by inverting case, like a Scheme symbol, so
   (if (eq value unassigned) (letrec-unassigned name) value))
 (defun letrec-unassigned (name)
   (scheme-error "variable used before its initialization:" name))
-(defvar eof-object  (make-photon "#{End-of-file}"))
+(define-object eof-object (make-photon "#{End-of-file}"))
 ;; Chez Scheme's broken weak pointer, #!bwp
-(defvar bwp-object (make-photon "#!bwp"))
+(define-object bwp-object (make-photon "#!bwp"))
 
 ; PROCEDURE?
 
@@ -705,13 +717,6 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
       whole))
 
 ; NEWLINE and WRITE-CHAR return no value worth printing, as in Scheme
-(defun scheme-newline (&optional (port *standard-output*))
-  (terpri port)
-  unspecific)
-
-(defun scheme-write-char (char &optional (port *standard-output*))
-  (write-char char port)
-  unspecific)
 
 (defmacro at-top-level (&rest forms)
   `(progn ,@forms))
@@ -987,9 +992,9 @@ symbols, not errors, and #!r6rs restricts a port to R6RS syntax.")
 each of its characters went through the translated reader's dispatch
 and a call of itself, and half of a source file is whitespace."
   (declare (optimize speed))
-  (loop for c = (peek-char nil port nil nil)
+  (loop for c = (look-at-char port nil)
 	while (and c (member (char-code c) '(32 10 9 12 13)))
-	do (read-char port))
+	do (take-char port nil))
   unspecific)
 
 ;;; The reader's tokens (read.scm, SUB-READ-SYMBOL-TOKEN), read here while
@@ -1005,11 +1010,11 @@ file, both left unread.  The token, (string), if it holds no \\ (nor, in
 Chez mode, |); else (l . n), its characters so far last first and how
 many, the \\ or | next."
   (declare (optimize speed) (simple-vector terminating))
-  (let ((buffer (make-string 32)) (n 1) (chez *chez-reader*))
-    (declare (fixnum n) (type (simple-array character (*)) buffer))
+  (let* ((short (make-string 32)) (buffer short) (n 1) (chez *chez-reader*))
+    (declare (fixnum n) (type (simple-array character (*)) short buffer) (dynamic-extent short))
     (setf (schar buffer 0) c)
     (loop
-      (let ((p (peek-char nil port nil nil)))
+      (let ((p (look-at-char port nil)))
 	;; Chez's | before the terminating characters, which hold it
 	(when (and p chez (char= p #\|))
 	  (return (cons (nreverse (coerce (subseq buffer 0 n) 'list)) n)))
@@ -1021,7 +1026,7 @@ many, the \\ or | next."
 	  (return (list (subseq buffer 0 n))))
 	(when (char= p #\\)
 	  (return (cons (nreverse (coerce (subseq buffer 0 n) 'list)) n)))
-	(read-char port)
+	(take-char port nil)
 	(when (= n (length buffer))
 	  (let ((new (make-string (* 2 n))))
 	    (replace new buffer)
@@ -1147,7 +1152,9 @@ PORT's; else #f."
   "Read one datum from PORT by calling THUNK: case folding and keywords as
 PORT's directives left them, no datum labels yet, and outside curly
 braces; or with PORT's alternative reader, if it has one."
-  (let ((reader (and (not *in-alternative-reader*) (gethash port *port-readers*))))
+  (let ((reader (and (not *in-alternative-reader*)
+		     (not (zerop (hash-table-count *port-readers*))) ; synchronized, as below
+		     (gethash port *port-readers*))))
     (if reader
 	(call-alternative-reader reader port)
 	(call-with-reader-state-1 port thunk))))
@@ -1384,11 +1391,26 @@ reached more than once if SHARED, else those on a cycle.  NIL if none."
       (walk object))
     labels))
 
+(defun small-tree-p (object)
+  "Can OBJECT, a pair or vector, be walked to its ends in a few hundred
+steps, all of them pairs, vectors and atoms?  Then nothing in it is on a
+cycle, and finding that out took no table."
+  (let ((left 300))
+    (declare (fixnum left))
+    (labels ((walk (x)			; true if it ran out
+	       (loop
+		 (when (minusp (decf left)) (return t))
+		 (cond ((consp x) (when (walk (car x)) (return t)) (setq x (cdr x)))
+		       ((simple-vector-p x) (return (some #'walk x)))
+		       (t (return (and (datum-label-parts x) t)))))))
+      (not (walk object)))))
+
 (defun call-with-write-labels (object mode thunk)
   "Write OBJECT by calling THUNK, labelling as MODE says: 0, nothing; 1,
 what is on a cycle; 2, whatever is shared."
   (let ((*write-labels* (and (or (consp object) (simple-vector-p object) (datum-label-parts object))
 			     (/= mode 0)
+			     (not (and (= mode 1) (small-tree-p object)))
 			     (datum-labels object (= mode 2))))
 	(*write-label-count* 0))
     (funcall thunk)))

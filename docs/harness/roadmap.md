@@ -70,23 +70,47 @@ dependencies on the board.
    Miricl, Evergreen, Miser and emacs-cl only get a try at loading.
 6. Specialization on procedure arguments (QSM-0.32): "Yes, specialization
    next" (2026-12-24).
+7. Speed (2026-12-24): "implement all of the optimizations that we can, for
+   quasischeme; my hope is that we can have an extremely performant scheme
+   impl that beats chez. the next scheme to look at beating is
+   https://github.com/djwatson/hawk". So all of the table below, in the
+   order timings give, with what Hawk shows is worth having. One that
+   doesn't pay is off by default or left out, and its note says so.
+   "By focusing on core language optimizations, our racket & guile code
+   will also get significantly faster": so each goes in the core passes
+   (src/cp0.lisp and after), which every mode's code goes through, where
+   there's a choice, and is timed in those modes too. Deep recursion is
+   back: "Yes, bring it back". Then strings: "strings are kindof bad in a
+   lot of iur different benchmark areas (guile for example)". Then floats:
+   "wrt to fft, can we get closer?" The way there is static analysis, not a
+   tracing JIT, which "is missing the mark in some sense"; the aim is "to
+   sit at least closer to hawk than we do chez". Our own working target for
+   that, a proposal, is 0.75 times Chez's time on r7rs-benchmarks, about
+   halfway. Tail calls on ECL and ABCL (QSM-3.2) come after this.
 
 **What's left to improve** ("ensure all of these are on the roadmap",
-2026-12-24). The first is done; none of the others is started. The ratios are times
-Chez's time on x86-64, December 2026; what each would help is a guess from
-profiles until it's measured.
+2026-12-24). The ratios are times Chez's time on x86-64, December 2026;
+what each would help is a guess from profiles until it's measured. On the
+same machine Hawk, a tracing JIT, takes 0.57 times Chez's time on
+r7rs-benchmarks and quasischeme took 0.90 when this was written, 0.75 since
+the tickets marked done here (bench/RESULTS.md, "Against Hawk").
 
 | Work | Ticket | Expected to help |
 |---|---|---|
 | Specialize a procedure on the procedures passed to it | QSM-0.32, done | Chicken's `integ` takes a twentieth of its time, Bigloo's `sieve` 20% less, `matrix` 17%, `dfa` and Chicken's `graphs` 8 to 10%. `cpstak` makes a new procedure for each call, so nothing is known there, and `queens` spends its time in a loop that calls none |
-| Deep recursion | QSM-0.33, set aside for design | the largest gap: `ack` (3.1), `bague` (2.5), `nfa` (2.2), `divrec` (1.8). SBCL's frames are large, and a component's procedures share one size |
+| Deep recursion | QSM-0.33 (docs/deep-recursion.md), done | `ack` is at 1.5, from 3.1, and `divrec` at 1.0, from 1.8. SBCL's frames are large, and a component's procedures share one size |
 | Allocation: pairs, vectors and records on the stack when they don't outlive a call | QSM-0.34 | short-lived data in any program; cpdx has closures and rest lists only |
 | Allocation: the cost of making and collecting what must be on the heap | QSM-0.35 | `deriv` (2.2), `dderiv` (2.3), `binarytrees` (2.0), `browse` (1.8). Mostly SBCL's own cost |
-| Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | a little, everywhere |
-| Unboxed complex numbers in loops | QSM-0.37 | `mbrotZ` (1.7) |
-| Read numbers from ports faster | QSM-0.38 | `read1` (1.8), and `sum1` in Racket mode (2.4 times Racket CS's) |
-| Common subexpressions | QSM-0.39 | no benchmark points at it yet; SBCL has no general pass |
-| Loop-invariant motion | QSM-0.40 | no benchmark points at it yet; SBCL has none |
+| Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | tried and left out: nothing gained for sure (notes/QSM-0.36.md) |
+| Unboxed complex numbers in loops | QSM-0.37, done | `mbrotZ` takes a third of its time |
+| Read numbers from ports faster | QSM-0.38, done | `sum1` takes 40% less time, and in Racket mode an eighth of it; `read1` hasn't changed (2.0) |
+| Common subexpressions | QSM-0.39, left out | tried by hand and left out: nothing on `fft`, 1 to 2% on `simplex` (notes/QSM-0.47.md) |
+| Loop-invariant motion | QSM-0.40, left out | tried by hand and left out, as the line above |
+| Copies of a procedure for flonum arguments, results included | QSM-0.42, done | `ray` takes 1.8 times Hawk's time, from 4.1, `nucleic` 1.2, from 2.4, and `fibfp` 0.55, from 2.2 |
+| Vectors of flonums stored unboxed | QSM-0.43 (docs/flonum-vectors.md, the design) | Hawk stores a vector's flonums unboxed when it holds only those: `fft` takes 5 times Hawk's time (0.34 times Chez's) |
+| What range an integer is in; vectors of numbers open-coded | QSM-0.47, done | `fft` written with an f64vector: 0.21 s from 0.76. Nothing on ordinary vectors |
+| Strings: copying, appending, comparing | QSM-0.44, done | `bv2string` takes half its time; `string` doesn't change (9 times Hawk's time): a character is four bytes |
+| Ports: characters and lines | QSM-0.45, done | `cat` takes 2.7 times Hawk's time, from 3.1, `sum1` 1.9, from 3.6 |
 | Tail calls that take no stack on ECL and ABCL | QSM-3.2 | very long loops through unknown procedures, which now run out of stack there |
 | The `quasischeme` command on ECL and CCL | QSM-3.5 | today it's a saved SBCL image |
 | Guile and Racket modes on ECL and CCL | QSM-3.6 | today they need SBCL |
@@ -669,7 +693,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.30 | Number types | (1) A loop or recursion that steps an integer by a constant tests nothing it needn't, when it starts from a number nothing is known of; (2) flonum loops likewise; (3) the same values as Chez's at the ends of the fixnums and for other numbers; (4) no benchmark program gets slower. | `tests/run-optimizer-tests.lisp`; `tests/fuzz/difftest.py`, configuration `no-fixnum-versions` |
 | QSM-0.31 | Inlining across libraries | (1) A library's small procedures and constants are in line in what imports it, from the library cache too; (2) R6RS records' accessors, mutators, predicates and constructors are in line for a record of exactly the type; (3) a library that changes is never used with what was inlined from its old version; (4) the same values and errors as Chez. | the CLI tests, "library inlining"; `tests/library-inlines/` |
 | QSM-0.32 | Specialize on procedure arguments | (1) A known procedure called with a known procedure as an argument, which it passes on unchanged to itself, gets a copy in which calls of that argument are direct; (2) copies are limited in number and size, and procedures keep their identity; (3) `matrix`, `cpstak` and `queens` are timed before and after; (4) no benchmark program gets slower, on any Lisp the same code runs. | tests/run-optimizer-tests.lisp; `python3 bench/suites.py` |
-| QSM-0.33 | Deep recursion: a design | A design, agreed with the human before any code: smaller frames, or other ways to recurse deeply. | design note |
+| QSM-0.33 | Deep recursion | (1) The ways to make it cheaper and what each costs are written down (docs/deep-recursion.md); (2) the most promising are tried; (3) `ack`, `divrec`, `nfa` and `bague` before and after; (4) no other program gets slower. | bench; `tests/run-fast-layer-tests.lisp` |
 | QSM-0.34 | Pairs, vectors and records on the stack | cpdx finds those that don't outlive the call that makes them, where no continuation can be captured, and marks them. | tests/run-optimizer-tests.lisp |
 | QSM-0.35 | Cheaper allocation | Profile `deriv`, `dderiv`, `binarytrees` and `browse`; cut what isn't SBCL's own cost, and say what is. | bench |
 | QSM-0.36 | Inline by the size after optimizing | cp0 tries a call's inlining and keeps it by the result's size, with a limit on the effort. | tests/run-optimizer-tests.lisp; compile times |
@@ -677,6 +701,14 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.38 | Reading numbers from ports | `read` of a number from a port doesn't go through a string. | `read1`, `sum1` |
 | QSM-0.39 | Common subexpressions | Only once a program is found that it helps. | bench |
 | QSM-0.40 | Loop-invariant motion | Only once a program is found that it helps. | bench |
+| QSM-0.41 | Compare with Hawk | (1) Hawk built and timed beside Chez and quasischeme on one machine, on every suite in `bench/`; (2) what its design suggests is on the roadmap; (3) the scripts run it. | `bench ... hawk`; `python3 bench/suites.py run --system hawk` |
+| QSM-0.42 | Flonum copies of procedures | A procedure that isn't a loop, called with flonums, has a copy whose parameters and result are unboxed. | tests/run-optimizer-tests.lisp; `fibfp`, `ray`, `nucleic` |
+| QSM-0.43 | Vectors of flonums, unboxed | A design first: a vector's representation can't change in place in Common Lisp. | design note; `fft` |
+| QSM-0.44 | String operations | `string-append`, `substring` and the like cost what the copy costs. | `string` |
+| QSM-0.45 | Port operations | Reading and writing characters costs less per character. | `cat`, `wc`, `sum1`, `read1` |
+| QSM-0.46 | Guile mode's arithmetic through the optimizer | The types and versions of src/cptypes.lisp fire on Guile code. | tests/guile-numbers; `mbrot`, `nucleic`, `pnpoly` in Guile mode |
+| QSM-0.47 | Integer ranges, and cheaper vectors of numbers | An index is known to be one through arithmetic and comparisons; an access of SRFI 4's vectors tests the vector once. | tests/run-optimizer-tests.lisp; `fft` on an f64vector |
+| QSM-0.48 | The optimizer knows R6RS's primitives in every mode | `fl*`, `fx+`, `f64vector-ref` and the rest have types, are folded and dropped where unused, and don't keep a library's procedure from being inlined. | tests/run-optimizer-tests.lisp |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp

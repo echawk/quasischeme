@@ -1,7 +1,8 @@
 ; -*- Mode: Lisp; Syntax: Common-Lisp; Package: CL-USER -*-
 ;;;; Tests of the optimizer's passes (src/cp0.lisp and after): cpcommonize
 ;;;; (src/cpcommonize.lisp), which merges a letrec's procedures that differ
-;;;; only in their variables' names, cpspecialize (src/cpspecialize.lisp),
+;;;; only in their variables' names, cpmodcons (src/cpmodcons.lisp),
+;;;; which makes loops of recursion that builds a list, cpspecialize (src/cpspecialize.lisp),
 ;;;; which copies a procedure for the procedures passed to it, and others.
 ;;;;
 ;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-optimizer-tests.lisp
@@ -327,6 +328,78 @@ named X becomes (sym \"x\")."
   (setf qsx::*fixnum-versions* :unset))
 
 ;;; ------------------------------------------------------------------
+;;; cpmodcons: recursion that builds a list, made a loop
+
+(defun modcons (name loops program expected)
+  "Check PROGRAM's value, with the pass and without, and that with it
+LOOPS procedures are made loops."
+  (let ((text (format nil "(let ((value (let () ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+		      program)))
+    (dolist (on '(t nil))
+      (setf qsx::*modcons* on qsx::*modcons-loops* 0)
+      (let ((got (handler-case (r7rs:eval text) (error (e) (princ-to-string e)))))
+	(check (format nil "modulo cons ~A, ~:[without~;with~] the pass: ~A" name on got) (equal got expected))
+	(check (format nil "modulo cons ~A: ~D loops" name qsx::*modcons-loops*)
+	       (= qsx::*modcons-loops* (if on loops 0)))))
+    (setf qsx::*modcons* :unset)))
+
+(r7rs:eval "(import (rnrs))")
+
+(modcons "append" 1
+	 "(define (app a b) (if (null? a) b (cons (car a) (app (cdr a) b))))
+	  (list (app '() '()) (app '() 5) (app '(1) '(2)) (app '(1 2 3) 4) (length (app (vector->list (make-vector 10000 0)) '())))"
+	 "(() 5 (1 2) (1 2 3 . 4) 10000)") ; deeper overflows CCL's stack without the pass
+(modcons "filtering, through let, and, begin and several pairs at once" 1
+	 "(define seen '())
+	  (define (f l)
+	    (cond ((null? l) '())
+		  ((not (pair? l)) (list 'end l))
+		  ((> (car l) 3) (let* ((x (cdr l)) (y (car l))) (cons y (cons* 'a 'b (cons (- y) (f x))))))
+		  ((= (car l) 1) (cons 1 2))
+		  ((= (car l) 2) (begin (set! seen (cons 'two seen)) (f (cdr l))))
+		  (else (cons (begin (set! seen (cons (car l) seen)) 'n) (begin (set! seen (cons 'then seen)) (f (cdr l)))))))
+	  (list (map f '(() (1) (2 2) (2 4 3 5 . 6) (3 0 4 1 9))) (reverse seen))"
+	 "((() (1 . 2) () (4 a b -4 n 5 a b -5 end 6) (n n 4 a b -4 1 . 2)) (two two two 3 then 3 then 0 then))")
+(modcons "calling itself elsewhere too" 2
+	 "(define (copy x) (if (pair? x) (cons (copy (car x)) (copy (cdr x))) x))
+	  (define (flat x) (cond ((null? x) '()) ((pair? (car x)) (append (flat (car x)) (flat (cdr x)))) (else (cons (car x) (flat (cdr x))))))
+	  (define t '((1 (2 . 3)) (4) 5 . 6))
+	  (list (copy t) (equal? (copy t) t) (eq? (copy t) t) (flat '((1 (2)) 3 ((4) 5))))"
+	 "(((1 (2 . 3)) (4) 5 . 6) #t #f (1 2 3 4 5))")
+(modcons "with a named let, inlined twice" 2
+	 "(define (iota* n) (let loop ((i 0)) (if (= i n) '() (cons i (loop (+ i 1))))))
+	  (list (iota* 0) (iota* 5))"
+	 "(() (0 1 2 3 4))")
+(modcons "not with other arguments, not assigned" 0
+	 "(define (f l . r) (if (null? l) r (cons (car l) (f (cdr l) (car l)))))
+	  (define (g l) (if (null? l) '() (cons (car l) (g (cdr l)))))
+	  (define h g)
+	  (set! g (lambda (l) 'new))
+	  (list (f '(1 2)) (h '(1 2)))"
+	 "((1 2 2) (1 . new))")
+;; an unknown procedure can capture a continuation, which called again
+;; returns another list; so can the recursion itself
+(modcons "not where a continuation can be captured" 0
+	 "(define k #f) (define n 0) (define lists '())
+	  (define (m f l) (if (null? l) '() (cons (f (car l)) (m f (cdr l)))))
+	  (define (get x) (if (= x 3) (call/cc (lambda (c) (set! k c) x)) x))
+	  (define (go l) (if (null? l) '() (cons (car l) (go (begin (get (car l)) (cdr l))))))
+	  (let ((l (m (if (vector-ref (vector #t) 0) get car) '(1 2 3 4))))
+	    (set! lists (cons l lists))
+	    (set! n (+ n 1))
+	    (if (< n 3) (k (* n 10)) (list lists (go '(3 4)))))"
+	 "(((1 2 20 4) (1 2 10 4) (1 2 3 4)) (3 4))")
+(let ((loops 0))
+  (setf qsx::*modcons* t qsx::*modcons-loops* 0)
+  (check "modulo cons: a procedure keeps its arity"
+	 (search "argument" (string-downcase
+			     (handler-case (princ-to-string
+					    (r7rs:eval "(let () (define (app a b) (if (null? a) b (cons (car a) (app (cdr a) b)))) (define v (vector app)) ((vector-ref v 0) '(1)))"))
+			       (error (e) (princ-to-string e))))))
+  (setq loops qsx::*modcons-loops*)
+  (check "modulo cons: one that is passed about" (= loops 1))
+  (setf qsx::*modcons* :unset))
+
 ;;; cpspecialize: copies of a procedure for the procedures passed to it
 
 (defparameter *big*
@@ -440,6 +513,182 @@ COPIES are made (T: some)."
 	      (define (r x) (go (note 7) (mk 1) (note 8) (mk 2) (note 0) (note x)))
 	      (let* ((a (r 11)) (b (r 12))) (list a b))"
 	     "((7 8 (2 1 19 11 2 1 . 11)) (7 8 (2 1 19 11 2 1 . 12)))")
+
+;;; flonum expressions (src/cptypes.lisp), and procedures known to return
+;;; flonums
+(defun flonum-expressions (name made program expected)
+  "Check PROGRAM's value, with the pass and without, and that with it MADE
+expressions are made twice (T: some)."
+  (let ((text (format nil "(let ((value (let () ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+		      program)))
+    (dolist (on '(t nil))
+      (setf qsx::*flonum-expressions* on qsx::*flonum-expression-count* 0)
+      (let ((got (handler-case (r7rs:eval text) (error () "an error"))))
+	(check (format nil "flonum expressions, ~A, ~:[without~;with~] the pass: ~A" name on got) (equal got expected))
+	(check (format nil "flonum expressions, ~A: ~D made" name qsx::*flonum-expression-count*)
+	       (cond ((not on) (zerop qsx::*flonum-expression-count*))
+		     ((eq made t) (plusp qsx::*flonum-expression-count*))
+		     (t (= made qsx::*flonum-expression-count*))))))
+    (setf qsx::*flonum-expressions* :unset)))
+
+(defparameter *rotate*
+  "(define (rotate! v j k wr wi)
+     (let* ((a (- (* wr (vector-ref v j)) (* wi (vector-ref v k))))
+	    (b (+ (* wr (vector-ref v k)) (* wi (vector-ref v j)) (* 0.0 1))))
+       (vector-set! v j (- (vector-ref v j) a))
+       (vector-set! v k (+ (vector-ref v k) b))
+       v))")
+(flonum-expressions "on flonums" t (format nil "~A (rotate! (vector 1.5 2.5) 0 1 0.5 -2.0)" *rotate*) "#(-4.25 0.75)")
+(flonum-expressions "on integers" t (format nil "~A (rotate! (vector 1 2) 0 1 3 4)" *rotate*) "#(6 12.0)")
+(flonum-expressions "on ratios and complex numbers" t
+		    (format nil "~A (list (rotate! (vector 1/2 2.5) 0 1 3/2 4) (rotate! (vector 1.0 2+i) 0 1 1.0 2.0))" *rotate*)
+		    "(#(9.75 8.25) #(4.0+2.0i 6.0+2.0i))")
+(flonum-expressions "on what isn't a number" t (format nil "~A (rotate! (vector 1.0 'x) 0 1 1.0 2.0)" *rotate*) "an error")
+(flonum-expressions "with infinities, NaN and -0.0" t
+		    "(define (f v i) (let* ((a (* 1.0 (vector-ref v i))) (b (- (* a a) a))) (list (* b 1.0) (/ 1.0 (- a)) (< a 0.5))))
+		     (define v (vector 0.0 -0.0 +inf.0 +nan.0 1 1/2))
+		     (map (lambda (i) (f v i)) '(0 1 3 4 5))"
+		    "((0.0 -inf.0 #t) (0.0 +inf.0 #t) (+nan.0 +nan.0 #f) (0.0 -1.0 #f) (-0.25 -2.0 #f))")
+(flonum-expressions "whose value escapes" t
+		    "(define (f x y) (let ((a (+ (* x 2.0) y))) (list a (lambda () (* a 2.0)) (- a 1.0))))
+		     (let ((r (f (car (list 1)) 2.0)) (s (f 1.5 (car (list 2.5))))) (list (car r) ((cadr r)) (caddr r) (car s) ((cadr s)) (caddr s)))"
+		    "(4.0 8.0 3.0 5.5 11.0 4.5)")
+(flonum-expressions "whose value a closure keeps" t
+		    "(define (f x y) (let ((a (+ (* x 2.0) y))) (cons (lambda () (* a 2.0)) (lambda (z) (- a z)))))
+		     (let ((r (f 1 2)) (s (f 1.5 2.5))) (list ((car r)) ((cdr r) 1) ((car s)) ((cdr s) 0.5) ((cdr s) 1/2)))"
+		    "(8.0 3.0 11.0 5.0 5.0)")
+(flonum-expressions "whose operands have effects, in order" t
+		    "(define out '())
+		     (define (note x) (set! out (cons x out)) x)
+		     (define (f v) (let ((a (+ (* 2.0 (vector-ref v (note 0))) (note 1.5)))) (let ((b (* a (note 3.0)))) (- b 1.0))))
+		     (let* ((x (f (vector 1.0))) (y (f (vector 1)))) (list x y (reverse out)))"
+		    "(9.5 9.5 (0 1.5 3.0 0 1.5 3.0))")
+(flonum-expressions "with a continuation taken in an operand" t
+		    "(define k #f) (define count 0)
+		     (define (f v) (let ((a (* 2.0 (call/cc (lambda (c) (set! k c) (vector-ref v 0)))))) (+ a (* a 1.0))))
+		     (let ((r (f (vector 1.5)))) (set! count (+ count 1)) (if (< count 3) (k (list-ref '(2 1/4) (- count 1))) r))"
+		    "1.0")
+(flonum-expressions "bound by one let" t
+		    "(define (step v c) (let ((a (* (vector-ref v 0) 1.5)) (n (vector-length v)) (b (* (vector-ref v 1) c)))
+				      (vector n (+ a b) (- (* a a) b))))
+		     (list (step (vector 1.0 2.0) 0.5) (step (vector 2 3) 4) (step (vector 1.0 2) 1/2))"
+		    "(#(2 2.5 1.25) #(2 15.0 -3.0) #(2 2.5 1.25))")
+;; none left to make: the loop has a version for flonums
+(flonum-expressions "in a loop's own version" 0
+		    "(define (f x c) (let loop ((z x) (n 10)) (let ((a (* z z)) (b (* z c))) (if (or (= n 0) (> (+ a b) 16.0)) (list z n) (loop (+ (- a b) c) (- n 1))))))
+		     (list (f 0.5 0.25) (f 1 2) (f 3.0 3) (f 2 5.0))"
+		    "((0.2500009143429191 0) (1 0) (3.0 10) (11.0 8))")
+(flonum-expressions "of integers only: none" 0
+		    "(define (f v i) (+ (* 3 (vector-ref v i)) (vector-ref v 0))) (f (vector 1 2 3) 2)" "10")
+;; known to return a flonum, or not always
+(dolist (test '(("(define (fib n) (if (< n 2.0) n (+ (fib (- n 1.0)) (fib (- n 2.0))))) (list (fib 20.0) (fib 1.0) (fib 0.0))"
+		 "(6765.0 1.0 0.0)")
+		("(define (f n x) (if (= n 0) (if (< x 0.0) 'negative x) (f (- n 1) (- x 1.0)))) (list (f 3 1.0) (f 3 4.0))"
+		 "(negative 1.0)")
+		("(define (g x) (if (> x 10.0) x (g (* x 2.0)))) (define (h x) (if (> x 0.0) (g x) 'no)) (list (h 1.0) (h -1.0))"
+		 "(16.0 no)")))
+  (check (format nil "flonum results: ~A" (first test))
+	 (equal (r7rs:eval (format nil "(let ((value (let () ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+				   (first test)))
+		(second test))))
+
+;;; every mode's primitives are the optimizer's to know (QSM-0.48)
+(check "R6RS's primitives known" (every (lambda (name) (qsx::primitive-symbol-p (s name))) '("fl*" "fx+" "f64vector-ref" "bitwise-and" "car")))
+(progn (qsx::type-primitive-as "%test-less" "<")
+       (check "a mode's own primitives known" (let ((qsx::*vi* (make-hash-table))) (equal (qsx::typed-name (list (s "%test-less") 1 2)) "<"))))
+
+;;; what integers can be (QSM-0.47): each result and each comparison of
+;;; numbers at the ends of the ranges is within what's worked out
+(let* ((most most-positive-fixnum) (limit qsx::+index-limit+)
+       (numbers (loop for n in (list 0 1 2 3 7 100 limit most (* 2 most) (* most most))
+		      append (list n (1- n) (1+ n) (- n) (- -1 n))))
+       (x (s "x")) (y (s "y")) (wrong '()) (known 0)
+       (qsx::*vi* (make-hash-table)) (qsx::*known* (make-hash-table)) (qsx::*ptypes* (make-hash-table))
+       (qsx::*vtypes* (make-hash-table)) (qsx::*facts* (make-hash-table)))
+  (qsx::analyze `(,(s "lambda") (,x ,y) (,(s "cons") ,x ,y)))
+  (labels ((call (name a b)
+	     (cond ((string= name "+") (+ a b)) ((string= name "-") (- a b)) ((string= name "*") (* a b))
+		   ((string= name "max") (max a b)) ((string= name "min") (min a b))
+		   ((zerop b) nil)
+		   ((string= name "quotient") (truncate a b)) ((string= name "remainder") (rem a b))
+		   (t (mod a b))))
+	   (within (n type) (qsx::subtype-p (qsx::datum-type n) type))
+	   (try (name a b ea eb ta tb)
+	     (let ((type (qsx::integer-result-type name (list ea eb) (list ta tb))) (n (call name a b)))
+	       (when type (incf known))
+	       (when (and n type (not (within n type))) (push (list name a b ea eb type) wrong)))))
+    (dolist (a numbers)
+      (dolist (b numbers)
+	(let ((ta (qsx::datum-type a)) (tb (qsx::datum-type b)))
+	  (dolist (name '("+" "-" "*" "max" "min" "quotient" "remainder" "modulo"))
+	    (try name a b x y ta tb)
+	    (try name a b x (qsx::cp-quote b) ta tb)
+	    (try name a b (qsx::cp-quote a) y ta tb)
+	    (try name a b x y (logior ta (qsx::datum-type (- b))) (logior tb (qsx::datum-type 5))))
+	  (dolist (test '("<" ">" "<=" ">=" "="))
+	    (let ((true (funcall (intern test "CL") a b)))
+	      (let ((decided (qsx::decided-comparison test (list x y) (list ta tb))))
+		(when decided
+		  (incf known)
+		  (unless (eq (eq decided t) true) (push (list test a b decided) wrong))))
+	      (dolist (args (list (list x (qsx::cp-quote b)) (list (qsx::cp-quote a) y)))
+		(dolist (fact (qsx::comparison-facts test args true))
+		  (incf known)
+		  (unless (within (if (eq (car fact) x) a b) (cdr fact)) (push (list test a b args fact) wrong))))))))))
+  (check (format nil "integer ranges hold: ~S" (subseq wrong 0 (min 3 (length wrong)))) (null wrong))
+  (check "integer ranges are known" (> known 10000)))
+
+;;; complex numbers known to be of two flonums (QSM-0.37): as the general
+;;; arithmetic has them, signs of zero, infinities and NaN too
+(let* ((parts '("0.0" "-0.0" "1.5" "-2.25" "+inf.0" "+nan.0"))
+       (value (r7rs:eval (format nil "(import (scheme base) (scheme complex) (scheme write) (only (rnrs arithmetic flonums) fl*))
+	 (define (all z w x)
+	   (list (+ z w) (- z w) (* z w) (+ z x) (- z x) (* z x) (+ x z) (- x z) (* x z)
+		 (real-part z) (imag-part (* z w)) (make-rectangular x (imag-part z)) (* z 2) (+ 1/2 z) (- z) (+ z w w)))
+	 (define (known a b c d x)	; all of it on known flonums
+	   (let ((a (fl* 1.0 a)) (b (fl* 1.0 b)) (c (fl* 1.0 c)) (d (fl* 1.0 d)) (x (fl* 1.0 x)))
+	     (let loop ((z (make-rectangular a b)) (w (make-rectangular c d)) (n 1))
+	       (if (= n 0)
+		   (list (+ z w) (- z w) (* z w) (+ z x) (- z x) (* z x) (+ x z) (- x z) (* x z)
+			 (real-part z) (imag-part (* z w)) (make-rectangular x (imag-part z)) (* z 2) (+ 1/2 z) (- z) (+ z w w))
+		   (loop w z (- n 1))))))
+	 (define (string x) (let ((port (open-output-string))) (write x port) (get-output-string port)))
+	 (define parts (list ~{~A ~}))
+	 (define procedures (vector all known))
+	 (define wrong '())
+	 (for-each
+	   (lambda (a) (for-each (lambda (b) (for-each (lambda (c) (for-each (lambda (d) (for-each (lambda (x)
+	     (let ((general (string ((vector-ref procedures 0) (make-rectangular c d) (make-rectangular a b) x)))
+		   (fast (string ((vector-ref procedures 1) a b c d x))))
+	       (if (not (string=? general fast)) (set! wrong (cons (list a b c d x general fast) wrong)))))
+	     parts)) parts)) parts)) parts)) parts)
+	 (if (null? wrong) \"none\" (string (car wrong)))" parts))))
+  (check (format nil "complex arithmetic: ~A" value) (equal value "none")))
+(check "complex arithmetic open-coded"
+       (search "%cp-cc*" (string-downcase (prin1-to-string (r7rs:translate "(let loop ((z 0.5+0.5i) (n 0)) (if (< (magnitude z) 4.0) (loop (+ (* z z) 0.25+0.5i) (+ n 1)) n))")))))
+
+;; a vector of numbers' inline accesses: what's stored and read, and the errors
+(dolist (test '(("(import (scheme base) (srfi 4))
+		  (define v (make-s16vector 3 0)) (define (put! i x) (s16vector-set! v i x))
+		  (define (try i x) (guard (e (#t 'no)) (put! i x) (s16vector-ref v i)))
+		  (list (try 0 -32768) (try 1 32767) (try 2 32768) (try 3 0) (try -1 0) (try 0 1.5) (s16vector-length v))"
+		 "(-32768 32767 no no no no 3)")
+		("(import (scheme base) (srfi 4))
+		  (define v (make-f64vector 2 0.5)) (define w (make-f32vector 2 0.5))
+		  (define (put! i x) (f64vector-set! v i x) (f32vector-set! w i x) (list (f64vector-ref v i) (f32vector-ref w i)))
+		  (define (len x) (guard (e (#t 'no)) (f64vector-length x)))
+		  (list (put! 0 1) (put! 1 0.25) (len v) (len w) (len '#(1.0)) (guard (e (#t 'no)) (put! 0 'x)))"
+		 "((1.0 1.0) (0.25 0.25) 2 no no no)")
+		("(import (scheme base))
+		  (define b (bytevector 1 2 255))
+		  (define (sum b) (let loop ((i 0) (n 0)) (if (= i (bytevector-length b)) n (loop (+ i 1) (+ n (bytevector-u8-ref b i))))))
+		  (define (try thunk) (guard (e (#t 'no)) (thunk)))
+		  (list (sum b) (try (lambda () (sum '#(1)))) (try (lambda () (bytevector-u8-ref b 3)))
+			(try (lambda () (bytevector-u8-set! b 0 256))) (try (lambda () (bytevector-u8-set! b 0 7) (sum b))))"
+		 "(258 no no no 264)")))
+  (let ((value (r7rs:eval (first test))))
+    (check (format nil "vectors of numbers: ~A" (second test))
+	   (equal (quasischeme-api:write-to-string value) (second test)))))
 
 ;;; the clock: SBCL's own moves every 4 ms on Linux
 (check "current-jiffy tells a tenth of a millisecond"

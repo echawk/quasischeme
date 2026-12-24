@@ -285,7 +285,13 @@
 		      (g "COMPILE-TREE-IL" (g "PRE-EXPAND" (with-input-from-string (in text) (g "GUILE-READ" in)))))))
 	  (passes (format nil "Guile: ~A" text) core)
 	  ;; a big form's lets made definitions (EVAL-TREE-IL)
-	  (passes (format nil "Guile, flattened: ~A" text) (g "FLATTEN-TOP-LEVEL-LETS" core))))))
+	  (passes (format nil "Guile, flattened: ~A" text) (g "FLATTEN-TOP-LEVEL-LETS" core))))
+      ;; Guile's own arithmetic, which the optimizer types as the standard
+      ;; one (QSM-0.48)
+      (check "Guile: its arithmetic typed"
+	     (let ((qsx::*vi* (make-hash-table)))
+	       (equal (mapcar (lambda (name) (qsx::typed-name (list (qsx::sym name)))) '("%guile-<" "%guile-sub2" "%guile-/"))
+		      '("<" "-" "/"))))))
   ;; the linklets of tests/racket/linklets/, lowered whole and split
   (when (loaded-p :quasischeme/racket)
     (flet ((r (name &rest args) (apply 'uiop:symbol-call "QUASISCHEME-RACKET" name args)))

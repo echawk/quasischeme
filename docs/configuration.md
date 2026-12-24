@@ -47,8 +47,11 @@ source and replaces the cache file after a successful build.
 | `QUASISCHEME_OPTIMIZE` | `0`, `1`, `2` | `2` | the optimizer: `0` off, `1` cp0 only, `2` cp0 and cptypes. A level other than 2 is part of the library cache's key |
 | `QUASISCHEME_CPLETREC` | `0` | on | turn off cpletrec |
 | `QUASISCHEME_FLONUM_VERSIONS` | `0` | on | turn off cptypes's copies of loops and procedures for flonum arguments |
+| `QUASISCHEME_FLONUM_EXPRESSIONS` | `0` | on | turn off its expressions made twice, for flonums and for anything |
+| `QUASISCHEME_INTEGER_RANGES` | `0` | on | turn off its working out what an integer can be from arithmetic and comparisons |
 | `QUASISCHEME_FIXNUM_VERSIONS` | `0` | on | turn off its copies for a parameter stepped by a constant, for fixnums |
 | `QUASISCHEME_LIBRARY_INLINES` | `0` | on | turn off inlining across libraries and of R6RS record operations (src/cplibrary.lisp) |
+| `QUASISCHEME_MODCONS` | `0` | on | don't make loops of recursion that builds a list (src/cpmodcons.lisp) |
 | `QUASISCHEME_SPECIALIZE` | `0` | on | turn off copies of a procedure for the procedures passed to it (src/cpspecialize.lisp) |
 | `QUASISCHEME_CPDX` | `0`, `closures`, `rest` | both | which closures and rest lists may go on the stack |
 | `QUASISCHEME_FAST` | `0` | on | turn off the SBCL fast layer (src/sbcl-vops.lisp, src/sbcl-vops-x86-64.lisp: stack sites, fixnum addition, deep self-recursion, frame pointers; SBCL on arm64 and x86-64) |

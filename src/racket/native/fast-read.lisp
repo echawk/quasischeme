@@ -20,6 +20,7 @@ at their defaults, from the expander, once it's up (INSTALL-FAST-READ).")
 
 (defun install-fast-read (export)
   "Find the reader's parameters through EXPORT (the expander's exports)."
+  (setq *decimal-as-inexact-parameter* (ignore-errors (funcall export "read-decimal-as-inexact")))
   (setq *fast-read-parameters*
 	(loop for (name default) in `(("read-case-sensitive" ,qs:true)
 				      ("read-square-bracket-as-paren" ,qs:true)

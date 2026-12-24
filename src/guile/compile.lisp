@@ -284,6 +284,8 @@ references to these."
     ("set-car!" 2 2) ("set-cdr!" 2 2) ("char=?" 2 2) ("vector-set!" 3 3)
     ("memq" 2 2) ("memv" 2 2) ("length" 1 1) ("append" 2 nil) ("list" 0 nil)
     ("quotient" 2 2) ("remainder" 2 2) ("modulo" 2 2)
+    ("/" 2 2) ("exact->inexact" 1 1) ("sqrt" 1 1) ("abs" 1 1) ("1+" 1 1) ("1-" 1 1)
+    ("positive?" 1 1) ("negative?" 1 1)
     ;; the host's, which the continuation transformation sees: an escape
     ;; (call/cc (lambda (k) ...)) of a K only called isn't a capture
     ("call-with-current-continuation" 1 1) ("call/cc" 1 1))
@@ -329,7 +331,8 @@ calls, if F is a reference to the root module's variable of a primitive in
 (defparameter *inline-root-ops*
   '(("+" 2 t) ("*" 2 t) ("-" 2) ("<" 2) (">" 2) ("<=" 2) (">=" 2) ("=" 2)
     ("quotient" 2) ("remainder" 2) ("modulo" 2) ("equal?" 2)
-    ("1+" 1) ("1-" 1) ("zero?" 1) ("positive?" 1) ("negative?" 1) ("odd?" 1) ("even?" 1))
+    ("1+" 1) ("1-" 1) ("zero?" 1) ("positive?" 1) ("negative?" 1) ("odd?" 1) ("even?" 1)
+    ("/" 2) ("sqrt" 1) ("abs" 1) ("exact->inexact" 1))
   "Root procedures, with their arguments' number (and T if more fold to the
 left), whose common case is done in line and whose others call the root
 variable's value: those of *RESOLVABLE-PRIMITIVES* once GOOPS is loaded,
@@ -391,6 +394,9 @@ its read-only check)."
 
 (defun compile-resolved-primitive (name args)
   (let ((string (qs:scheme-symbol-name name)))
+    (when (member string '("1+" "1-") :test #'string=)
+      (return-from compile-resolved-primitive
+	(list (core (subseq string 1)) (compile-tree-il (first args)) (quoted 1))))
     (if (and (string= string "-") (= (length args) 2)
 	     (not (and (eq (node-type (second args)) :const) (rationalp (node-field (second args) 1)))))
 	;; exact 0 minus a flonum zero is -0.0 in Guile's (see "-" in runtime.lisp)
@@ -403,6 +409,9 @@ its read-only check)."
 					   ("struct-ref" . "%guile-struct-ref") ("struct-set!" . "%guile-struct-set!")
 					   ("struct-vtable" . "%guile-struct-vtable")
 					   (">=" . "%guile->=") ("=" . "%guile-=")
+					   ("/" . "%guile-/") ("exact->inexact" . "%guile-inexact")
+					   ("sqrt" . "%guile-sqrt") ("abs" . "%guile-abs")
+					   ("positive?" . "%guile-positive?") ("negative?" . "%guile-negative?")
 					   ("null?" . "%guile-null?") ("not" . "%guile-not")
 					   ("symbol?" . "%guile-symbol?")
 					   ;; fixnums in line, else the root's (flonums, errors)
@@ -999,33 +1008,47 @@ passing safe procedures in MASK's positions calls frameless
   (cond ((atom site) (let ((w (resolve-site-for-guard site))) (and w (gvariable-safe-p w))))
 	((stringp (cdr site))
 	 (let ((w (resolve-site-for-guard (car site))))
+	   (when w (setf (gvariable-asked w) t))
 	   (and w (member (gvariable-value w) (fast-list-procedures (cdr site)) :test #'eq))))
 	(t (destructuring-bind (s kind mask nargs) site
 	     (declare (ignore kind))
 	     (site-parametric-p s mask nargs)))))
 
 (defun gvariable-safe-p-slowly (v x)
+  ;; noted before the value is read: a change after this is counted
+  (unless (gvariable-asked v)
+    (setf (gvariable-asked v) t)
+    (setq x (gvariable-value v)))
   (let ((epoch *procedure-epoch*))
-    (if (member v *safety-in-progress* :test #'eq)
-	t
-	(let ((safe (and (functionp x)
-			 (or (gethash x (safe-primitive-functions))
-			     (gethash x qsx::*safe-functions*)
-			     (raising-procedure-p x)
+    (cond
+      ((and (eq x (gvariable-safe-for v)) (gvariable-safe-alone v))
+       (setf (gvariable-safe-epoch v) epoch)
+       (gvariable-safe v))
+      ((member v *safety-in-progress* :test #'eq) t)
+      (t
+       (let* ((alone (or (not (functionp x))
+			 (gethash x (safe-primitive-functions))
+			 (gethash x qsx::*safe-functions*)
+			 (raising-procedure-p x)))
+	      (safe (and (functionp x)
+			 (or alone
 			     (let ((sites (gethash x *guarded-procedures*)))
 			       (and sites
 				    (let ((*safety-in-progress* (cons v *safety-in-progress*)))
 				      (every #'guard-site-holds-p sites)))))
 			 t)))
-	  ;; kept only if nothing changed meanwhile, and not while judging a
-	  ;; cycle (what it found assumed something)
-	  ;; what to call, for the call this check precedes, always
-	  (let ((entry (and safe (gethash x qsx::*frameless-entries*))))
-	    (setf (gvariable-safe-f v) (if entry (car entry) x)
-		  (gvariable-safe-nargs v) (if entry (cdr entry) -1)))
-	  (when (and (null *safety-in-progress*) (= epoch *procedure-epoch*))
-	    (setf (gvariable-safe v) safe (gvariable-safe-for v) x (gvariable-safe-epoch v) epoch))
-	  safe))))
+	 ;; what to call, for the call this check precedes, always; what was
+	 ;; found of another value goes with it
+	 (setf (gvariable-safe-alone v) nil)
+	 (let ((entry (and safe (gethash x qsx::*frameless-entries*))))
+	   (setf (gvariable-safe-f v) (if entry (car entry) x)
+		 (gvariable-safe-nargs v) (if entry (cdr entry) -1)))
+	 ;; kept only if nothing changed meanwhile, and not while judging a
+	 ;; cycle (what it found assumed something)
+	 (when (and (= epoch *procedure-epoch*) (or alone (null *safety-in-progress*)))
+	   (setf (gvariable-safe v) safe (gvariable-safe-for v) x (gvariable-safe-epoch v) epoch
+		 (gvariable-safe-alone v) (and alone t)))
+	 safe)))))
 
 (declaim (inline gvariable-safe-p))
 (defun gvariable-safe-p (v)
@@ -1054,6 +1077,7 @@ F mask nargs), F the procedure itself (mask 0, nargs -1) if it's safe,
 its parametric F if its guards hold, else NIL (mask -1).  Kept on V
 (GVARIABLE-PARAMETRIC-FOR) as GVARIABLE-SAFE-P keeps its answer; F
 always, for the call the check precedes."
+  (setf (gvariable-asked v) t)
   (let ((x (gvariable-value v))
 	(epoch *procedure-epoch*))
     (multiple-value-bind (f mask nargs)
@@ -1142,7 +1166,7 @@ is taken as downward (procedures that pass it to each other).")
   "Whether SITE's variable holds a procedure whose parameter I is
 downward, as are the parameters it passes it to."
   (let* ((v (resolve-site-for-guard site))
-	 (x (and v (gvariable-value v))))
+	 (x (and v (progn (setf (gvariable-asked v) t) (gvariable-value v)))))
     (and (functionp x)
 	 (let ((entry (gethash x qsx::*downward-functions*)))
 	   (and entry (nth i (car entry))
@@ -1268,7 +1292,17 @@ is (%guile-set! 'site value) or defines the same variable
 	qsx::*downward-guard-hook* 'downward-guard-form)
   (qsx::register-inert-primitives
    '("%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-sub2"
+     "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-positive?" "%guile-negative?"
      "%guile-null?" "%guile-not" "%guile-true" "%guile-symbol?"))
+  ;; what they do is the standard ones', but for a wrong type's error
+  (loop for (name standard) in '(("%guile-<" "<") ("%guile->" ">") ("%guile-<=" "<=") ("%guile->=" ">=")
+				 ("%guile-=" "=") ("%guile-sub2" "-") ("%guile-quotient" "quotient")
+				 ("%guile-remainder" "remainder") ("%guile-modulo" "modulo")
+				 ("%guile-/" "/") ("%guile-inexact" "exact->inexact") ("%guile-sqrt" "sqrt")
+				 ("%guile-abs" "abs") ("%guile-positive?" "positive?") ("%guile-negative?" "negative?")
+				 ("%guile-bv-length" "bytevector-length") ("%guile-bv-u8-ref" "bytevector-u8-ref")
+				 ("%guile-bv-u8-set!" "bytevector-u8-set!"))
+	do (qsx::type-primitive-as name standard))
   (qsx:defhost "%guile-downward-p" (site i) (bool (site-downward-p site i)))
   (qsx:defhost "%guile-note-guarded" (f sites)
     (setf (gethash f *guarded-procedures*) sites)
@@ -1345,6 +1379,12 @@ is (%guile-set! 'site value) or defines the same variable
 					 (bool (,test x y))
 					 (funcall (root-value ,name) x y)))))))
     (comparisons ("<" <) (">" >) ("<=" <=) (">=" >=) ("=" =)))
+  (qsx:defhost "%guile-/" (x y) (funcall (root-value "/") x y))
+  (qsx:defhost "%guile-inexact" (x) (funcall (root-value "exact->inexact") x))
+  (qsx:defhost "%guile-sqrt" (x) (funcall (root-value "sqrt") x))
+  (qsx:defhost "%guile-abs" (x) (funcall (root-value "abs") x))
+  (qsx:defhost "%guile-positive?" (x) (funcall (root-value "positive?") x))
+  (qsx:defhost "%guile-negative?" (x) (funcall (root-value "negative?") x))
   (qsx:defhost "%guile-quotient" (n d) (funcall (root-value "quotient") n d))
   (qsx:defhost "%guile-remainder" (n d) (funcall (root-value "remainder") n d))
   (qsx:defhost "%guile-modulo" (n d) (funcall (root-value "modulo") n d))
@@ -1415,7 +1455,7 @@ is (%guile-set! 'site value) or defines the same variable
    '("%guile-append2" "%guile-nil:memq" "%guile-nil:memv" "%guile-nil:assq" "%guile-nil:assv"
      "%guile-nil:length" "%guile-nil:list?" "%guile-nil:reverse" "%guile-nil:last-pair"
      "%guile-nil:append"
-     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
+     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-positive?" "%guile-negative?" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
      "%guile-bv-length" "%guile-bv-u8-ref" "%guile-bv-u8-set!"
      "%guile-quotient" "%guile-remainder" "%guile-modulo"
      "%guile-with-meta" "%guile-inline"
@@ -1494,6 +1534,19 @@ is (%guile-set! 'site value) or defines the same variable
 		      (cond ((and (typep x 'fixnum) (typep y 'fixnum)) (bool (,test x y)))
 			    ((and (typep x 'double-float) (typep y 'double-float)) (bool (,test x y)))
 			    (t :call))))
+    ("%guile-/" (x y) (if (and (typep x 'double-float) (typep y 'double-float)) (/ x y) :call))
+    ("%guile-inexact" (x)
+     (cond ((typep x 'double-float) x) ((typep x 'fixnum) (coerce x 'double-float)) (t :call)))
+    ;; not of a subnormal, whose root the host gets wrong (primitives.lisp)
+    ("%guile-sqrt" (x)
+     (if (and (typep x 'double-float) (>= x least-positive-normalized-double-float)) (sqrt x) :call))
+    ("%guile-abs" (x)
+     (cond ((typep x 'double-float) (abs x)) ((typep x 'fixnum) (abs x)) (t :call)))
+    ,@(loop for (name test) in '(("positive?" plusp) ("negative?" minusp))
+	    collect `(,(format nil "%guile-~A" name) (x)
+		      (cond ((typep x 'fixnum) (bool (,test x)))
+			    ((typep x 'double-float) (bool (,test x)))
+			    (t :call))))
     ;; a mutable bytevector's byte: else the site's procedure (its
     ;; errors, and its refusal of a read-only bytevector)
     ("%guile-bv-length" (s bv)
@@ -1531,6 +1584,13 @@ is (%guile-set! 'site value) or defines the same variable
 				 ("negative?" (bool (< x 0))) ("odd?" (bool (oddp x)))
 				 ("even?" (bool (evenp x))))
 	    collect `(,(format nil "%guile-root:~A" name) (s x) (if (typep x 'fixnum) ,form :call)))
+    ("%guile-root:/" (s x y) (if (and (typep x 'double-float) (typep y 'double-float)) (/ x y) :call))
+    ("%guile-root:sqrt" (s x)
+     (if (and (typep x 'double-float) (>= x least-positive-normalized-double-float)) (sqrt x) :call))
+    ("%guile-root:abs" (s x)
+     (cond ((typep x 'double-float) (abs x)) ((typep x 'fixnum) (abs x)) (t :call)))
+    ("%guile-root:exact->inexact" (s x)
+     (cond ((typep x 'double-float) x) ((typep x 'fixnum) (coerce x 'double-float)) (t :call)))
     ("%guile-root:equal?" (s x y)
      (if (eq x y) (load-time-value qs:true t) :call))
     ;; #nil is made once, at load, and never replaced

@@ -151,6 +151,10 @@ cl-unicode leaves conditional mappings to its caller."
 (defun full-case-map (s position)
   "Map string S through the full (SpecialCasing) lowercase (POSITION 0)
 or uppercase (1) mappings."
+  (or (qs::map-ascii-case s 0 (length (the string s)) (= position 1))
+      (full-case-map-1 s position)))
+
+(defun full-case-map-1 (s position)
   (code-points->string
    (loop for c across s
 	 for i from 0
@@ -181,8 +185,10 @@ apostrophe or the like between letters (Unicode word breaks, roughly)."
 		      (t (list (char-code c)))))))
 
 (defun full-casefold (s)
-  (code-points->string
-   (cl-unicode:case-fold-mapping (map 'list #'char-code s) :want-code-point-p t)))
+  ;; ASCII's folding is its lower case
+  (or (qs::map-ascii-case s 0 (length (the string s)) nil)
+      (code-points->string
+       (cl-unicode:case-fold-mapping (map 'list #'char-code s) :want-code-point-p t))))
 
 (defprim "char-titlecase" (c)
   (cl-unicode:titlecase-mapping c))
@@ -210,8 +216,10 @@ apostrophe or the like between letters (Unicode word breaks, roughly)."
 (defprim "string-downcase" (s) (full-case-map s 0))
 (defprim "string-foldcase" (s) (full-casefold s))
 (defprim "char-foldcase" (c)
-  (let ((s (full-casefold (string c))))
-    (if (= (length s) 1) (char s 0) c)))
+  (if (< (char-code c) 128)
+      (char-downcase c)
+      (let ((s (full-casefold (string c))))
+	(if (= (length s) 1) (char s 0) c))))
 
 ;;; Characters by Unicode's simple case mappings and properties (1.1):
 ;;; (char-upcase #\x3C2) => #\x3A3, though CL's CHAR-UPCASE leaves a

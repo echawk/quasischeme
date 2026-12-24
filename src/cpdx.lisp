@@ -198,7 +198,8 @@ DYNAMIC-EXTENT declarations: a call with (%cp-dx f) arguments binds each
 f to a variable declared so, around the call; a lambda whose body has
 (%cp-dx-rest v) declares its rest list V so."
   (let ((dx (location (sym "%cp-dx")))
-	(dx-rest (location (sym "%cp-dx-rest"))))
+	(dx-rest (location (sym "%cp-dx-rest")))
+	(new-head (location (sym "%cp-new-head"))))
     (labels ((mark-p (x sym)
 	       (and (consp x) (eq (car x) sym) (consp (cdr x)) (null (cddr x))))
 	     (rest-mark-p (x v)
@@ -226,6 +227,12 @@ f to a variable declared so, around the call; a lambda whose body has
 			  (if found
 			      `(lambda ,(cadr x) (declare (dynamic-extent ,v)) ,@body)
 			      `(lambda ,(cadr x) ,@body)))))
+		     ;; cpmodcons's list head
+		     ((and (eq (car x) 'let) (consp (cdr x)) (consp (cadr x)) (null (cdr (cadr x)))
+			   (consp (car (cadr x))) (equal (cdr (car (cadr x))) (list (list new-head))))
+		      `(let ((,(car (car (cadr x))) (list nil)))
+			 (declare (dynamic-extent ,(car (car (cadr x)))))
+			 ,@(walk (cddr x))))
 		     ((and (symbolp (car x)) (not (eq (car x) 'function))
 			   (some (lambda (a) (mark-p a dx)) (cdr x)))
 		      (let ((bindings '()))

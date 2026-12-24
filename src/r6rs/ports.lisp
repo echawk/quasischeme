@@ -709,10 +709,10 @@ waiting for the first unless NONBLOCKING; the number read, or :EOF."
 ;;; Textual input/output (8.2.9, 8.2.12)
 
 (defprim "get-char" (port)
-  (let ((c (read-char port nil :eof))) (if (eq c :eof) qs:eof-object c)))
+  (qs::take-char port qs:eof-object))
 
 (defprim "lookahead-char" (port)
-  (let ((c (peek-char nil port nil :eof))) (if (eq c :eof) qs:eof-object c)))
+  (qs::look-at-char port qs:eof-object))
 
 (defprim "get-string-n" (port count)
   (let* ((s (make-string count))
@@ -745,7 +745,7 @@ waiting for the first unless NONBLOCKING; the number read, or :EOF."
 
 (defprim "get-datum" (port) (funcall qs:*scheme-read* port))
 
-(defprim "put-char" (port c) (write-char c port) qs:unspecific)
+(defprim "put-char" (port c) (qs::put-char c port) qs:unspecific)
 
 (defprim "put-string" (port string &optional (start 0) (count nil))
   (write-string string port :start start :end (if count (+ start count) nil))

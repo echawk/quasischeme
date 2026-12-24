@@ -100,7 +100,9 @@
 (defmethod print-object ((p rinport) stream) (write-string (port-desc p) stream))
 (defmethod print-object ((p routport) stream) (write-string (port-desc p) stream))
 
-(defun bytes-of (s) (sb-ext:string-to-octets s :external-format :utf-8))
+(defun bytes-of (s)
+  (or (qs::ascii-octets s 0 (length (the string s)))
+      (sb-ext:string-to-octets s :external-format :utf-8)))
 
 (defun decode-utf-8 (bytes &optional (start 0) end)
   (let ((end (or end (length bytes))))
@@ -1069,7 +1071,7 @@ event waiting; else NIL."
 (defnative "get-output-string" (p) ()
   (decode-utf-8 (routport-contents p)))
 (defnative "write-string" (s &optional port (start 0) end) ()
-  (port-write-string (subseq s start end) port "write-string")
+  (port-write-string (if (and (eql start 0) (null end)) s (subseq s start end)) port "write-string")
   (- (or end (length s)) start))
 (defun encode-utf-8-char (c buf)
   "C's UTF-8 bytes into BUF, at least 4 long: how many."
@@ -1125,7 +1127,15 @@ string and then its bytes, as WRITE-STRING would."
 	  (setf (aref buf (routport-opos p)) (char-code c))
 	  (incf (routport-opos p))
 	  (incf (routport-written p)))
-	(port-write-char c port "write-char")))
+	;; and to an open string port, with room for it
+	(if (and (routport-p p) (characterp c) (< (char-code c) #x80)
+		 (eq (routport-kind p) :bytes) (not (routport-closed p)) (not (routport-count-lines p))
+		 (< (routport-fill p) (length (routport-buffer p))))
+	    (let ((i (routport-fill p)))
+	      (setf (aref (routport-buffer p) i) (char-code c)
+		    (routport-fill p) (1+ i))
+	      (incf (routport-written p)))
+	    (port-write-char c port "write-char"))))
   *void*)
 (defnative "newline" (&optional port) ()
   (port-write-char #\Newline port "newline")

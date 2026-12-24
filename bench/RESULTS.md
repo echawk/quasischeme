@@ -132,6 +132,9 @@ in turn on the two, the better of two runs. Chez runs with
 procedures. The tables above are from another machine and from Chez with
 Akku's libraries, so aren't comparable.
 
+These are from before the changes of 2026-12-24; "Against Hawk" below has
+later times for all three.
+
 | suite | programs | geometric mean vs Chez Scheme | median | ≤ 1× | > 2× | mean before (QSM-0.24) |
 |---|---:|---:|---:|---:|---:|---:|
 | r7rs-benchmarks | 57 | 0.91× (0.98× without `mbrot` and `sumfp`) | 1.02× | 28 | 2 | 1.14× |
@@ -294,6 +297,113 @@ R7RS mode reads as a bad number.
 chicken: 62 programs, geometric mean 1.12x, median 1.17x, 22 at most 1x, 9 over 2x
 
 bglstone: 15 programs, geometric mean 1.28x, median 1.26x, 6 at most 1x, 2 over 2x
+
+## Against Hawk (December 2026)
+
+[Hawk](https://github.com/djwatson/hawk) (commit 3e98803, November 2026) is
+a tracing JIT: it interprets a program, and compiles the loops and
+recursions it finds hot for the types it sees in them. Its times include
+that compiling. The same x86-64 machine as above, 2026-12-24, two programs
+at a time, each program on the three in turn, the better of two runs
+(r7rs-benchmarks) or the fastest within half a second (the others). It was
+built with clang 18, without `preserve_none`, which its interpreter would
+use from clang 19 on.
+
+| suite | programs | Hawk vs Chez Scheme | Quasischeme vs Chez Scheme | that morning | Quasischeme vs Hawk | that morning | faster than Hawk |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| r7rs-benchmarks | 57 | 0.59× | 0.75× | 0.90× | 1.27× | 1.58× | 13 |
+| chicken-benchmarks | 61 | 0.53× | 0.73× | 0.86× | 1.37× | 1.61× | 18 |
+| bglstone | 12 | 0.67× | 1.07× | 1.09× | 1.58× | 1.61× | 2 |
+
+"That morning" is before QSM-0.33, 0.37, 0.42 to 0.48. For the last two
+suites only quasischeme was timed again, so its times there are from the
+afternoon and the others' from the morning.
+
+Hawk ahead: strings, a quarter of the size of ours and Chez's (`string`
+9×); a vector of flonums stored as such (`fft` 5×); ports (`cat`,
+`read1`); returns from deep recursion (`ack` 2.2×). Hawk behind:
+continuations (`ctak`, `fibc`), flonums passed from call to call
+(`fibfp`), complex numbers (`mbrotZ`), recursion through lists (`ntakl`).
+Hawk has no bitwise operations, so two of Chicken's programs and one of
+Bigloo's don't run, and two more of Bigloo's have no time for it here.
+
+r7rs-benchmarks, seconds, farthest from Hawk first, the better of two
+rounds on all three:
+
+| benchmark | Hawk | Chez Scheme | Quasischeme | vs Hawk | vs Chez Scheme |
+|---|---:|---:|---:|---:|---:|
+| string | 0.25 | 3.37 | 2.33 | 9.32× | 0.69× |
+| fft | 0.16 | 2.37 | 0.81 | 4.92× | 0.34× |
+| puzzle | 0.89 | 2.43 | 2.49 | 2.80× | 1.02× |
+| cat | 0.94 | 1.91 | 2.50 | 2.65× | 1.31× |
+| browse | 0.93 | 1.30 | 2.18 | 2.34× | 1.67× |
+| triangl | 0.71 | 2.11 | 1.65 | 2.32× | 0.78× |
+| ack | 1.70 | 2.41 | 3.69 | 2.17× | 1.53× |
+| read1 | 0.69 | 0.72 | 1.44 | 2.10× | 1.99× |
+| paraffins | 1.90 | 5.89 | 3.75 | 1.98× | 0.64× |
+| maze | 0.56 | 0.83 | 1.07 | 1.92× | 1.30× |
+| sum1 | 0.28 | 1.02 | 0.54 | 1.91× | 0.53× |
+| ray | 0.60 | 2.20 | 1.06 | 1.78× | 0.48× |
+| simplex | 1.08 | 2.49 | 1.91 | 1.77× | 0.77× |
+| scheme | 2.10 | 2.29 | 3.58 | 1.70× | 1.56× |
+| nboyer | 1.38 | 2.30 | 2.29 | 1.66× | 1.00× |
+| mperm | 4.01 | 11.17 | 6.23 | 1.55× | 0.56× |
+| equal | 0.48 | 0.69 | 0.75 | 1.55× | 1.09× |
+| conform | 1.63 | 2.13 | 2.35 | 1.44× | 1.10× |
+| wc | 1.09 | 1.44 | 1.53 | 1.40× | 1.06× |
+| nqueens | 4.63 | 5.67 | 6.43 | 1.39× | 1.14× |
+| dynamic | 2.27 | 2.47 | 3.12 | 1.38× | 1.27× |
+| cpstak | 5.07 | 4.26 | 6.97 | 1.37× | 1.64× |
+| deriv | 1.40 | 1.06 | 1.92 | 1.37× | 1.81× |
+| takl | 2.08 | 4.48 | 2.84 | 1.36× | 0.63× |
+| pnpoly | 1.41 | 4.36 | 1.88 | 1.33× | 0.43× |
+| quicksort | 3.02 | 4.08 | 3.95 | 1.31× | 0.97× |
+| compiler | 2.46 | 2.48 | 3.20 | 1.30× | 1.29× |
+| lattice | 2.43 | 2.89 | 3.16 | 1.30× | 1.10× |
+| array1 | 2.25 | 7.84 | 2.88 | 1.28× | 0.37× |
+| peval | 1.90 | 2.01 | 2.36 | 1.24× | 1.18× |
+| earley | 1.89 | 4.26 | 2.33 | 1.23× | 0.55× |
+| diviter | 1.77 | 1.89 | 2.12 | 1.20× | 1.12× |
+| matrix | 1.34 | 1.25 | 1.61 | 1.20× | 1.29× |
+| parsing | 1.84 | 2.78 | 2.21 | 1.20× | 0.79× |
+| nucleic | 0.98 | 2.09 | 1.15 | 1.18× | 0.55× |
+| graphs | 2.19 | 2.39 | 2.58 | 1.18× | 1.08× |
+| bv2string | 0.52 | 1.01 | 0.60 | 1.16× | 0.60× |
+| destruc | 1.79 | 2.31 | 2.02 | 1.13× | 0.87× |
+| gcbench | 0.95 | 0.97 | 1.03 | 1.08× | 1.06× |
+| pi | 0.20 | 0.48 | 0.21 | 1.07× | 0.43× |
+| tail | 0.67 | 2.42 | 0.71 | 1.05× | 0.29× |
+| mbrot | 0.80 | 5.10 | 0.84 | 1.05× | 0.16× |
+| sboyer | 0.87 | 0.93 | 0.91 | 1.04× | 0.97× |
+| tak | 1.80 | 1.51 | 1.82 | 1.01× | 1.21× |
+| sum | 1.23 | 2.54 | 1.23 | 1.00× | 0.48× |
+| sumfp | 0.79 | 4.07 | 0.78 | 0.99× | 0.19× |
+| mazefun | 1.83 | 2.11 | 1.77 | 0.97× | 0.84× |
+| divrec | 2.54 | 2.40 | 2.38 | 0.94× | 0.99× |
+| primes | 0.81 | 0.94 | 0.75 | 0.93× | 0.80× |
+| fib | 3.66 | 3.21 | 3.38 | 0.92× | 1.05× |
+| ntakl | 2.08 | 4.48 | 1.83 | 0.88× | 0.41× |
+| chudnovsky | 0.13 | 0.21 | 0.10 | 0.80× | 0.49× |
+| slatex | 4.20 | 2.42 | 3.07 | 0.73× | 1.27× |
+| fibfp | 1.15 | 2.45 | 0.63 | 0.55× | 0.26× |
+| mbrotZ | 4.31 | 4.18 | 1.90 | 0.44× | 0.46× |
+| fibc | 0.64 | 0.47 | 0.14 | 0.22× | 0.30× |
+| ctak | 1.09 | 0.63 | 0.11 | 0.10× | 0.17× |
+
+### The other modes, the same day
+
+| | programs | that morning | now | faster than its own system |
+|---|---:|---:|---:|---:|
+| `--racket` vs Racket CS 9.3 (bench/workloads.py) | 110 | 0.96× | 0.90× | 53 |
+| `--guile` vs Guile 3.0.9 (r7rs-benchmarks) | 56 | 0.60× | 0.53× | 43 |
+
+Racket mode's 0.90 is the median of three runs with nothing else running,
+after the machine had been restarted; the same build came to 0.83 before
+that, one run beside another program. Programs that allocate a lot
+(`destruc`, `kanren`, `graphs`) took a third longer after the restart, with
+no change in the code.
+
+In Guile mode `simplex` is slower than it was, 6.5 s from 5.1.
 
 ## History
 

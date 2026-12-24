@@ -363,14 +363,26 @@ circular, R7RS 2.4)."
 
 (defvar *primitive-symbols* nil)
 
+(defvar *primitive-symbols-of* '()
+  "The last cell of QS-R6RS:*PRIMITIVES* when *PRIMITIVE-SYMBOLS* was made:
+a mode's DEFPRIMs add to the end of that list.")
+
+(defvar *mode-primitive-names* '()
+  "Names of primitives a mode adds that the optimizer knows something of
+(TYPE-PRIMITIVE-AS, src/cptypes.lisp).")
+
 (defun primitive-symbol-p (x)
   "Whether X names a host primitive (not a variable psyntax made)."
-  (unless *primitive-symbols*
+  (unless (and *primitive-symbols* (null (cdr *primitive-symbols-of*)))
     (setq *primitive-symbols* (make-hash-table :test 'eq))
     (dolist (name (all-primitive-names)) (setf (gethash name *primitive-symbols*) t))
+    ;; R6RS's and the rest (fl*, fx+, f64vector-ref), which every mode has
+    (setq *primitive-symbols-of* (last qs-r6rs:*primitives*))
+    (dolist (p qs-r6rs:*primitives*) (setf (gethash (sym (car p)) *primitive-symbols*) t))
+    (dolist (name *mode-primitive-names*) (setf (gethash (sym name) *primitive-symbols*) t))
     ;; and the optimizer's own, which it emits and then analyzes again
     ;; (src/cptypes.lisp)
-    (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-assume-fixnum"
+    (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-flonum-result" "%cp-assume-index" "%cp-assume-fixnum"
 		    ;; EXPOSE-RECORDS (src/cplibrary.lisp)
 		    "r7rs:record-ref" "r7rs:record-set!" "r7rs:record?" "r7rs:make-record"
 		    "make-record-type-descriptor" "make-record-constructor-descriptor"
@@ -1413,6 +1425,7 @@ the command line and exits; DROP-LAST skips it.)"
   (install-inline-primitives)
   (install-cptypes-primitives)
   (install-cpdx-primitives)
+  (install-cpmodcons-primitives)
   *host*)
 
 ;;; Inline primitives.  A host primitive that isn't one of the
@@ -1423,21 +1436,24 @@ the command line and exits; DROP-LAST skips it.)"
 ;;; otherwise.
 
 (defparameter *inline-primitives*
-  `(("bytevector-u8-ref" (bv k)
-     (if (and (typep bv '(simple-array (unsigned-byte 8) (*)))
-	      (typep k 'fixnum) (< -1 k (length bv)))
-	 (aref bv k)
-	 :call))
+  `(;; not of a bytevector, or past its end, the procedure is an error, so
+    ;; what follows needn't test BV again
+    ("bytevector-u8-ref" (bv k)
+     (progn
+       (unless (typep bv '(simple-array (unsigned-byte 8) (*))) :call (qs::not-reached))
+       (if (and (typep k 'fixnum) (< -1 k (length bv)))
+	   (aref bv k)
+	   (progn :call (qs::not-reached)))))
     ("bytevector-u8-set!" (bv k byte)
-     (if (and (typep bv '(simple-array (unsigned-byte 8) (*)))
-	      (typep k 'fixnum) (< -1 k (length bv))
-	      (typep byte '(unsigned-byte 8)))
-	 (progn (setf (aref bv k) byte) qs:unspecific)
-	 :call))
+     (progn
+       (unless (typep bv '(simple-array (unsigned-byte 8) (*))) :call (qs::not-reached))
+       (if (and (typep k 'fixnum) (< -1 k (length bv)) (typep byte '(unsigned-byte 8)))
+	   (progn (setf (aref bv k) byte) qs:unspecific)
+	   (progn :call (qs::not-reached)))))
     ("bytevector-length" (bv)
-     (if (typep bv '(simple-array (unsigned-byte 8) (*)))
-	 (length bv)
-	 :call))
+     (progn
+       (unless (typep bv '(simple-array (unsigned-byte 8) (*))) :call (qs::not-reached))
+       (length bv)))
     ;; R6RS's fixnum operations (and --racket's fx and unsafe-fx ones, their
     ;; aliases) on two fixnums; anything else, or a result past the
     ;; fixnums, the procedure's own way (its condition)
@@ -1504,23 +1520,32 @@ the command line and exits; DROP-LAST skips it.)"
 				      (the double-float :call))))
     ("flonum?" (a) (if (typep a 'double-float) t qs:false))
     ;; vectors of flonums: SRFI 4's f64vectors, which are Chez's and Racket's
-    ;; flvectors.  Storing a number that isn't a flonum is the procedure's to
-    ;; convert or refuse.
+    ;; flvectors
     ("chez:flvector?" (v) (if (typep v '(simple-array double-float (*))) t qs:false))
-    ,@(loop for (ref set length) in '(("f64vector-ref" "f64vector-set!" "f64vector-length")
-				      ("chez:flvector-ref" "chez:flvector-set!" "chez:flvector-length"))
-	    collect `(,ref (v k)
-		      (if (and (typep v '(simple-array double-float (*)))
-			       (typep k 'fixnum) (< -1 k (length v)))
-			  (aref v k)
-			  (the double-float :call)))
-	    collect `(,set (v k x)
-		      (if (and (typep v '(simple-array double-float (*)))
-			       (typep k 'fixnum) (< -1 k (length v)) (typep x 'double-float))
-			  (progn (setf (aref v k) x) qs:unspecific)
-			  :call))
-	    collect `(,length (v)
-		      (if (typep v '(simple-array double-float (*))) (length v) :call)))
+    ;; the other vectors of numbers, where the host has a type of vector for
+    ;; them; a single float reads as a double, and storing one is the
+    ;; procedure's, as is anything else that isn't an element yet
+    ,@(loop for (tag . type) in (append qs:numeric-vector-types '(("chez:fl" . double-float)))
+	    for vector = `(simple-array ,type (*))
+	    when (and (subtypep type 'real) (equal (upgraded-array-element-type type) type))
+	      collect `(,(format nil "~Avector-ref" tag) (v k)
+			(progn
+			  (unless (typep v ',vector) :call (qs::not-reached))
+			  (if (and (typep k 'fixnum) (< -1 k (length v)))
+			      ,(if (eq type 'single-float) '(coerce (aref v k) 'double-float) '(aref v k))
+			      (progn :call (qs::not-reached)))))
+	      and unless (eq type 'single-float)
+		    collect `(,(format nil "~Avector-set!" tag) (v k x)
+			      (progn
+				(unless (typep v ',vector) :call (qs::not-reached))
+				(if (and (typep k 'fixnum) (< -1 k (length v)) (typep x ',type))
+				    (progn (setf (aref v k) x) qs:unspecific)
+				    :call)))
+	      end
+	      and collect `(,(format nil "~Avector-length" tag) (v)
+			    (progn
+			      (unless (typep v ',vector) :call (qs::not-reached))
+			      (length v))))
     ;; map and for-each of one list with a procedure (not in Chez mode, which
     ;; checks the arguments first): a loop here, without the call, the rest
     ;; list and MAPCAR's coercion of the procedure at each element (deriv

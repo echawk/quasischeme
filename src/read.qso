@@ -202,19 +202,19 @@
                        (AND (CHARACTERP NEXT)
                             (OR (CHAR= NEXT #\{) (CHAR= NEXT #\[)))))
                 (READ-QUASI-LITERAL
-                 (SUBSEQ (CAR (THE-WHO CONS "car" TOKEN))
-                         1
-                         (LENGTH (THE-WHO SIMPLE-STRING
-                                          "string-length"
-                                          (CAR (THE-WHO CONS "car" TOKEN)))))
+                 (SCHEME-SUBSTRING
+                  (CAR (THE-WHO CONS "car" TOKEN))
+                  1
+                  (LENGTH (THE-WHO SIMPLE-STRING
+                                   "string-length"
+                                   (CAR (THE-WHO CONS "car" TOKEN)))))
                  PORT)
                 (PARSE-TOKEN TOKEN PORT)))))
     (MAPC #'(LAMBDA (C) (SET-STANDARD-SYNTAX! C FALSE #'SUB-READ-CONSTITUENT))
-          (COERCE (THE SIMPLE-STRING
-                       (STRING-APPEND
-                        "!$%&*+-./0123456789:<=>?@^_~ABCDEFGHIJKLM"
-                        "NOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\\"))
-                  'LIST))))
+          (SCHEME-STRING->LIST
+           (STRING-APPEND
+            "!$%&*+-./0123456789:<=>?@^_~ABCDEFGHIJKLM"
+            "NOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\\")))))
 (DEFUN SET-STANDARD-READ-MACRO! (C TERMINATING? PROC)
   (SET-STANDARD-SYNTAX! C TERMINATING? PROC))
 (SET-VALUE-FROM-FUNCTION
@@ -444,8 +444,7 @@
                     (RETURN (READING-ERROR PORT "end of file in \\x escape"))
                     (IF (CHAR= D #\;)
                         (LET ((N (STRING->NUMBER
-                                  (COERCE (THE LIST (REVERSE DIGITS))
-                                          'SIMPLE-STRING)
+                                  (SCHEME-LIST->STRING (REVERSE DIGITS))
                                   16)))
                           (IF (TRUEP N)
                               (RETURN (ASCII->CHAR N))
@@ -811,11 +810,12 @@
                                                                                    1))
                                                                          #\i)))
                                                    (STRING->NUMBER
-                                                    (SUBSEQ TOKEN
-                                                            1
-                                                            (LENGTH (THE-WHO SIMPLE-STRING
-                                                                             "string-length"
-                                                                             TOKEN)))
+                                                    (SCHEME-SUBSTRING
+                                                     TOKEN
+                                                     1
+                                                     (LENGTH (THE-WHO SIMPLE-STRING
+                                                                      "string-length"
+                                                                      TOKEN)))
                                                     N)
                                                    FALSE)))
                                         (LET NIL
@@ -951,23 +951,21 @@
                   (.READ-CHAR PORT)
                   (LET ((NEXT (.PEEK-CHAR PORT)))
                     (IF (AND (CHARACTERP NEXT) (ALPHA-CHAR-P NEXT))
-                        (RETURN (COERCE (THE LIST
-                                             (CONS FIRST
-                                                   (CONS #\:
-                                                         (COERCE (THE SIMPLE-STRING
-                                                                      (CAR (THE-WHO CONS
-                                                                                    "car"
-                                                                                    (SUB-READ-TOKEN
-                                                                                     (.READ-CHAR PORT)
-                                                                                     PORT))))
-                                                                 'LIST))))
-                                        'SIMPLE-STRING))
+                        (RETURN (SCHEME-LIST->STRING
+                                 (CONS FIRST
+                                       (CONS #\:
+                                             (SCHEME-STRING->LIST
+                                              (CAR (THE-WHO CONS
+                                                            "car"
+                                                            (SUB-READ-TOKEN
+                                                             (.READ-CHAR PORT)
+                                                             PORT))))))))
                         (PROGN
                           (SET!-AUX 'SCHEME::PENDING-LENGTH
                                     TRUE
                                     'PENDING-LENGTH)
                           (RETURN (.STRING FIRST))))))
-                (RETURN (COERCE (THE LIST (REVERSE L)) 'SIMPLE-STRING))))))))
+                (RETURN (SCHEME-LIST->STRING (REVERSE L)))))))))
 (SET-VALUE-FROM-FUNCTION 'READ-ARRAY-TAG 'SCHEME::READ-ARRAY-TAG)
 (LOCALLY (DECLARE (SPECIAL PENDING-LENGTH)) (SETQ PENDING-LENGTH FALSE))
 (SET-FUNCTION-FROM-VALUE 'PENDING-LENGTH 'SCHEME::PENDING-LENGTH)
@@ -987,8 +985,7 @@
                                      (SETQ .L.0 (CONS (.READ-CHAR PORT) L))
                                      (GO LOOP))
                                    (LET ((N (STRING->NUMBER
-                                             (COERCE (THE LIST (REVERSE L))
-                                                     'SIMPLE-STRING))))
+                                             (SCHEME-LIST->STRING (REVERSE L)))))
                                      (LET ((TEMP N))
                                        (IF (TRUEP TEMP)
                                            (RETURN TEMP)
@@ -1029,7 +1026,7 @@
   (LOCALLY
     (DECLARE (SPECIAL SUB-READ-DATUM-LABEL))
     (MAPC #'(LAMBDA (C) (DEFINE-SHARP-MACRO C SUB-READ-DATUM-LABEL))
-          (COERCE (THE SIMPLE-STRING "0123456789") 'LIST))))
+          (SCHEME-STRING->LIST "0123456789"))))
 (LOCALLY
   (DECLARE (SPECIAL NAMED-CHARACTERS))
   (SETQ NAMED-CHARACTERS
@@ -1152,12 +1149,13 @@
                                                      0)
                                                     #\x)
                                              (STRING->NUMBER
-                                              (SUBSEQ (SYMBOL->STRING NAME)
-                                                      1
-                                                      (LENGTH (THE-WHO SIMPLE-STRING
-                                                                       "string-length"
-                                                                       (SYMBOL->STRING
-                                                                        NAME))))
+                                              (SCHEME-SUBSTRING
+                                               (SYMBOL->STRING NAME)
+                                               1
+                                               (LENGTH (THE-WHO SIMPLE-STRING
+                                                                "string-length"
+                                                                (SYMBOL->STRING
+                                                                 NAME))))
                                               16)
                                              FALSE)))
                                (IF (TRUEP TEMP)
@@ -1393,7 +1391,7 @@
         (IF (EQ D EOF-OBJECT)
             (RETURN (READING-ERROR PORT "end of file in symbol escape"))
             (IF (CHAR= D #\;)
-                (LET ((HEX (COERCE (THE LIST (REVERSE DIGITS)) 'SIMPLE-STRING)))
+                (LET ((HEX (SCHEME-LIST->STRING (REVERSE DIGITS))))
                   (LET ((N (STRING->NUMBER HEX 16)))
                     (LET NIL
                       (IF (AND (TRUEP N)
@@ -1530,7 +1528,7 @@
     (IF (AND (TRUEP (KEYWORDS-P))
              (SCHEME> N 1)
              (CHAR= (CHECKED-SCHAR "string-ref" .STRING.0 (SCHEME- N 1)) #\:))
-        (INTERN-KEYWORD-OBJECT (SUBSEQ .STRING.0 0 (SCHEME- N 1)))
+        (INTERN-KEYWORD-OBJECT (SCHEME-SUBSTRING .STRING.0 0 (SCHEME- N 1)))
         (INTERN-SCHEME-SYMBOL .STRING.0))))
 (SET-VALUE-FROM-FUNCTION 'INTERN-TOKEN 'SCHEME::INTERN-TOKEN)
 (DEFUN READING-ERROR (PORT MESSAGE &REST IRRITANTS)
@@ -1555,7 +1553,7 @@
             (PROGN (SETQ .DIGITS.0 (CONS (.READ-CHAR PORT) DIGITS)) (GO LOOP))
             (LET ((TAG (STRING-APPEND
                         LETTER
-                        (COERCE (THE LIST (REVERSE DIGITS)) 'SIMPLE-STRING))))
+                        (SCHEME-LIST->STRING (REVERSE DIGITS)))))
               (IF (AND (STRING= TAG "u8") (EQL D #\"))
                   (PROGN
                     (.READ-CHAR PORT)
@@ -1567,14 +1565,13 @@
 (DEFUN STRING-NOTATED-BYTEVECTOR (PORT)
   (DECLARE (SPECIAL READ-DISPATCH-VECTOR CHAR->ASCII))
   (LET ((CODES (MAPCAR CHAR->ASCII
-                       (COERCE (THE SIMPLE-STRING
-                                    (FUNCALL (CHECKED-SVREF
-                                              "vector-ref"
-                                              READ-DISPATCH-VECTOR
-                                              (CHAR->ASCII #\"))
-                                             #\"
-                                             PORT))
-                               'LIST))))
+                       (SCHEME-STRING->LIST
+                        (FUNCALL (CHECKED-SVREF
+                                  "vector-ref"
+                                  READ-DISPATCH-VECTOR
+                                  (CHAR->ASCII #\"))
+                                 #\"
+                                 PORT)))))
     (IF (NOT (NULL (FILTER-OUT-BYTES CODES)))
         (READING-ERROR PORT "a character in #u8\"...\" isn't a byte"))
     (LIST->BYTEVECTOR CODES)))

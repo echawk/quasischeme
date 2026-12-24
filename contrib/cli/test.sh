@@ -194,6 +194,7 @@ exe_check "--compile r3rs" "(2432902008176640000 abc)
 Error: not a pair 5" 70 p5.scm --r3rs
 exe_check "--compile chez" '(a b c --help) 3' 5 pc.ss --chez
 if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then
+  check "guile: arithmetic" "$(cat ../../tests/guile-numbers/arithmetic.out)" $PS --guile ../../tests/guile-numbers/arithmetic.scm
   exe_check "--compile guile" '(a b c --help)' 6 pg.scm --guile
   mkdir -p "$relocated/src/guile/modules/relocation" || exit 1
   printf '%s\n' '(define-module (relocation fixture) #:export (relocation-value))' \
@@ -304,6 +305,9 @@ printf '(define-syntax (two x) (define n 2) (datum->syntax #%%two n))\n(let-synt
 check "chez: (define-syntax (name x) ...)" "2 3" $PS --chez --script $tmp/ds.ss
 check "chez: a script from a pipe" "piped" sh -c "echo '(display \"piped\")' | $PS --chez --script /dev/stdin"
 
+# Guile's Scheme sources aren't on every machine (GitHub's, say)
+if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then guile=yes; else guile=no; fi
+if [ $guile = yes ]; then
 # guile -x .ss: modules in files of that extension
 mkdir -p $tmp/gx/ext
 printf '(define-module (ext m) #:export (m))\n(define m "from .ss")\n' > $tmp/gx/ext/m.ss
@@ -333,6 +337,7 @@ done
 check "guile: loaded files are cached" "4" sh -c "find $tmp/ldcache -name '*.fasl' | wc -l | tr -d ' '"
 printf '(define-syntax-rule (m x) (* x 3))\n' > $tmp/ld/a.scm; touch -d '+5 seconds' $tmp/ld/a.scm
 check "guile: loaded after a file that changed" "63" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ldcache $PS --guile $tmp/ld/main.scm
+fi
 
 # QUASISCHEME_EVALUATOR=auto interprets (load ...), not what it loads
 printf '(define (count n) (let loop ([i 0]) (if (< i n) (loop (+ i 1)) i)))\n(display (count 30000000))\n' > $tmp/count.ss
@@ -342,7 +347,7 @@ check "evaluator: auto compiles what a script loads" "30000000" env QUASISCHEME_
 # QUASISCHEME_GUILE_GO=user: a module's fresh .go file, compiled by the
 # installed guild, loads on the VM; its source (older, and different)
 # doesn't, and without the setting the source is compiled
-if command -v guild >/dev/null 2>&1; then
+if [ $guile = yes ] && command -v guild >/dev/null 2>&1; then
   mkdir -p $tmp/gsrc/gdemo $tmp/gsrc0/gdemo $tmp/ggo/gdemo
   printf '(define-module (gdemo which) #:export (which))\n(define (which) "go")\n' > $tmp/gsrc0/gdemo/which.scm
   guild compile -o $tmp/ggo/gdemo/which.go $tmp/gsrc0/gdemo/which.scm >/dev/null 2>&1
@@ -408,7 +413,9 @@ for limit in 10 20; do
 done
 
 # iconv's spellings of encodings that SBCL names otherwise
+if [ $guile = yes ]; then
 check "guile: Shift-JIS" "(97 130 160) 97,12354,98" $PS --guile -c '(use-modules (ice-9 iconv) (rnrs bytevectors)) (display (bytevector->u8-list (string->bytevector (string #\a (integer->char #x3042)) "SHIFT-JIS"))) (display " ") (display (string-join (map (lambda (c) (number->string (char->integer c))) (string->list (bytevector->string (u8-list->bytevector (list 97 130 160 98)) "SHIFT-JIS"))) ","))'
+fi
 
 # a process that Chez's system or process starts has our environment
 echo '(system "echo $CLI_TEST_VAR") (let ([p (process "echo $CLI_TEST_VAR")]) (display (get-line (car p))))' > $tmp/env.ss
