@@ -232,7 +232,8 @@ check "chez: compile-program" "# FASL" sh -c "echo '(compile-program \"$tmp/p.ss
 check "chez: a compiled program runs" "2432902008176640000 8 (a b)" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/cache $tmp/ib/chez --libdirs $tmp/lib --program $tmp/p.so a b
 
 # The library cache keeps a library with a meta definition, and one a
-# macro makes at its file's top level (as e's elibrary does)
+# macro makes at its file's top level (as e's elibrary does).  What's in
+# code-* is the script's own kept code
 mkdir -p $tmp/clib/mac $tmp/ccache
 cat > $tmp/clib/mac/def.ss <<'EOF'
 (library (mac def) (export defconst) (import (chezscheme))
@@ -253,8 +254,8 @@ EOF
 printf '(import (mac maker))\n(mylibrary (mac made) (k) (defconst k 21))\n' > $tmp/clib/mac/made.ss
 printf '(import (chezscheme) (mac made))\n(printf "~a\\n" k)\n' > $tmp/cl.ss
 check "chez: macro-made library, cold cache" "42" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/ccache $PS --chez --libdirs $tmp/clib --script $tmp/cl.ss
-cached=$(find $tmp/ccache -name '*.fasl' | wc -l | tr -d ' ')
-check "chez: macro-made library, from the cache" "42 $cached" sh -c "QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/ccache $PS --chez --libdirs $tmp/clib --script $tmp/cl.ss | tr '\\n' ' '; find $tmp/ccache -name '*.fasl' | wc -l | tr -d ' '"
+cached=$(find $tmp/ccache -name '*.fasl' ! -path '*/code-*' | wc -l | tr -d ' ')
+check "chez: macro-made library, from the cache" "42 $cached" sh -c "QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/ccache $PS --chez --libdirs $tmp/clib --script $tmp/cl.ss | tr '\\n' ' '; find $tmp/ccache -name '*.fasl' ! -path '*/code-*' | wc -l | tr -d ' '"
 check "chez: all three libraries cached" "3" echo $cached
 
 # A gensym written #{name unique}, and a record type made as a macro
@@ -331,7 +332,7 @@ EOF
 for i in cold cached; do
   check "chez: properties in libraries, $i" "(((some (one first of 3)) (two 2) (one first of 3) (car . head) none) (two 2) (car . head) 5 3)" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/pcache $PS --chez --libdirs $tmp/plib --program $tmp/pr.ss
 done
-check "chez: libraries with properties are cached" "3" sh -c "find $tmp/pcache -name '*.fasl' | wc -l | tr -d ' '"
+check "chez: libraries with properties are cached" "3" sh -c "find $tmp/pcache -name '*.fasl' ! -path '*/code-*' | wc -l | tr -d ' '"
 
 # A library with a NaN in it is cached like any other
 mkdir -p $tmp/nanlib
@@ -542,6 +543,33 @@ check "guile: srfi-1's C half" "((1 2 3) (4 3 2 5) 1 #f (1 3 2) ((2 4) (1 3)) (1
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 fi
+
+# the compiled code of a file Chez loads is kept, by its own forms: the
+# second run compiles nothing, and what changed is compiled again
+mkdir -p $tmp/kept
+printf '(define-syntax twice (syntax-rules () ((_ e) (* 2 e))))\n' > $tmp/kept/mac.ss
+cat > $tmp/kept/lib.ss <<'S'
+(define (f x) (twice (+ x 1)))
+(define (g l) (map (lambda (x) (list x (f x) 'a "s" #\c 1.5 '(b . #(1 2)))) l))
+(define k #f)
+(define n 0)
+(define (h x) (let ((v (+ x (call/cc (lambda (c) (set! k c) 1))))) (set! n (+ n 1)) (if (< n 3) (k (* 10 n)) (list v n))))
+(define (undefined-later) (letrec ((a (lambda () b)) (b (a))) b))
+S
+printf '(load "%s/mac.ss") (load "%s/lib.ss")\n(write (list (g (list 1 2)) (h 5) (eval (quote (f 3)))))\n(write (guard (c (#t (condition-message c))) (undefined-later)))\n' $tmp/kept $tmp/kept > $tmp/kept/main.ss
+kept() { env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/kept/cache $PS --chez --script $tmp/kept/main.ss; }
+fasls() { find $tmp/kept/cache -name '*.fasl' | wc -l | tr -d ' '; }
+expected='(((1 4 a "s" #\c 1.5 (b . #(1 2))) (2 6 a "s" #\c 1.5 (b . #(1 2)))) (25 3) 8)'
+first=$(kept 2>&1)
+check "chez: a loaded file's code, first run" "yes" sh -c 'case $1 in "$2"*) echo yes;; *) echo "$1";; esac' sh "$first" "$expected"
+files=$(fasls)
+check "chez: a loaded file's code, kept" "$first" kept
+check "chez: nothing compiled the second time" "$files" fasls
+printf '(define-syntax twice (syntax-rules () ((_ e) (* 3 e))))\n' > $tmp/kept/mac.ss
+check "chez: kept code, another macro" "(((1 6 a \"s\" #\c 1.5 (b . #(1 2))) (2 9 a \"s\" #\c 1.5 (b . #(1 2)))) (25 3) 12)" sh -c '"$@" | sed "s/)[^)]*$/)/"' sh env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/kept/cache $PS --chez --script $tmp/kept/main.ss
+for f in $(find $tmp/kept/cache -name '*.fasl'); do head -c 3000 $f > $tmp/kept/cut; cp $tmp/kept/cut $f; done
+check "chez: kept code cut short" "yes" sh -c 'case $("$@" 2>&1) in "(((1 6"*) echo yes;; esac' sh env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/kept/cache $PS --chez --script $tmp/kept/main.ss
+check "chez: nowhere to keep code" "yes" sh -c 'case $("$@" 2>&1) in "(((1 6"*) echo yes;; esac' sh env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=/dev/null/x $PS --chez --script $tmp/kept/main.ss
 
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it

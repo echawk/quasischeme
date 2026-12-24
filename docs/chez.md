@@ -497,6 +497,12 @@ an object with no load form, gets a copy of its source instead.
 libraries are compiled into the compiled-library cache when first
 imported.
 
+A file given to `load` or `--script` as source is expanded and run each time,
+form by form. The machine code of its forms is kept beside the
+compiled libraries, and found again by the forms themselves
+(src/code-cache.lisp), so a file, or a macro of another file, can change.
+Only what changed is compiled again. The code of `eval`ed forms isn't kept.
+
 ### Object files and library search
 
 A library is looked for as Chez looks for it (src/chez/top-level.scm):

@@ -177,7 +177,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.6 | R7RS-Large Foundations tracking | GATE-1, GATE-2, GATE-3 | todo | |
 | QSM-6.7 | Resumption code compiled when first resumed | | done | Found by QSM-6.5 |
 | QSM-6.8 | An evaluator for code that runs once | | done | Found by QSM-6.5 |
-| QSM-6.9 | Compiled code of files Chez programs `load` is kept | | in-progress | Found by QSM-6.5 |
+| QSM-6.9 | Compiled code of files Chez programs `load` is kept | | done | Found by QSM-6.5 |
 | QSM-6.10 | Racket's collections come compiled | | todo | Found by QSM-6.5 |
 | QSM-6.11 | Typed Racket's checker faster | | todo | Found by QSM-6.5 |
 | QSM-6.12 | Every NaN `eqv?` to every other | | done | Found by QSM-6.5 |
