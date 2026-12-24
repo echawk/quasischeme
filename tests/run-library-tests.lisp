@@ -366,7 +366,7 @@ program after them, through psyntax; return the program's last value."
 
 (deftest "every NaN is eqv? to every other" (r7)
   "(import (scheme base) (scheme inexact) (srfi 69))
-   (define a (/ 0. 0.)) (define b +nan.0) (define c (- a))
+   (define a (- +nan.0)) (define b +nan.0) (define c (- a))
    (define h (make-hash-table equal?)) (define v (make-hash-table eqv?))
    (hash-table-set! h a 1) (hash-table-set! v a 2)
    (list (eqv? a b) (eqv? a c) (eqv? b c) (equal? (list a) (list c)) (equal? (vector b) (vector c))
@@ -378,7 +378,7 @@ program after them, through psyntax; return the program's last value."
 
 (deftest "every NaN is one key of R6RS's hashtables" (r6)
   "(import (rnrs))
-   (let ((e (make-hashtable equal-hash equal?)) (v (make-eqv-hashtable)) (a (/ 0. 0.)))
+   (let ((e (make-hashtable equal-hash equal?)) (v (make-eqv-hashtable)) (a (- +nan.0)))
      (hashtable-set! e (list a) 1) (hashtable-set! v a 2)
      (list (hashtable-ref e (list +nan.0) 0) (hashtable-ref e (list (- a)) 0) (hashtable-ref v +nan.0 0) (hashtable-ref v (- a) 0)
            (begin (hashtable-delete! v (- a)) (hashtable-size v)) (length (remv a (list 1 +nan.0)))))"
