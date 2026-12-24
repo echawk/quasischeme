@@ -363,11 +363,18 @@ circular, R7RS 2.4)."
 
 (defvar *primitive-symbols* nil)
 
+(defvar *primitive-symbols-of* '()
+  "The last cell of QS-R6RS:*PRIMITIVES* when *PRIMITIVE-SYMBOLS* was made:
+a mode's DEFPRIMs add to the end of that list.")
+
 (defun primitive-symbol-p (x)
   "Whether X names a host primitive (not a variable psyntax made)."
-  (unless *primitive-symbols*
+  (unless (and *primitive-symbols* (null (cdr *primitive-symbols-of*)))
     (setq *primitive-symbols* (make-hash-table :test 'eq))
     (dolist (name (all-primitive-names)) (setf (gethash name *primitive-symbols*) t))
+    ;; R6RS's and the rest (fl*, fx+, f64vector-ref), which every mode has
+    (setq *primitive-symbols-of* (last qs-r6rs:*primitives*))
+    (dolist (p qs-r6rs:*primitives*) (setf (gethash (sym (car p)) *primitive-symbols*) t))
     ;; and the optimizer's own, which it emits and then analyzes again
     ;; (src/cptypes.lisp)
     (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-flonum-result" "%cp-assume-index" "%cp-assume-fixnum"
