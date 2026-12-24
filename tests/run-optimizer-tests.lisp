@@ -1,7 +1,8 @@
 ; -*- Mode: Lisp; Syntax: Common-Lisp; Package: CL-USER -*-
-;;;; Tests of the optimizer's passes (src/cp0.lisp and after): for now
-;;;; cpcommonize (src/cpcommonize.lisp), which merges a letrec's
-;;;; procedures that differ only in their variables' names.
+;;;; Tests of the optimizer's passes (src/cp0.lisp and after): cpcommonize
+;;;; (src/cpcommonize.lisp), which merges a letrec's procedures that differ
+;;;; only in their variables' names, cpspecialize (src/cpspecialize.lisp),
+;;;; which copies a procedure for the procedures passed to it, and others.
 ;;;;
 ;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-optimizer-tests.lisp
 
@@ -324,6 +325,121 @@ named X becomes (sym \"x\")."
       (when versions
 	(check "fixnum versions are made" (plusp (hash-table-count qsx::*typed-versions*))))))
   (setf qsx::*fixnum-versions* :unset))
+
+;;; ------------------------------------------------------------------
+;;; cpspecialize: copies of a procedure for the procedures passed to it
+
+(defparameter *big*
+  ;; too big for cp0 to inline
+  "(define (big x) (if (< x 0) (vector x x) (if (= x 5) (list x) (let loop ((i 0) (a x)) (if (= i 3) (+ a i) (loop (+ i 1) (* a 2)))))))")
+
+(defun specialized (name copies program expected)
+  "Check PROGRAM's value, with the pass and without, and that with it
+COPIES are made (T: some)."
+  (let ((text (format nil "(let ((value (let () ~A ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+		      *big* program)))
+    (dolist (on '(t nil))
+      (setf qsx::*specialize* on qsx::*specializations* 0)
+      (let ((got (handler-case (r7rs:eval text) (error (e) (princ-to-string e)))))
+	(check (format nil "specialized ~A, ~:[without~;with~] the pass: ~A" name on got) (equal got expected))
+	(check (format nil "specialized ~A: ~D copies" name qsx::*specializations*)
+	       (if (and on (eq copies t))
+		   (plusp qsx::*specializations*)
+		   (= qsx::*specializations* (if on copies 0))))))
+    (setf qsx::*specialize* :unset)))
+
+(r7rs:eval "(import (rnrs))")
+
+;; the copy calls itself, not the procedure it's a copy of
+(let ((qsx::*vi* (make-hash-table :test 'eq))
+      (qsx::*imported-procedures* (make-hash-table :test 'eq))
+      (form (core '(letrec ((walk (lambda (f l) (if (null? l) l (begin (f (car l)) (walk f (cdr l)))))))
+		    (walk (lambda (x) (list x y)) z)))))
+  (qsx::analyze form)
+  (multiple-value-bind (out changed) (qsx::cpspecialize form)
+    (labels ((mentions (e) (cond ((atom e) (if (eq e (s "walk")) 1 0))
+				 (t (+ (mentions (car e)) (mentions (cdr e)))))))
+      (check (format nil "a copy calls itself: ~S" out)
+	     ;; bound, and calling itself
+	     (and changed (= (mentions out) 2))))))
+
+;; a copy for each procedure, shared by the calls that pass the same one
+(specialized "for known procedures" 3
+	     "(define (walk f a l) (if (null? l) a (walk f (f (car l) a) (cdr l))))
+	      (define (add x a) (+ (big x) a))
+	      (define (g l) (walk add 0 l))
+	      (define (h l) (list (walk add 1 l) (walk + 0 l) (walk cons '() l)))
+	      (list (g '(1 2 3)) (h '(2 3)))"
+	     "(57 (47 5 (3 2)))")
+(specialized "for lambda expressions with variables of their own" t
+	     "(define (mapp f l) (if (null? l) '() (cons (f (car l)) (mapp f (cdr l)))))
+	      (define (g k l) (mapp (lambda (x) (vector k (big x) (mapp (lambda (y) (+ x y k)) l))) l))
+	      (list (g 1 '(1 2)) (g 2 '(7 8)))"
+	     "((#(1 11 (3 4)) #(1 19 (4 5))) (#(2 59 (16 17)) #(2 67 (17 18))))")
+(specialized "when it's passed on to another procedure, or to map" t
+	     "(define (even2 p x) (if (= x 0) (p x) (odd2 p (- x 1))))
+	      (define (odd2 p x) (if (= x 0) (p (- 1)) (even2 p (- x 1))))
+	      (define (mm f ls) (if (null? ls) '() (cons (map f (car ls)) (mm f (cdr ls)))))
+	      (list (even2 big 10) (odd2 big 10) (even2 (lambda (x) (big (+ x 5))) 4) (mm big '((1 2) (3))))"
+	     "(3 #(-1 -1) (5) ((11 19) (27)))")
+;; a copied procedure with procedures of every shape in it (SRFI 140)
+(specialized "with rest arguments inside" t
+	     "(define (go f n acc)
+		(let ((k (lambda (a . r) (cons (f a) r))) (c (case-lambda ((x) (f x)) ((x . r) (cons x r)))))
+		  (if (= n 0) acc (go f (- n 1) (cons (list (k n 1 2) (c n) (c n 3) (map (lambda (g) (g n 4)) (list k c))) acc)))))
+	      (define (rest f . l) (if (null? l) '() (cons (f (car l)) (apply rest f (cdr l)))))
+	      (list (go big 1 '()) (go (lambda x (cons 'l x)) 1 '()) (rest big 1 2))"
+	     "((((11 1 2) 11 (1 3) ((11 4) (1 4)))) ((((l 1) 1 2) (l 1) (1 3) (((l 1) 4) (1 4)))) (11 19))")
+;; a procedure is itself wherever it goes
+(specialized "keeping the procedure's identity" 1
+	     "(define (go f l acc) (if (null? l) acc (go f (cdr l) (cons (cons (f (car l)) f) acc))))
+	      (define (sq x) (list (big x) x))
+	      (let ((r (go sq '(1 2 3) '())))
+		(list (eq? (cdar r) (cdadr r)) (eq? sq (cdar r)) (map car r)))"
+	     "(#t #t ((27 3) (19 2) (11 1)))")
+;; continuation-passing style: a new procedure for each call
+(specialized "but not where the procedure changes" 0
+	     "(define (len l k) (if (null? l) (k 0) (len (cdr l) (lambda (n) (k (+ n 1))))))
+	      (list (len '(1 2 3) (lambda (n) (big n))) (len '(1 2 3) big))"
+	     "(27 27)")
+(specialized "but not on an assigned parameter" 0
+	     "(define (go f n) (if (= n 0) (f n) (begin (if (= n 2) (set! f (lambda (x) 'other))) (go f (- n 1)))))
+	      (go big 4)"
+	     "other")
+;; procedures passed to each other: the copying ends
+(specialized "for procedures that pass themselves" t
+	     "(define (a f n) (if (= n 0) 1 (+ (f a (- n 1)) 1)))
+	      (define (b g n) (if (= n 0) 2 (+ (g b (- n 1)) 2)))
+	      (define (y f n) (if (= n 0) 'done (y y2 (- n 1))))
+	      (define (y2 f n) (y f n))
+	      (list (a b 5) (b a 6) (y y2 5))"
+	     "(9 11 done)")
+(specialized "with a continuation taken in the argument" 1
+	     "(define (go f n acc) (if (= n 0) (reverse acc) (go f (- n 1) (cons (f n) acc))))
+	      (define k #f) (define count 0)
+	      (let ((r (go (lambda (n) (call/cc (lambda (c) (if (= n 2) (set! k c)) (list n count)))) 4 '())))
+		(set! count (+ count 1))
+		(if (< count 3) (k (list 'again count)) r))"
+	     "((4 0) (3 0) (again 2) (1 2))")
+;; an argument that makes a procedure, inlined: each its own variables,
+;; and everything in the order it was
+(specialized "for a procedure an argument makes" t
+	     "(define (mk) (let ((n 0)) (lambda () (set! n (+ n 1)) (if (> n 100) (big n) n))))
+	      (define (rep f k) (if (= k 0) (f) (begin (f) (rep f (- k 1)))))
+	      (define c (mk)) (define d (mk))
+	      (define (add a) (lambda (b) (lambda (c) (+ (big a) b c))))
+	      (define (mp f l) (if (null? l) '() (cons (f (car l)) (mp f (cdr l)))))
+	      (let* ((a (rep c 5)) (b (rep d 3)) (e (rep c 1)) (f (rep (mk) 9)) (g (c)) (h (d)))
+		(list a b e f g h (mp ((add 1) 2) '(1 2)) (mp ((add 3) 4) '(5 6))))"
+	     "(6 4 8 10 9 5 (14 15) (36 37))")
+(specialized "with the arguments in order" t
+	     "(define out '())
+	      (define (note x) (set! out (cons x out)) x)
+	      (define (mk a) (let ((v (make-vector 3 (note a)))) (vector-set! v 1 (big a)) (lambda (i) (vector-ref v i))))
+	      (define (go p f q g n acc) (if (= n 3) (list p q acc) (go p f q g (+ n 1) (cons (g n) (cons (f n) acc)))))
+	      (define (r x) (go (note 7) (mk 1) (note 8) (mk 2) (note 0) (note x)))
+	      (let* ((a (r 11)) (b (r 12))) (list a b))"
+	     "((7 8 (2 1 19 11 2 1 . 11)) (7 8 (2 1 19 11 2 1 . 12)))")
 
 ;;; the clock: SBCL's own moves every 4 ms on Linux
 (check "current-jiffy tells a tenth of a millisecond"
