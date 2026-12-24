@@ -71,8 +71,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.34 | Pairs, vectors and records on the stack | QSM-0.32 | todo | |
 | QSM-0.35 | Cheaper allocation | — | todo | |
 | QSM-0.36 | Inline by the size after optimizing | QSM-0.32 | done | Tried, left out: notes/QSM-0.36.md |
-| QSM-0.37 | Unboxed complex numbers | — | todo | |
-| QSM-0.38 | Reading numbers from ports | — | todo | |
+| QSM-0.37 | Unboxed complex numbers | QSM-0.42 | done | |
+| QSM-0.38 | Reading numbers from ports | — | done | With QSM-0.45; more was tried and left out: notes/QSM-0.47.md |
 | QSM-0.39 | Common subexpressions | — | done | Tried by hand, left out: notes/QSM-0.47.md |
 | QSM-0.40 | Loop-invariant motion | — | done | Tried by hand, left out: notes/QSM-0.47.md |
 | QSM-0.41 | Compare with Hawk | QSM-0.24 | done | |
@@ -82,6 +82,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.45 | Port operations | — | done | From QSM-0.41 |
 | QSM-0.46 | Guile mode's arithmetic through the optimizer | QSM-0.42 | done | Its own `-` and comparisons hid the types |
 | QSM-0.47 | Integer ranges, and cheaper vectors of numbers | QSM-0.42 | done | From docs/flonum-vectors.md |
+| QSM-0.48 | The optimizer knows R6RS's primitives in every mode | QSM-0.42 | done | It knew only R7RS's |
 | GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.31 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
