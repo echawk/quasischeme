@@ -900,3 +900,22 @@ blocks, last first (the table made when first needed)."))
         (sb-vm::storew sb-vm::value sb-vm::object
                        (+ sb-vm:closure-info-offset sb-vm::offset)
                        sb-vm:fun-pointer-lowtag)))))
+
+;;; An SBCL built with core compression compresses each component's debug
+;;; information with zstd as it compiles, a tenth of the time a small form
+;;; takes.  What's compiled into memory isn't written anywhere: it's left
+;;; as it is, which DECOMPRESS tells by its element type, unsigned.
+#+(and sbcl sb-core-compression)
+(when (and (find-symbol "COMPRESS" "SB-C") (fboundp (find-symbol "COMPRESS" "SB-C"))
+	   (find-symbol "DECOMPRESS" "SB-C") (fboundp (find-symbol "DECOMPRESS" "SB-C"))
+	   (find-symbol "BYTE-BUFFER" "SB-C")
+	   ;; what it makes and takes, whatever the release
+	   (ignore-errors
+	    (let ((bytes (coerce '(1 2 3) '(simple-array (unsigned-byte 8) (*)))))
+	      (eq (funcall (find-symbol "DECOMPRESS" "SB-C") bytes) bytes))))
+  (sb-ext:without-package-locks
+    (sb-int:encapsulate (find-symbol "COMPRESS" "SB-C") 'quasischeme
+			(lambda (function buffer)
+			  (if *compile-file-truename*
+			      (funcall function buffer)
+			      (coerce buffer '(simple-array (unsigned-byte 8) (*))))))))
