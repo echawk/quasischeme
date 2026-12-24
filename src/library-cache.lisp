@@ -200,7 +200,7 @@ functions).  A gensym written #{name unique} is, with its unique name."
 	      (*print-circle* t)
 	      (*print-readably* t))
 	  (prin1-to-string
-	   (printable-constants
+	   (printable-nans
 	    (map-constant (lambda (g)
 			    (let ((unique (get g 'qs::gensym-unique-name)))
 			      (if unique (qs::gensym-constant (qs:scheme-symbol-name g) unique) g)))
@@ -271,31 +271,22 @@ recently used one, are deleted."
 (defun library-fasl (key)
   (merge-pathnames (make-pathname :name key :type "fasl") (library-generation)))
 
-;;; What the printer has no syntax for: NaNs, and the unique objects a
-;;; constant may be ((void), folded, the end of file)
+;;; NaNs, which the printer has no syntax for
 
-(defstruct (printed-constant (:constructor printed-constant (value))) value)
+(defstruct (printed-nan (:constructor printed-nan (value))) value)
 
-(defparameter *constant-photons*
-  '(qs:unspecific qs:eof-object qs:unassigned qs::bwp-object)
-  "The variables of the unique objects a library's code may quote.")
+(defmethod print-object ((x printed-nan) stream)
+  (format stream "#.(~S ~D)" 'float-features:bits-double-float
+	  (float-features:double-float-bits (printed-nan-value x))))
 
-(defmethod print-object ((x printed-constant) stream)
-  (let ((value (printed-constant-value x)))
-    (if (typep value 'double-float)
-	(format stream "#.(~S ~D)" 'float-features:bits-double-float (float-features:double-float-bits value))
-	(format stream "#.~S" (find value *constant-photons* :key #'symbol-value)))))
-
-(defun printable-constants (form)
-  "FORM, Lisp code to print and read back, with its NaNs and unique
-objects made objects that print as code that makes, or finds, them."
-  (flet ((map-constants (function)
+(defun printable-nans (form)
+  "FORM, Lisp code to print and read back, with its NaNs made objects that
+print as code that makes them."
+  (flet ((map-nans (function)
 	   (map-constant function form (make-hash-table :test 'eq)
-			 (lambda (x)
-			   (or (and (typep x 'double-float) (qs:nan-p x))
-			       (and (qs::photon-p x) (find x *constant-photons* :key #'symbol-value) t))))))
-    (if (block found (map-constants (lambda (x) (declare (ignore x)) (return-from found t))) nil)
-	(map-constants #'printed-constant)
+			 (lambda (x) (and (typep x 'double-float) (qs:nan-p x))))))
+    (if (block found (map-nans (lambda (x) (declare (ignore x)) (return-from found t))) nil)
+	(map-nans #'printed-nan)
 	form)))
 
 ;;; ------------------------------------------------------------------
@@ -582,7 +573,7 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 			(*print-readably* t))
 		    (format out ";;; ~A, compiled by Quasischeme.~%" (second data))
 		    (print `(in-package "SCHEME") out)
-		    (print (printable-constants code) out))))
+		    (print (printable-nans code) out))))
 	      (handler-bind ((warning #'muffle-warning))
 		(with-standard-io-syntax
 		  (let ((*package* (find-package "SCHEME"))

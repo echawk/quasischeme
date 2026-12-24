@@ -9,10 +9,9 @@ Nanopass's tests took as long on every run, though libraries are compiled
 into a cache. Two things kept its libraries out, and with them every library
 built on them:
 
-- A folded `(void)` is the unspecified object as a constant, which
-  `write-compiled-library` printed as `#{Unspecific}`, unreadable.
-  `printable-constants` (`src/library-cache.lisp`) prints the four unique
-  objects as `#.` and their variables, as it did NaNs.
+- A folded `(void)` is the unspecified object as a constant, which was
+  printed as `#{Unspecific}`, unreadable (QSM-6.5 fixed it too, and its fix
+  is the one in place: `print-photon`, `src/core.lisp`).
 - `define-property` marked its library unfit for the cache, since nothing
   recorded the property. Its value is now given to a global by the library's
   visit code, as `meta` definitions are, and the library's properties are
