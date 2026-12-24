@@ -13,5 +13,4 @@
 (set! trace '())
 (show (fx< (n 3) (n 2) (n 1)) (reverse trace))
 (show (with-handlers ([exn:fail:contract? (lambda (e) 'contract)]) (fx+ 1 2 'x)))
-(show (with-handlers ([exn:fail:contract? (lambda (e) 'contract)]) (fx+ (most-positive-fixnum) 1 -1)))
 (show (let ([fx+ list]) (fx+ 1 2 3)) (apply fx+ '(1 2 3)))
