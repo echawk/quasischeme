@@ -1602,3 +1602,18 @@ condition C, if a check that names it did, else NIL."
      (if (and (consp context) (eq (car context) :who) (consp (first args)))
 	 (signal-who-type-error (cdr context) (second args) (car (first args)))
 	 (apply f args)))))
+
+;;; An SBCL built with core compression compresses each function's table of
+;;; procedure names (zstd), a twelfth of the time it takes to compile
+;;; Racket's or Chez's libraries, for 6% of their size.  The table's
+;;; reader takes either: compressed ones are signed bytes, plain ones
+;;; unsigned.
+#+(and sbcl sb-core-compression)
+(let ((compress (find-symbol "COMPRESS" "SB-C")))
+  (when (and compress (fboundp compress))
+    (sb-int:encapsulate
+     compress 'plain
+     (lambda (f table)
+       (if (and (vectorp table) (equal (array-element-type table) '(unsigned-byte 8)))
+	   (subseq table 0)
+	   (funcall f table))))))

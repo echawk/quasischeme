@@ -178,7 +178,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.7 | Resumption code compiled when first resumed | | done | Found by QSM-6.5 |
 | QSM-6.8 | An evaluator for code that runs once | | done | Found by QSM-6.5 |
 | QSM-6.9 | Compiled code of files Chez programs `load` is kept | | in-progress | Found by QSM-6.5 |
-| QSM-6.10 | Racket's collections come compiled | | todo | Found by QSM-6.5 |
+| QSM-6.10 | Racket's collections come compiled | Claude | in-progress | `utils/racket/compile.sh` compiles them ahead; not yet part of an installation |
 | QSM-6.11 | Typed Racket's checker faster | | todo | Found by QSM-6.5 |
 | QSM-6.12 | Every NaN `eqv?` to every other | | todo | Found by QSM-6.5 |
 | QSM-6.13 | A library's first compilation, cheaper | | todo | Found by QSM-6.9 |
@@ -187,7 +187,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.16 | Racket: marks and module prompts when a continuation is entered again | | todo | Found by QSM-6.5 |
 | QSM-6.17 | Racket: a failed check names its procedure | Claude | done | Found by QSM-6.5; an index out of range still names none |
 | QSM-6.18 | `case-lambda` without a rest list | | todo | Found by QSM-6.5 |
-| QSM-6.19 | Compiled Racket code loads faster | | todo | Found by QSM-6.5 |
+| QSM-6.19 | Compiled Racket code loads faster | Claude | done | Found by QSM-6.5; a .zo kept no key for linklets that quote a gensym |
+| QSM-6.20 | Racket: big modules and keyword calls compiled as small ones | Claude | done | Found by QSM-6.5 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)

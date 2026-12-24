@@ -229,13 +229,10 @@ per import set, the safe exports of the linklet it imports
 	(setf (compiled-linklet-source-form compiled) form
 	      (compiled-linklet-imports-known compiled) imports-known)
 	(return-from compile-linklet-1 compiled))
-      ;; its compiled code is cached, keyed by the linklet as given and
-      ;; the imports it was told are safe (its code depends on them)
+      ;; its compiled code is cached
       (unless (compiled-linklet-source-key compiled)
 	(setf (compiled-linklet-source-key compiled)
-	      (or key (if (some #'identity imports-known)
-			  (linklet-hash (list form imports-known))
-			  (linklet-hash form)))))
+	      (or key (linklet-source-key form imports-known))))
       (setf (compiled-linklet-source-form compiled) form
 	    (compiled-linklet-imports-known compiled) imports-known)
       (write-linklet-meta compiled)
@@ -340,6 +337,13 @@ is hashed by its printed text, Lisp's or Racket's."
 			  (return))))))
       (walk (correlated->datum form)))
     hash))
+
+;; what a linklet is cached by, as given and with the imports it was told
+;; are safe: its code depends on them
+(defun linklet-source-key (form imports-known)
+  (if (some #'identity imports-known)
+      (linklet-hash (list form imports-known))
+      (linklet-hash form)))
 
 (defun linklet-function (compiled)
   "COMPILED's instantiation function, of the instance and the variable

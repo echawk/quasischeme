@@ -132,10 +132,11 @@ process.  The code runs as fast (calls go through a word in memory)."
 (defun open-cache-file (path element-type)
   "An input stream of PATH, a cache file, or NIL if it can't be opened:
 one open(2), not OPEN's access, lstat and realpath first, for each of
-a few thousand cache files at start."
+a few thousand cache files at start; with the buffer that READ-BYTE, and
+so LOAD, reads in line."
   (let ((fd (sb-unix:unix-open (sb-ext:native-namestring path) sb-unix:o_rdonly 0)))
     (and fd (sb-sys:make-fd-stream fd :input t :element-type element-type :buffering :full
-				      :external-format :utf-8 :file path :auto-close t))))
+				      :input-buffer-p t :external-format :utf-8 :file path :auto-close t))))
 
 (defmacro with-cache-file ((var path &optional (element-type ''(unsigned-byte 8))) &body body)
   "BODY with VAR an input stream of cache file PATH, or NIL if there's none."
@@ -398,8 +399,13 @@ syntax and not Racket's, which has no keywords like :HOST."
   (cond ((compiled-linklet-p x)
 	 ;; with its cache key, a digest of the linklet before this round
 	 ;; trip: what it was compiled under, so reading it finds that code
-	 (let* ((key (compiled-linklet-source-key x))
-		(text (zo-text-bytes (zo-encode (zo-linklet-form (linklet-source-form x)))))
+	 (let* ((text (zo-text-bytes (zo-encode (zo-linklet-form (linklet-source-form x)))))
+		(key (or (compiled-linklet-source-key x)
+			 ;; it has none if it quotes what a fasl can't hold, an
+			 ;; uninterned symbol say; what's read back often
+			 ;; doesn't.  Without a key it would be read and hashed
+			 ;; at each start: half of loading #lang racket
+			 (linklet-source-key (zo-form text 0 (length text)) (compiled-linklet-imports-known x))))
 		(start (fill-pointer *zo-forms*)))
 	   (loop for b across text do (vector-push-extend b *zo-forms*))
 	   (list* (rsym "#%quasischeme-linklet") (or (compiled-linklet-name x) qs:false)
@@ -454,10 +460,13 @@ linklets' forms are.")
 bundle being decoded (*ZO-BYTES*)."
   (let ((bytes (car *zo-bytes*))
 	(base (cdr *zo-bytes*)))
-    (lambda ()
-      (zo-decode (with-input-from-string (in (sb-ext:octets-to-string bytes :external-format :utf-8
-									      :start (+ base start) :end (+ base end)))
-		   (read-racket in))))))
+    (lambda () (zo-form bytes (+ base start) (+ base end)))))
+
+(defun zo-form (bytes start end)
+  "The linklet form whose text is from START to END of BYTES."
+  (zo-decode (with-input-from-string (in (sb-ext:octets-to-string bytes :external-format :utf-8
+									:start start :end end))
+	       (read-racket in))))
 
 (defun zo-decode (x)
   (cond ((and (consp x) (symbolp (car x)))

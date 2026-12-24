@@ -112,11 +112,18 @@ What that means in time (M4, 2026-10-25, warm cache):
 | `#lang racket` hello (2026-10-21, instructions) | 1.1G | 1.8G |
 
 The first run is slow. A cold `#lang racket/base` takes about a minute,
-and a first `#lang racket` about 280 s, most of it SBCL compiling the
-7,400 linklets the expander runs. One run fills the caches for every
-later one. To fill them ahead of time, run each entry point once
-(`quasischeme --racket -e '(require (file "app.rkt"))'` compiles without
-running `main`). `raco` itself isn't available: its `make` command is in a
+a first `#lang racket` about 5, and a first `#lang typed/racket` 10 more,
+nearly all of it SBCL compiling Racket's own libraries. One run fills the
+caches for every later one; to fill them ahead of time:
+
+```sh
+sh utils/racket/compile.sh             # racket
+sh utils/racket/compile.sh --typed     # and Typed Racket and math
+```
+
+and again after a build of `bin/quasischeme`. For a program of your own,
+run each entry point once (`quasischeme --racket -e '(require (file
+"app.rkt"))'` compiles without running `main`). `raco` itself isn't available: its `make` command is in a
 package the source tree doesn't hold.
 
 `QUASISCHEME_RACKET_INTERPRET=1` interprets the linklets the expander
