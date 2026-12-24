@@ -1,0 +1,295 @@
+# Real programs, for run.py: each at a commit, with what makes a copy ready
+# ("prepare", in the copy; $DRIVERS is drivers/) and one command per system.
+# "own" is the system it was written for; "changed" its last commit's year;
+# "ignore" are [pattern, replacement] pairs for output that may differ;
+# "note" is what the table says of a program that doesn't quite work.
+
+[[program]]
+name = "minlog"
+repo = "miyamok/minlog"
+commit = "35d1f6292d6f405acda01703f23671bd92654fcd"
+own = "chez"
+changed = 2023
+kind = "proof assistant"
+about = "Minlog, a proof assistant for minimal logic, checking its propositional examples"
+prepare = """
+make init.scm </dev/null >/dev/null
+sed -i "s|---MINLOGPATH---|.|; s|$PWD|.|" init.scm
+"""
+run.chez = "{chez} --script {drivers}/minlog.ss examples/prop/prop.scm"
+run.qs = "{qs} --chez --script {drivers}/minlog.ss examples/prop/prop.scm"
+
+[[program]]
+name = "nanopass"
+repo = "nanopass/nanopass-framework-scheme"
+commit = "c14d392487886df9275c1d4a3f0f61e1b6c4f2ef"
+own = "chez"
+changed = 2026
+kind = "compiler framework"
+about = "The Nanopass framework's tests and its sample compiler"
+run.chez = "{chez} --libdirs . --program {drivers}/nanopass.sps"
+run.qs = "{qs} --chez --libdirs . --program {drivers}/nanopass.sps"
+
+[[program]]
+name = "schism"
+repo = "google/schism"
+commit = "708e2e281d2c8f2c1eb86989c96886e4d98e5f49"
+own = "chez"
+changed = 2021
+kind = "compiler"
+about = "Schism, a Scheme-to-WebAssembly compiler, compiling itself 20 times"
+prepare = "cp $DRIVERS/schism-runtime.sls '%schism-runtime.sls'"
+run.chez = "{chez} --libexts .sls::.so:.ss::.so --libdirs .:lib --program {drivers}/schism.sps"
+run.qs = "{qs} --chez --libexts .sls::.so:.ss::.so --libdirs .:lib --program {drivers}/schism.sps"
+
+[[program]]
+name = "chez-chess"
+repo = "lukemcneil/scheme-chess"
+commit = "72172ec3e80fe7e04b087cac1779b2731f9fb4d5"
+own = "chez"
+changed = 2021
+kind = "game"
+about = "A chess engine: two searches 5 deep"
+prepare = "sed -i 's#/home/luke/chess/##' *.ss"
+run.chez = "{chez} --script {drivers}/chess.ss"
+run.qs = "{qs} --chez --script {drivers}/chess.ss"
+
+[[program]]
+name = "little-prover"
+repo = "pkrumins/the-little-prover"
+commit = "5e9fbe152a36dd0bb4f594e62955c3aa7977301a"
+own = "chez"
+changed = 2015
+kind = "proof checker"
+about = "J-Bob, checking every proof of The Little Prover"
+dir = "j-bob/scheme"
+run.chez = "{chez} --script {drivers}/little-prover.ss"
+run.qs = "{qs} --chez --script {drivers}/little-prover.ss"
+
+[[program]]
+name = "leantap"
+repo = "namin/leanTAP"
+commit = "c17864a911c0c3cbd727b43743fdcb19b43714b8"
+own = "chez"
+changed = 2024
+kind = "theorem prover"
+about = "alphaleanTAP, a relational first-order prover, on Pelletier's problems"
+dir = "alphaleantap"
+run.chez = "{chez} --script {drivers}/leantap.ss"
+run.qs = "{qs} --chez --script {drivers}/leantap.ss"
+
+[[program]]
+name = "minikanren"
+repo = "michaelballantyne/faster-minikanren"
+commit = "a25c70209800ab781983ace5c6840784bb32b4da"
+own = "chez"
+changed = 2026
+kind = "logic language"
+about = "faster-miniKanren's tests: quines, type inference, synthesis"
+run.chez = "{chez} --script {drivers}/minikanren.ss"
+run.qs = "{qs} --chez --script {drivers}/minikanren.ss"
+
+[[program]]
+name = "minikanren-guile"
+repo = "michaelballantyne/faster-minikanren"
+commit = "a25c70209800ab781983ace5c6840784bb32b4da"
+own = "guile"
+changed = 2026
+kind = "logic language"
+about = "The same tests, through its Guile module"
+prepare = "mkdir -p up/faster-minikanren && cp *.scm up/faster-minikanren"
+dir = "up/faster-minikanren"
+run.guile = "{guile} -L .. {drivers}/run.scm test-all-guile.scm"
+run.qs = "{qs} --guile -L .. {drivers}/run.scm test-all-guile.scm"
+
+[[program]]
+name = "guile-json"
+repo = "aconchillo/guile-json"
+commit = "886657bb9747e418067b1fbd2b03432cea642fc1"
+own = "guile"
+changed = 2026
+kind = "data format"
+about = "guile-json's parser and builder tests"
+ignore = [["Source:.*", ""]]
+run.guile = "{guile} -L . {drivers}/run.scm tests/test-parser.scm tests/test-builder.scm"
+run.qs = "{qs} --guile -L . {drivers}/run.scm tests/test-parser.scm tests/test-builder.scm"
+
+[[program]]
+name = "nyacc"
+repo = "mwette/nyacc"
+commit = "79bd4e3ed42ca92590f946308602c9da73006228"
+own = "guile"
+changed = 2026
+kind = "parser generator"
+about = "NYACC's C99 parser and printer, on 400 C functions"
+run.guile = "{guile} -L module {drivers}/nyacc.scm"
+run.qs = "{qs} --guile -L module {drivers}/nyacc.scm"
+
+[[program]]
+name = "racket-nes"
+repo = "rmckayfleming/racket-nes"
+commit = "b4ce88a255235540cd4053272138f547527caa24"
+own = "racket"
+changed = 2025
+kind = "emulator"
+about = "An NES emulator (CPU, picture, sound), 60 frames of a small cartridge, no window"
+prepare = "python3 -I $DRIVERS/nes-rom.py rom.nes"
+run.racket = "{racket} -y {drivers}/nes.rkt"
+run.qs = "{qs} --racket {drivers}/nes.rkt"
+
+[[program]]
+name = "racket-chess"
+repo = "lojic/LegacyRacketChess"
+commit = "115ca7fecca9eaf31f9b2f4ef59935372c9920c8"
+own = "racket"
+changed = 2021
+kind = "game"
+about = "RacketChess: counting positions 5 deep, and its search tests"
+ignore = [["^cpu time.*", ""], ["^.*(second|nps|time).*$", ""]]
+run.racket = "{racket} -y {drivers}/tests.rkt src/perft.rkt:main src/search-test.rkt:test"
+run.qs = "{qs} --racket {drivers}/tests.rkt src/perft.rkt:main src/search-test.rkt:test"
+
+[[program]]
+name = "pie"
+repo = "the-little-typer/pie"
+commit = "2c89553a693ac6688b16d722f416914f2e9aa4c3"
+own = "racket"
+changed = 2021
+kind = "proof assistant"
+about = "Pie, The Little Typer's dependently typed language: its tests"
+run.racket = "{racket} -y {drivers}/tests.rkt tests.rkt"
+run.qs = "{qs} --racket {drivers}/tests.rkt tests.rkt"
+
+[[program]]
+name = "racket-cas"
+repo = "soegaard/racket-cas"
+commit = "b4ec476c69f72dc694ba1d510c4213058197f48f"
+own = "racket"
+changed = 2024
+kind = "computer algebra"
+about = "racket-cas: the tests of its core and of differentiation"
+run.racket = "{racket} -y {drivers}/tests.rkt racket-cas/core.rkt:test racket-cas/diff.rkt:test"
+run.qs = "{qs} --racket {drivers}/tests.rkt racket-cas/core.rkt:test racket-cas/diff.rkt:test"
+
+[[program]]
+name = "datalog"
+repo = "racket/datalog"
+commit = "3a30258c7a11f6f1836f52590e26542c11865714"
+own = "racket"
+changed = 2022
+kind = "logic language"
+about = "Racket's Datalog: its tests"
+run.racket = "{racket} -y {drivers}/tests.rkt tests/main.rkt"
+run.qs = "{qs} --racket {drivers}/tests.rkt tests/main.rkt"
+
+
+[[program]]
+name = "tex2page"
+repo = "ds26gte/tex2page"
+commit = "ab34a9d8e5e11a291122b4fd113c887167725b27"
+own = "racket"
+changed = 2026
+kind = "document converter"
+about = "TeX2page, turning a plain TeX book of 200 sections into a web page"
+prepare = "python3 -I $DRIVERS/book.py book.tex 200"
+ignore = [["Last modified.*", ""], ["TeX2page [-0-9]+", ""]]
+run.racket = "{racket} -y {drivers}/main.rkt tex2page.rkt book.tex -- docs/book.html"
+run.qs = "{qs} --racket {drivers}/main.rkt tex2page.rkt book.tex -- docs/book.html"
+
+[[program]]
+name = "ribbit"
+repo = "udem-dlteam/ribbit"
+commit = "1c124564da65d36cdf605c7c1ce37a33d38bc897"
+own = "guile"
+changed = 2025
+kind = "compiler"
+about = "Ribbit's compiler, compiling its own Scheme REPL to Python"
+dir = "src"
+run.guile = "{guile} -s rsc.scm -t py -l r4rs lib/r4rs/repl.scm -o /dev/stdout"
+run.qs = "{qs} --guile -s rsc.scm -t py -l r4rs lib/r4rs/repl.scm -o /dev/stdout"
+
+[[program]]
+name = "synth"
+repo = "stamourv/synth"
+commit = "fecdc2d209d558dc1f203938eafdc6719e8b379a"
+own = "racket"
+changed = 2014
+kind = "audio"
+about = "A synthesizer (Typed Racket arrays of samples): twelve seconds of music into a WAV file"
+# its plots go to bitmaps, not windows
+prepare = "sed -i 's|^(require plot)|(require (rename-in plot/no-gui [plot-bitmap plot]))|; s|^(plot-new-window? #t)||' synth.rkt"
+run.racket = "{racket} -y {drivers}/synth.rkt"
+run.qs = "{qs} --racket {drivers}/synth.rkt"
+
+[[program]]
+name = "racklog"
+repo = "racket/racklog"
+commit = "66c30f8c920bf442025acbcf7fbeefa0536f464c"
+own = "racket"
+changed = 2025
+kind = "logic language"
+about = "Racklog, Prolog in Racket by call/cc: the puzzles among its tests"
+run.racket = "{racket} -y {drivers}/tests.rkt tests/puzzle.rkt tests/houses.rkt tests/games.rkt tests/holland.rkt tests/england.rkt tests/bible.rkt tests/mapcol.rkt"
+run.qs = "{qs} --racket {drivers}/tests.rkt tests/puzzle.rkt tests/houses.rkt tests/games.rkt tests/holland.rkt tests/england.rkt tests/bible.rkt tests/mapcol.rkt"
+
+[[program]]
+name = "sicp"
+repo = "mk12/sicp"
+commit = "d5ddc8abbb11ad30485aaccca06b2fa7b171ff0b"
+own = "chez"
+changed = 2025
+kind = "teaching"
+about = "SICP's code and exercises, 12,000 lines in one macro language, with 1,108 tests"
+note = "1,107 of 1,108 tests"
+run.chez = "{chez} --libdirs .:src/compat/chez --program src/main.ss --no-color"
+run.qs = "{qs} --chez --libdirs .:src/compat/chez --program src/main.ss --no-color"
+
+[[program]]
+name = "sicp-guile"
+repo = "mk12/sicp"
+commit = "d5ddc8abbb11ad30485aaccca06b2fa7b171ff0b"
+own = "guile"
+changed = 2025
+kind = "teaching"
+about = "The same in Guile"
+note = "1,107 of 1,108 tests"
+run.guile = "{guile} -q --r6rs -L . -L src/compat/guile -x .ss -l src/compat/guile/src/init.ss -s src/main.ss --no-color"
+run.qs = "{qs} --guile -q --r6rs -L . -L src/compat/guile -x .ss -l src/compat/guile/src/init.ss -s src/main.ss --no-color"
+
+[[program]]
+name = "rosette"
+repo = "emina/rosette"
+commit = "373c8c35e4a7667f38fce10cf0b74ae17de07f1d"
+own = "racket"
+changed = 2026
+kind = "solver-aided language"
+about = "Rosette with Z3: the tests of its queries, merging and lists"
+prepare = "mkdir -p bin && ln -s $(command -v z3) bin/z3"
+ignore = [["(cpu|real|gc) time: [0-9]+", ""]]
+run.racket = "{racket} -y {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/solve+.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test test/query/synthax.rkt:test"
+run.qs = "{qs} --racket {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/solve+.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test test/query/synthax.rkt:test"
+
+[[program]]
+name = "redex"
+repo = "racket/redex"
+commit = "2a68aa08326830d8f4ff8949b097c69c33288f44"
+own = "racket"
+changed = 2026
+kind = "semantics workbench"
+about = "Redex: R6RS's own formal semantics, its 333 tests reduced step by step"
+dir = "redex-examples/redex/examples/r6rs"
+ignore = [["(cpu|real|gc) time: [0-9]+", ""]]
+run.racket = "{racket} -y {drivers}/tests.rkt r6rs-tests.rkt!main"
+run.qs = "{qs} --racket {drivers}/tests.rkt r6rs-tests.rkt!main"
+
+[[program]]
+name = "haunt"
+repo = "fpl/haunt"
+commit = "8f7b6806749f6379f69dfef6cb112d9cc1120d61"
+own = "guile"
+changed = 2025
+kind = "web site builder"
+about = "Haunt: a blog of 240 posts in SXML, HTML and Texinfo, with its feeds"
+prepare = "sed 's/@[A-Z_]*@/none/' haunt/config.scm.in > haunt/config.scm"
+run.guile = "{guile} -L . {drivers}/haunt.scm"
+run.qs = "{qs} --guile -L . {drivers}/haunt.scm"

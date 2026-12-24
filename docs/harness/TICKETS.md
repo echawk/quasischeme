@@ -165,8 +165,14 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.2 | SRFI status check | GATE-1, GATE-2, GATE-3 | todo | |
 | QSM-6.3 | R7RS-Large Red and Tangerine audit | GATE-1, GATE-2, GATE-3 | todo | |
 | QSM-6.4 | Real-program corpus | GATE-1, GATE-2, GATE-3 | todo | Needs Akku and snow trees |
-| QSM-6.5 | More real programs | GATE-1, GATE-2, GATE-3 | todo | |
+| QSM-6.5 | More real programs | GATE-1, GATE-2, GATE-3 | in progress | First batch measured: `docs/real-world.md`, `bench/real-world/` |
 | QSM-6.6 | R7RS-Large Foundations tracking | GATE-1, GATE-2, GATE-3 | todo | |
+| QSM-6.7 | Resumption code compiled when first resumed | | todo | Found by QSM-6.5 |
+| QSM-6.8 | An evaluator for code that runs once | | todo | Found by QSM-6.5 |
+| QSM-6.9 | Compiled code of files Chez programs `load` is kept | | todo | Found by QSM-6.5 |
+| QSM-6.10 | Racket's collections come compiled | | todo | Found by QSM-6.5 |
+| QSM-6.11 | Typed Racket's checker faster | | todo | Found by QSM-6.5 |
+| QSM-6.12 | Every NaN `eqv?` to every other | | todo | Found by QSM-6.5 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)

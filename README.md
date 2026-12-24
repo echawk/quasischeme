@@ -115,7 +115,8 @@ Guile 3.0.11's time, and Racket mode at
 <!-- bench geomean QuasischemeRacket/RacketBase -->1.03×<!-- /bench --> Racket
 CS's. `bench/run.sh modes` runs the programs in each mode, each its own
 column; R6RS mode is as fast as R7RS mode. See bench/RESULTS.md and
-bench/README.md.
+bench/README.md. Whole programs people wrote for Chez, Guile and Racket,
+and how they fare: docs/real-world.md.
 
 Real-world libraries (`tests/run-library-corpus.lisp`): 228 of 387 Akku
 libraries and 91 of 130 snow-fort libraries load.

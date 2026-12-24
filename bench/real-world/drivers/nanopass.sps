@@ -1,0 +1,22 @@
+;; Nanopass's own tests: unit tests of the framework, then its sample compiler
+;; compiling its test programs (test-all.ss, with the parts timed apart).
+(import (chezscheme) (only (tests compiler-test) run-all-tests) (tests unit-tests))
+(define t0 (current-time (quote time-monotonic)))
+(define (mark! what)
+  (let ([d (time-difference (current-time (quote time-monotonic)) t0)])
+    (fprintf (current-error-port) "@@ ~a ~a\n" what
+      (exact->inexact (+ (* 1000 (time-second d)) (/ (time-nanosecond d) 1000000)))))
+  (set! t0 (current-time (quote time-monotonic))))
+(run-unit-tests)
+(run-ensure-correct-identifiers)
+(run-maybe-tests)
+(run-maybe-dots-tests)
+(run-maybe-unparse-tests)
+(run-language-dot-support)
+(run-argument-name-matching)
+(run-pass-parser-unparser)
+(run-parser-regression)
+(mark! 'unit)
+(run-all-tests)
+(run-all-tests)
+(mark! 'run)

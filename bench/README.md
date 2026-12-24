@@ -55,6 +55,11 @@ python3 bench/suites.py table
 Others looked at repeat r7rs-benchmarks' programs: Gambit's `bench/`, which
 it descends from, and pycket-bench.
 
+`real-world/` runs whole programs that people wrote for Chez, Guile and
+Racket (a proof assistant, a console emulator, compilers, a blog) here and on
+their own system; [docs/real-world.md](../docs/real-world.md) has the
+results and what they say.
+
 ## Running
 
 On GitHub, the Benchmarks workflow (`.github/workflows/bench.yml`,

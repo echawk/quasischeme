@@ -1,0 +1,22 @@
+#lang racket/base
+;; synth: twelve seconds of a tune, drums under it, into a WAV file whose
+;; checksum is printed.
+(require "timing.rkt" file/sha1)
+(define (from file name) (dynamic-require (path->complete-path file) name))
+(define-values (scale chord sequence mix)
+  (values (from "sequencer.rkt" 'scale) (from "sequencer.rkt" 'chord)
+          (from "sequencer.rkt" 'sequence) (from "mixer.rkt" 'mix)))
+(define-values (sine square sawtooth triangle emit)
+  (values (from "synth.rkt" 'sine-wave) (from "synth.rkt" 'square-wave) (from "synth.rkt" 'sawtooth-wave)
+          (from "synth.rkt" 'triangle-wave) (from "synth.rkt" 'emit)))
+(mark! 'load)
+(emit (mix (list (sequence 2 (list (chord 'C 3 3 'major-arpeggio) (chord 'F 3 3 'major-arpeggio)
+                                   (chord 'G 3 3 'major-arpeggio) (chord 'C 3 3 'minor-arpeggio))
+                           120 square)
+                 1)
+           (list (sequence 2 (append (scale 'C 4 1 'major) (scale 'C 4 1 'minor)) 160 sawtooth) 2)
+           (list (sequence 1 (scale 'C 2 4 'dorian) 160 triangle) 1)
+           (list (sequence 6 (scale 'A 5 1 'major-arpeggio) 90 sine) 1))
+      "tune.wav")
+(printf "~a bytes, ~a\n" (file-size "tune.wav") (call-with-input-file "tune.wav" sha1))
+(mark! 'run)

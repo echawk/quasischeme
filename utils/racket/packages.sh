@@ -9,6 +9,7 @@
 # transitively from each package's info.rkt `deps`.
 #
 # Usage: sh utils/racket/packages.sh [PACKAGE...]
+# The packages of earlier runs stay visible beside the new ones.
 # Default: typed-racket-lib (typed/racket and typed/racket/base are in it;
 # typed-racket-more adds typed/net, typed/db, ... and pulls in much more).
 # RACKET_TAG overrides the tag (default v9.3), as in setup.sh.
@@ -148,6 +149,12 @@ while [ -n "$queue" ]; do
   queue="$queue $(deps_of "$d/info.rkt" | tr '\n' ' ')"
 done
 
+# the roots of earlier runs, but for what has since been removed
+if [ -f "$OUT/pltcollects" ]; then
+  for d in $(tr ':' '\n' < "$OUT/pltcollects" | grep "^$(pwd)/$OUT/"); do
+    case "$roots:" in *":$d:"*) ;; *) [ ! -d "$d" ] || roots="$roots:$d" ;; esac
+  done
+fi
 printf '%s\n' "$(pwd)/build/external/racket/racket/collects$roots" > "$OUT/pltcollects"
 # --racket reads PLTCOLLECTS only with the user-specific search paths on,
 # which it turns off.  The source tree's config file (racket/etc/config.rktd,
