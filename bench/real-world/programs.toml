@@ -51,7 +51,7 @@ own = "chez"
 changed = 2021
 kind = "game"
 about = "A chess engine: two searches 5 deep"
-prepare = "sed -i 's#/home/luke/chess/##' *.ss"
+prepare = "sed -i 's#/home/[a-z]*/chess/##' *.ss"
 run.chez = "{chez} --script {drivers}/chess.ss"
 run.qs = "{qs} --chez --script {drivers}/chess.ss"
 
