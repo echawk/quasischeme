@@ -97,16 +97,113 @@ compiled code depends on too."
   (let ((level (optimize-level)))
     (if (= level 2) *build-signature* (format nil "~A-O~D" *build-signature* level))))
 
+;;; ------------------------------------------------------------------
+;;; Gensyms in constants (GENSYM-CONSTANT, src/core.lisp)
+
+(defun gensym-p (x)
+  "Is X a gensym of Scheme's (#{name unique}, Chez's (gensym)), not a
+variable of the code's?"
+  (and (symbolp x) x (null (symbol-package x)) (not (get x 'scheme-lexical))))
+
+(defun map-constant (function x memo)
+  "A copy of constant X, which may share parts or be cyclic, with each
+gensym in it replaced by FUNCTION's value of it.  MEMO, an EQ table, has
+the copies made so far."
+  (labels ((walk (x)
+	     (cond ((gensym-p x) (funcall function x))
+		   ((symbolp x) x)
+		   ((gethash x memo))
+		   ((consp x)
+		    (let ((head (list nil)))
+		      (loop with tail = head
+			    do (setf (gethash x memo) tail
+				     (car tail) (walk (car x)))
+			       (let ((next (cdr x)))
+				 (cond ((and (consp next) (not (gethash next memo)))
+					(setf tail (setf (cdr tail) (list nil))
+					      x next))
+				       (t (setf (cdr tail) (walk next))
+					  (return)))))
+		      head))
+		   ((simple-vector-p x)
+		    (let ((new (make-array (length x))))
+		      (setf (gethash x memo) new)
+		      (dotimes (i (length x) new) (setf (svref new i) (walk (svref x i))))))
+		   ((and (typep x 'qs-r6rs::record) (not (qs-r6rs::rtd-p x)))
+		    (let* ((n (qs-r6rs::record-field-count x))
+			   (new (qs-r6rs::allocate-record (qs-r6rs::record-rtd x) n)))
+		      (setf (gethash x memo) new)
+		      (dotimes (i n new)
+			(setf (qs-r6rs::record-field new i) (walk (qs-r6rs::record-field x i))))))
+		   ((qs::annotation-p x)
+		    (let ((new (copy-structure x)))
+		      (setf (gethash x memo) new
+			    (qs::annotation-expression new) (walk (qs::annotation-expression x))
+			    (qs::annotation-stripped new) (walk (qs::annotation-stripped x)))
+		      new))
+		   ((qs::box-p x)
+		    (let ((new (qs::make-box nil)))
+		      (setf (gethash x memo) new
+			    (qs::box-contents new) (walk (qs::box-contents x)))
+		      new))
+		   (t x))))
+    (walk x)))
+
+(defun map-quotations (function form)
+  "FORM, Lisp code, with FUNCTION's value of each (quote x) in it."
+  (labels ((walk (x)
+	     (cond ((atom x) x)
+		   ((and (eq (car x) 'quote) (consp (cdr x)) (null (cddr x))) (funcall function x))
+		   (t (loop with changed = nil and result = '()
+			    for tail = x then (cdr tail)
+			    while (consp tail)
+			    do (let ((new (walk (car tail))))
+				 (unless (eq new (car tail)) (setq changed t))
+				 (push new result))
+			    finally (return (if changed (nreconc result tail) x)))))))
+    (walk form)))
+
+(defun gensyms-in-constants-p (form)
+  "Has Lisp code FORM a gensym in a quotation?"
+  (let ((memo (make-hash-table :test 'eq)))
+    (map-quotations (lambda (q)
+		      (map-constant (lambda (g) (declare (ignore g)) (return-from gensyms-in-constants-p t))
+				    (second q) memo)
+		      q)
+		    form)
+    nil))
+
+(defun dumpable-gensyms (form)
+  "FORM, Lisp code for COMPILE-FILE, with its quoted gensyms made
+constants that load as the same gensyms in every process."
+  (if (not (gensyms-in-constants-p form))
+      form
+      (let ((memo (make-hash-table :test 'eq)))
+	(map-quotations
+	 (lambda (q)
+	   (if (gensym-p (second q))
+	       ;; not a GENSYM-CONSTANT, which the compiler would take for
+	       ;; the structure it is until loaded
+	       `(load-time-value ,(qs::gensym-load-form (second q)) t)
+	       `',(map-constant (lambda (g)
+				  (qs::gensym-constant (qs:scheme-symbol-name g) (qs::gensym-unique-name g)))
+				(second q) memo)))
+	 form))))
+
 (defun form-text (form)
   "FORM printed readably, without its source annotations, or NIL if it
 can't be (it holds a Lisp object, such as the (cl <package>) bridge's
-functions)."
+functions).  A gensym written #{name unique} is, with its unique name."
   (handler-case
       (with-standard-io-syntax
 	(let ((*package* (find-package "SCHEME"))
 	      (*print-circle* t)
 	      (*print-readably* t))
-	  (prin1-to-string (strip-annotations form))))
+	  (prin1-to-string
+	   (map-constant (lambda (g)
+			   (let ((unique (get g 'qs::gensym-unique-name)))
+			     (if unique (qs::gensym-constant (qs:scheme-symbol-name g) unique) g)))
+			 (strip-annotations form) (make-hash-table :test 'eq)))))
     (error () nil)))
 
 (defun library-key (text)
@@ -427,12 +524,12 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 	 (temp-fasl (make-pathname :name temp :type "fasl" :defaults fasl)))
     (prog1
 	(handler-case
-	    (let ((code `(progn
+	    (let ((code (dumpable-gensyms `(progn
 			   ,@(and safe-locations `((note-safe-locations ',safe-locations)))
 			   ,@(and captureless `((note-captureless-locations ',captureless)))
 			   ,@(and inlines `((set-library-inlines ',inlines)))
 			   (register-compiled-library
-			    ',text ,@(mapcar (lambda (x) `',x) data) ,visit ,invoke))))
+			    ',text ,@(mapcar (lambda (x) `',x) data) ,visit ,invoke)))))
 	      (ensure-directories-exist lisp)
 	      (with-open-file (out lisp :direction :output :if-exists :supersede)
 		(with-standard-io-syntax

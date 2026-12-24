@@ -1056,9 +1056,7 @@ significand * 2^exponent * sign."
 ;;; field procedures, which name a field or number it among all of a
 ;;; type's fields, its ancestors' first.
 
-(defvar *record-field-types* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
-  "Record-type descriptor -> its own fields' types: names (strings), or
-NIL for any value.")
+;;; *RECORD-FIELD-TYPES* is in src/r6rs/records.lisp.
 
 (defun integer-field-bits (type)
   "For an integer field type: (signed-p . bits), else NIL."
@@ -2426,23 +2424,6 @@ as part of it are \\x<hex>;."
 			      (escape c)))
 			 (t (write-char c s))))))))
 
-(defvar *chez-gensym-unique-names* (qs::make-shared-hash-table :test 'eq :weakness :key))
-(defvar *chez-gensym-prefix* nil)
-(defvar *chez-gensym-count* 0)
-
-(defun chez-gensym-unique-name (sym)
-  "A gensym's unique name, as Chez shows one: 24 digits of base 36, -, a count."
-  (or (gethash sym *chez-gensym-unique-names*)
-      (setf (gethash sym *chez-gensym-unique-names*)
-	    (progn
-	      (unless *chez-gensym-prefix*
-		(let ((*random-state* (make-random-state t)))
-		  (setq *chez-gensym-prefix*
-			(string-downcase
-			 (coerce (loop repeat 25 collect (char "0123456789abcdefghijklmnopqrstuvwxyz" (random 36)))
-				 'string)))))
-	      (format nil "~A-~D" *chez-gensym-prefix* (1- (incf *chez-gensym-count*)))))))
-
 (defun chez-gensym-p (x)
   (and (symbolp x) x (not (eq x qs:true)) (not (eq x qs:false)) (null (symbol-package x))))
 
@@ -2451,7 +2432,7 @@ as part of it are \\x<hex>;."
 	 (text (chez-symbol-text name (cp-extended cp) (cp-unicode cp))))
     (cond (display (write-string name stream))
 	  ((not (chez-gensym-p x)) (write-string text stream))
-	  (t (let ((mode (cp-gensym cp)) (unique (chez-gensym-unique-name x)))
+	  (t (let ((mode (cp-gensym cp)) (unique (qs:gensym-unique-name x)))
 	       (cond ((eq mode qs:false) (write-string text stream))
 		     ((eq mode (qs:intern-scheme-symbol "pretty"))
 		      (write-string "#:" stream) (write-string text stream))
