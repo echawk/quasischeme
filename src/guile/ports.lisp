@@ -142,9 +142,17 @@
 	  (t nil))))
 
 (defun external-format-of (name)
-  "An SBCL external format for the encoding NAME, or NIL."
-  (let ((kw (find-symbol (string-upcase name) "KEYWORD")))
-    (and kw (sb-impl::get-external-format kw) kw)))
+  "An SBCL external format for the encoding NAME, or NIL.  SBCL has
+fewer spellings than iconv: SHIFT-JIS is its SHIFT_JIS, IBM850 its CP850."
+  (let ((name (string-upcase name)))
+    (flet ((format-named (name)
+	     (let ((kw (find-symbol name "KEYWORD")))
+	       (and kw (sb-impl::get-external-format kw) kw))))
+      (or (format-named name)
+	  (format-named (substitute #\_ #\- name))
+	  (format-named (substitute #\- #\_ name))
+	  (and (uiop:string-prefix-p "IBM" name)
+	       (format-named (concatenate 'string "CP" (subseq name 3))))))))
 
 (defun encoding-codec (encoding)
   (cond ((string= encoding "UTF-8") :utf-8)
@@ -484,7 +492,25 @@ column kept: true if so (write-char, per character)."
 		 ((eq codec :utf-8) (read-utf-8 port b))
 		 ((eq codec :latin-1) (code-char b))
 		 ((eq codec :ascii) (if (< b 128) (code-char b) (bad-input port)))
-		 (t (or (svref (third codec) b) (bad-input port)))))))))
+		 (t (or (svref (third codec) b) (read-multibyte port b (second codec)) (bad-input port)))))))))
+
+(defun read-multibyte (port first format)
+  "The character of two to four octets that starts with FIRST, just read
+from PORT, in FORMAT, an external format such as Shift-JIS's; or NIL, the
+octets after FIRST left unread."
+  (let ((octets (make-octets 4)))
+    (setf (aref octets 0) first)
+    (loop for n from 1 to 3
+	  for b = (port-read-byte port)
+	  do (when (eq b :eof)
+	       (unread-octets port octets 1 n)
+	       (return nil))
+	     (setf (aref octets n) b)
+	     (let ((s (ignore-errors
+		       (sb-ext:octets-to-string octets :end (1+ n) :external-format (list format :replacement #\Nul)))))
+	       (when (and s (= (length s) 1) (char/= (char s 0) #\Nul))
+		 (return (char s 0))))
+	  finally (unread-octets port octets 1 4))))
 
 (defun encodable-p (char codec)
   (let ((code (char-code char)))

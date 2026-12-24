@@ -106,7 +106,19 @@ compilation unit a form too big for SBCL aborted (compiled again with
 compact frames), aren't the program's output."
   (let ((*error-output* (make-broadcast-stream))
 	(qsx::*accept-compile-failure* t))
-    (write-split-fasl-1 path forms)))
+    (call-with-code-in-dynamic-space (lambda () (write-split-fasl-1 path forms)))))
+
+(defun call-with-code-in-dynamic-space (thunk)
+  "Call THUNK, whose COMPILE-FILE makes code that SBCL loads into its
+ordinary heap.  By default it's for the immobile space, whose size is
+fixed when SBCL is built (160 MB on x86-64): Typed Racket and its
+libraries fill it, and from then on no fasl loads (\"Immobile code space
+exhausted\"), so every linklet left was compiled again, twice, in every
+process.  The code runs as fast (calls go through a word in memory)."
+  (let ((space (find-symbol "*COMPILE-FILE-TO-MEMORY-SPACE*" "SB-C")))
+    (if (and space (boundp space))
+	(progv (list space) '(:dynamic) (funcall thunk))
+	(funcall thunk))))
 
 (defun write-split-fasl-1 (path forms)
   (qsx::write-compiled-file
