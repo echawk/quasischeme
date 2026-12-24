@@ -633,6 +633,35 @@ expressions are made twice (T: some)."
   (check (format nil "integer ranges hold: ~S" (subseq wrong 0 (min 3 (length wrong)))) (null wrong))
   (check "integer ranges are known" (> known 10000)))
 
+;;; complex numbers known to be of two flonums (QSM-0.37): as the general
+;;; arithmetic has them, signs of zero, infinities and NaN too
+(let* ((parts '("0.0" "-0.0" "1.5" "-2.25" "+inf.0" "+nan.0"))
+       (value (r7rs:eval (format nil "(import (scheme base) (scheme complex) (scheme write) (only (rnrs arithmetic flonums) fl*))
+	 (define (all z w x)
+	   (list (+ z w) (- z w) (* z w) (+ z x) (- z x) (* z x) (+ x z) (- x z) (* x z)
+		 (real-part z) (imag-part (* z w)) (make-rectangular x (imag-part z)) (* z 2) (+ 1/2 z) (- z) (+ z w w)))
+	 (define (known a b c d x)	; all of it on known flonums
+	   (let ((a (fl* 1.0 a)) (b (fl* 1.0 b)) (c (fl* 1.0 c)) (d (fl* 1.0 d)) (x (fl* 1.0 x)))
+	     (let loop ((z (make-rectangular a b)) (w (make-rectangular c d)) (n 1))
+	       (if (= n 0)
+		   (list (+ z w) (- z w) (* z w) (+ z x) (- z x) (* z x) (+ x z) (- x z) (* x z)
+			 (real-part z) (imag-part (* z w)) (make-rectangular x (imag-part z)) (* z 2) (+ 1/2 z) (- z) (+ z w w))
+		   (loop w z (- n 1))))))
+	 (define (string x) (let ((port (open-output-string))) (write x port) (get-output-string port)))
+	 (define parts (list ~{~A ~}))
+	 (define procedures (vector all known))
+	 (define wrong '())
+	 (for-each
+	   (lambda (a) (for-each (lambda (b) (for-each (lambda (c) (for-each (lambda (d) (for-each (lambda (x)
+	     (let ((general (string ((vector-ref procedures 0) (make-rectangular c d) (make-rectangular a b) x)))
+		   (fast (string ((vector-ref procedures 1) a b c d x))))
+	       (if (not (string=? general fast)) (set! wrong (cons (list a b c d x general fast) wrong)))))
+	     parts)) parts)) parts)) parts)) parts)
+	 (if (null? wrong) \"none\" (string (car wrong)))" parts))))
+  (check (format nil "complex arithmetic: ~A" value) (equal value "none")))
+(check "complex arithmetic open-coded"
+       (search "%cp-cc*" (string-downcase (prin1-to-string (r7rs:translate "(let loop ((z 0.5+0.5i) (n 0)) (if (< (magnitude z) 4.0) (loop (+ (* z z) 0.25+0.5i) (+ n 1)) n))")))))
+
 ;; a vector of numbers' inline accesses: what's stored and read, and the errors
 (dolist (test '(("(import (scheme base) (srfi 4))
 		  (define v (make-s16vector 3 0)) (define (put! i x) (s16vector-set! v i x))

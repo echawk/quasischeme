@@ -52,7 +52,7 @@
 (defconstant +rat+ 32)
 (defconstant +flo+ 64)
 (defconstant +oreal+ 128)	; other reals (single floats from Lisp)
-(defconstant +cpx+ 256)
+(defconstant +cpx+ 256)	; complex numbers, but those of +CFLO+
 (defconstant +pair+ 512)
 (defconstant +null+ 1024)
 (defconstant +true+ 2048)
@@ -61,7 +61,8 @@
 (defconstant +char+ 16384)
 (defconstant +proc+ 32768)
 (defconstant +other+ 65536)
-(defconstant +all+ 131071)
+(defconstant +cflo+ 131072)	; complex numbers of two flonums
+(defconstant +all+ 262143)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defconstant +index-limit+ (floor (1+ most-positive-fixnum) 16)
     "Above every vector's length where a fixnum has 60 bits or so (more bytes
@@ -72,7 +73,7 @@ than an address has), and so small that a few such add up to a fixnum."))
 (defconstant +int+ (logior +fix+ +big+))
 (defconstant +exact+ (logior +int+ +rat+))
 (defconstant +real+ (logior +exact+ +flo+ +oreal+))
-(defconstant +num+ (logior +real+ +cpx+))
+(defconstant +num+ (logior +real+ +cpx+ +cflo+))
 (defconstant +bool+ (logior +true+ +false+))
 
 (defun subtype-p (a b) (zerop (logandc2 a b)))
@@ -114,7 +115,7 @@ integers has none."
     (ratio +rat+)
     (double-float +flo+)
     (real +oreal+)
-    (number +cpx+)
+    (number (if (typep (realpart x) 'double-float) +cflo+ +cpx+))
     (cons +pair+)
     (null +null+)
     (character +char+)
@@ -143,6 +144,9 @@ integers has none."
 	      (some (lambda (b) (subtype-p b +flo+)) ts))
 	 +flo+)
 	((every (lambda (b) (subtype-p b +real+)) ts) +real+)
+	((and (every (lambda (b) (subtype-p b (logior +flo+ +cflo+))) ts)
+	      (some (lambda (b) (subtype-p b +cflo+)) ts))
+	 +cflo+)
 	(t +num+)))
 
 (defun division-type (ts)
@@ -174,7 +178,7 @@ argument type is within, else DEFAULT."
   (def "%cp-assume-flonum" (ts) +flo+)
   (def "%cp-flonum-result" (ts) +flo+)
   (def "/" (ts) (division-type ts))
-  (def ("inexact" "exact->inexact") (ts) (unary-type ts `((,+real+ ,+flo+)) (logior +flo+ +cpx+)))
+  (def ("inexact" "exact->inexact") (ts) (unary-type ts `((,+real+ ,+flo+) (,+cflo+ ,+cflo+)) (logior +flo+ +cpx+ +cflo+)))
   (def ("exact" "inexact->exact") (ts) (unary-type ts `((,+real+ ,+exact+)) +num+))
   (def "abs" (ts) (unary-type ts `((,+int+ ,+int+) (,+flo+ ,+flo+) (,+exact+ ,+exact+) (,+real+ ,+real+)) +num+))
   (def ("floor" "ceiling" "round" "truncate") (ts)
@@ -211,6 +215,12 @@ argument type is within, else DEFAULT."
   (def ("fl+" "fl-" "fl*" "fl/" "flabs" "flmax" "flmin" "flfloor" "flceiling" "flround"
 	"fltruncate" "flsqrt" "fixnum->flonum")
       (ts) +flo+)
+  (def "make-rectangular" (ts)
+    (cond ((some #'zerop ts) 0)
+	  ((every (lambda (b) (subtype-p b +flo+)) ts) +cflo+)
+	  (t +num+)))
+  (def ("real-part" "imag-part") (ts) (unary-type ts `((,+cflo+ ,+flo+)) +real+))
+  (def "magnitude" (ts) (unary-type ts `((,+cflo+ ,+flo+) (,+flo+ ,+flo+)) +real+))
   (def ("cons" "cons*") (ts) +pair+)
   (def "list" (ts) (if ts +pair+ +null+))
   (def ("not" "eq?" "eqv?" "equal?" "null?" "pair?" "number?" "integer?" "rational?" "real?"
@@ -738,6 +748,24 @@ on ARGS, a variable or a constant, decides it; else NIL."
 	(cond ((and exact (subtype-p (car types) bits)) t)
 	      ((zerop (logand (car types) bits)) qs:false))))))
 
+(defun complex-operator (name types)
+  "The operator for primitive NAME on arguments of TYPES if they are known
+flonums and complex numbers of two, and it is open-coded on those
+(INSTALL-CPTYPES-PRIMITIVES); else NIL."
+  (flet ((kinds () (loop for type in types
+			 collect (cond ((zerop type) nil)
+				       ((subtype-p type +flo+) #\f)
+				       ((subtype-p type +cflo+) #\c)))))
+    (let ((full (cond ((member name '("+" "-" "*") :test #'equal)
+		       (let ((kinds (kinds)))
+			 (and (= (length kinds) 2) (notany #'null kinds) (member #\c kinds)
+			      (format nil "%cp-~{~A~}~A" kinds name))))
+		      ((and (member name '("real-part" "imag-part") :test #'equal) (equal (kinds) '(#\c)))
+		       (format nil "%cp-~A" name))
+		      ((and (equal name "make-rectangular") (equal (kinds) '(#\f #\f)))
+		       "%cp-make-rectangular"))))
+      (and full (sym full)))))
+
 (defun ty-call (e)
   (let ((op (car e)) (args (cdr e)))
     (cond
@@ -760,7 +788,7 @@ on ARGS, a variable or a constant, decides it; else NIL."
 	      (args2 (mapcar #'second types-and-args))
 	      (name (typed-name (list op)))
 	      (op2 (cond ((not (symbolp op)) (nth-value 1 (ty op)))
-			 (*emitting* (standard-operator op types))
+			 (*emitting* (or (complex-operator name types) (standard-operator op types)))
 			 (t op))))
 	 (when (and (symbolp op) (gethash op *known*))
 	   ;; a known procedure's call: its parameters get these types
@@ -789,7 +817,7 @@ on ARGS, a variable or a constant, decides it; else NIL."
 ;;; Emitting
 
 (defparameter *emitted-types*
-  `((,+index+ "index") (,+fix+ "fixnum") (,+flo+ "flonum") (,+pair+ "pair") (,+int+ "integer"))
+  `((,+index+ "index") (,+fix+ "fixnum") (,+flo+ "flonum") (,+cflo+ "complex") (,+pair+ "pair") (,+int+ "integer"))
   "Types worth telling SBCL, by the name of their %cp-the- primitive, a
 part of another before it.")
 
@@ -819,7 +847,7 @@ SBCL its type if that's a flonum or a fixnum: the result of a generic
 operation (+, *, inexact, ...) that cptypes found is one, given to
 another, or bound by a let (docs/optimizations.md, \"Plan\", item 3)."
   (let ((name (emitted-type type)))
-    (if (and (member name '("flonum" "fixnum" "index") :test #'equal)
+    (if (and (member name '("flonum" "fixnum" "index" "complex") :test #'equal)
 	     (consp e) (not (constant-p e)) (not (marker-wrapper-p e))
 	     (not (cp-lambda-p e))
 	     ;; a call, or a let (a flonum version's call, its arguments bound)
@@ -1675,7 +1703,8 @@ arguments (see above)."
 
 (defun install-cptypes-primitives ()
   (let ((names '()))
-    (loop for (name type) in `(("index" (integer 0 ,(1- +index-limit+))) ("fixnum" fixnum) ("flonum" double-float) ("pair" cons) ("integer" integer))
+    (loop for (name type) in `(("index" (integer 0 ,(1- +index-limit+))) ("fixnum" fixnum) ("flonum" double-float) ("complex" (complex double-float))
+			       ("pair" cons) ("integer" integer))
 	  do (dolist (kind '("the" "assume"))
 	       (let* ((full (concatenate 'string "%cp-" kind "-" name))
 		      (type type)
@@ -1699,6 +1728,38 @@ arguments (see above)."
 		#+sbcl `(+ (sb-ext:truly-the double-float ,(second form)) -0d0)
 		#-sbcl `(the double-float ,(second form))
 		form)))
+    ;; arithmetic on complex numbers of two flonums (COMPLEX-OPERATOR), by
+    ;; their parts, as GENERIC+ and so on do it (src/numbers.lisp)
+    (macrolet ((def (name lambda-list form)
+		 `(progn
+		    (push ,name names)
+		    (host-set! ,name (lambda ,(mapcar #'first lambda-list) ,form))
+		    (set-compiler-macro (location (sym ,name))
+			  (lambda (form env)
+			    (declare (ignore env))
+			    (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) ,(1+ (length lambda-list))))
+				(let ,(loop for (v) in lambda-list collect `(,v (gensym)))
+				  (list 'let (list ,@(loop for (v type) in lambda-list for i from 1
+							   collect `(list ,v (list #+sbcl 'sb-ext:truly-the #-sbcl 'the ',type (nth ,i form)))))
+					(sublis (list ,@(loop for (v) in lambda-list collect `(cons ',v ,v))) ',form)))
+				form))))))
+      (macrolet ((c (name lambda-list form)
+		   `(def ,name ,(mapcar (lambda (v k) (list v (if (eql k #\c) '(complex double-float) 'double-float)))
+					lambda-list (coerce (subseq name 4) 'list))
+		      ,form)))
+	(c "%cp-cc+" (x y) (complex (+ (realpart x) (realpart y)) (+ (imagpart x) (imagpart y))))
+	(c "%cp-cf+" (x y) (complex (+ (realpart x) y) (imagpart x)))
+	(c "%cp-fc+" (x y) (complex (+ x (realpart y)) (imagpart y)))
+	(c "%cp-cc-" (x y) (complex (- (realpart x) (realpart y)) (- (imagpart x) (imagpart y))))
+	(c "%cp-cf-" (x y) (complex (- (realpart x) y) (imagpart x)))
+	(c "%cp-fc-" (x y) (complex (- x (realpart y)) (- (imagpart y))))
+	(c "%cp-cc*" (x y) (complex (- (* (realpart x) (realpart y)) (* (imagpart x) (imagpart y)))
+				    (+ (* (realpart x) (imagpart y)) (* (imagpart x) (realpart y)))))
+	(c "%cp-cf*" (x y) (* x y))
+	(c "%cp-fc*" (x y) (* x y)))
+      (def "%cp-real-part" ((x (complex double-float))) (realpart x))
+      (def "%cp-imag-part" ((x (complex double-float))) (imagpart x))
+      (def "%cp-make-rectangular" ((x double-float) (y double-float)) (complex x y)))
     ;; a symbol's name for a primitive that only reads it (cp0's
     ;; *STRING-READERS*): SYMBOL->STRING's value, not copied when it's ours
     (push "%cp-symbol-name" names)
@@ -1752,7 +1813,11 @@ arguments (see above)."
 (defparameter *flonum-result-primitives*
   '("fl+" "fl-" "fl*" "fl/" "flabs" "flmax" "flmin" "flfloor" "flceiling" "flround"
     "fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref" "%cp-assume-flonum" "%cp-the-flonum"
-    "%cp-flonum-result"))
+    "%cp-flonum-result" "%cp-real-part" "%cp-imag-part"))
+
+(defparameter *complex-result-primitives*
+  '("%cp-cc+" "%cp-cf+" "%cp-fc+" "%cp-cc-" "%cp-cf-" "%cp-fc-" "%cp-cc*" "%cp-cf*" "%cp-fc*"
+    "%cp-make-rectangular" "%cp-assume-complex" "%cp-the-complex"))
 
 (defparameter *fixnum-result-primitives*
   '("length" "vector-length" "string-length" "bytevector-length" "char->integer"
@@ -1762,11 +1827,9 @@ arguments (see above)."
     "%cp-assume-index" "%cp-the-index"))
 
 (defun lisp-expression-type (x)
-  "DOUBLE-FLOAT or FIXNUM if Lisp expression X, translated Scheme, is
+  "DOUBLE-FLOAT, FIXNUM or COMPLEX (of doubles) if Lisp expression X, translated Scheme, is
 known to return one, else NIL."
-  (cond ((typep x 'double-float) 'double-float)
-	((typep x 'fixnum) 'fixnum)
-	((atom x) nil)
+  (cond ((atom x) (lisp-expression-type-of-datum x))
 	((eq (car x) 'quote) (lisp-expression-type-of-datum (cadr x)))
 	((and (member (car x) '(the #+sbcl sb-ext:truly-the)) (consp (cdr x)))
 	 (cond ((eq (cadr x) 'double-float) 'double-float)
@@ -1777,11 +1840,13 @@ known to return one, else NIL."
 	((and (symbolp (car x)) (symbol-package (car x)))
 	 (let ((name (symbol-name (car x))))
 	   (cond ((member name *flonum-result-primitives* :test #'string-equal) 'double-float)
+		 ((member name *complex-result-primitives* :test #'string-equal) 'complex)
 		 ((member name *fixnum-result-primitives* :test #'string-equal) 'fixnum))))))
 
 (defun lisp-expression-type-of-datum (d)
   (cond ((typep d 'double-float) 'double-float)
-	((typep d 'fixnum) 'fixnum)))
+	((typep d 'fixnum) 'fixnum)
+	((and (complexp d) (typep (realpart d) 'double-float)) 'complex)))
 
 (defun declare-loop-types (lisp)
   "LISP with the PROG variables of a known type declared so (see above)."
@@ -1816,9 +1881,9 @@ known to return one, else NIL."
 		      (if typed
 			  `(prog ,(mapcar (lambda (v)
 					    (let ((ty (cdr (assoc v typed))))
-					      (case ty (double-float `(,v 0d0)) (fixnum `(,v 0)) (t v))))
+					      (case ty (double-float `(,v 0d0)) (fixnum `(,v 0)) (complex `(,v #c(0d0 0d0))) (t v))))
 					  (cadr x))
-			     (declare ,@(mapcar (lambda (p) `(type ,(cdr p) ,(car p))) typed))
+			     (declare ,@(mapcar (lambda (p) `(type ,(if (eq (cdr p) 'complex) '(complex double-float) (cdr p)) ,(car p))) typed))
 			     ,@body)
 			  `(prog ,(cadr x) ,@body))))
 		   (t (let ((a (walk (car x))) (d (walk (cdr x))))

@@ -101,7 +101,7 @@ r7rs-benchmarks and quasischeme 0.90 (bench/RESULTS.md, "Against Hawk").
 | Allocation: pairs, vectors and records on the stack when they don't outlive a call | QSM-0.34 | short-lived data in any program; cpdx has closures and rest lists only |
 | Allocation: the cost of making and collecting what must be on the heap | QSM-0.35 | `deriv` (2.2), `dderiv` (2.3), `binarytrees` (2.0), `browse` (1.8). Mostly SBCL's own cost |
 | Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | tried and left out: nothing gained for sure (notes/QSM-0.36.md) |
-| Unboxed complex numbers in loops | QSM-0.37 | `mbrotZ` (1.7) |
+| Unboxed complex numbers in loops | QSM-0.37, done | `mbrotZ` takes a third of its time |
 | Read numbers from ports faster | QSM-0.38 | `read1` (1.8), and `sum1` in Racket mode (2.4 times Racket CS's) |
 | Common subexpressions | QSM-0.39 | tried by hand and left out: nothing on `fft`, 1 to 2% on `simplex` (notes/QSM-0.47.md) |
 | Loop-invariant motion | QSM-0.40 | tried by hand and left out, as the line above |
@@ -707,6 +707,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.45 | Port operations | Reading and writing characters costs less per character. | `cat`, `wc`, `sum1`, `read1` |
 | QSM-0.46 | Guile mode's arithmetic through the optimizer | The types and versions of src/cptypes.lisp fire on Guile code. | tests/guile-numbers; `mbrot`, `nucleic`, `pnpoly` in Guile mode |
 | QSM-0.47 | Integer ranges, and cheaper vectors of numbers | An index is known to be one through arithmetic and comparisons; an access of SRFI 4's vectors tests the vector once. | tests/run-optimizer-tests.lisp; `fft` on an f64vector |
+| QSM-0.48 | The optimizer knows R6RS's primitives in every mode | `fl*`, `fx+`, `f64vector-ref` and the rest have types, are folded and dropped where unused, and don't keep a library's procedure from being inlined. | tests/run-optimizer-tests.lisp |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp
