@@ -1062,6 +1062,14 @@ reader reads): what it peeked at and didn't take goes back to STREAM."
 
 (defvar *stream-ports* (make-hash-table :test 'eq :weakness :key :synchronized t))
 
+(defun stream-fd (stream)
+  "The file descriptor Lisp stream STREAM is on (the standard ones are
+synonyms of the streams that have one), or NIL."
+  (typecase stream
+    (sb-sys:fd-stream (sb-sys:fd-stream-fd stream))
+    (synonym-stream (let ((name (synonym-stream-symbol stream)))
+		      (and (boundp name) (stream-fd (symbol-value name)))))))
+
 (defun stream-port (stream)
   "The port reading and writing the Lisp stream STREAM: one per stream."
   (cond ((gport-p stream) stream)
@@ -1072,7 +1080,7 @@ reader reads): what it peeked at and didn't take goes back to STREAM."
 		    :kind "file" :input (input-stream-p stream) :output (output-stream-p stream)
 		    :encoding "UTF-8"
 		    :buffering (if (eq stream *error-output*) :none :line)
-		    :fd (and (typep stream 'sb-sys:fd-stream) (sb-sys:fd-stream-fd stream))
+		    :fd (stream-fd stream)
 		    :data stream
 		    :read (lambda (buf start count)
 			    ;; characters as UTF-8: a line at most, waiting only for the first

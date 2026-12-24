@@ -669,21 +669,28 @@ string is made read-only or shared (READ-ONLY-STRING, SUBSTRING/SHARED).")
     ("string-map!" . 1) ("string-xcopy!" . 0))
   "The root's procedures that change a string, and which argument it is.")
 
-(defvar *last-mutable-bytevector* nil
-  "The bytevector a checking mutator last found mutable: its next change
-needs no lookup in the weak table (which takes a lock).  Forgotten
-whenever a bytevector is made read-only.")
+;;; A read-only bytevector is marked: in its own header on SBCL (the flag
+;;; its literals' strings have), which a mutator reads in line, and in the
+;;; weak table, each lookup in which takes a lock, on another Lisp.
+
+(declaim (inline marked-read-only-p))
+(defun marked-read-only-p (bv)
+  #+sbcl (logtest (ash sb-vm:+vector-shareable+ sb-vm:array-flags-data-position)
+		  (sb-kernel:get-header-data (the (simple-array (unsigned-byte 8) (*)) bv)))
+  #-sbcl (gethash bv *read-only-strings*))
 
 (defun read-only-bytevector (bv)
-  (setq *last-mutable-bytevector* nil)
+  #+sbcl (when (typep bv '(simple-array (unsigned-byte 8) (*)))
+	   (sb-kernel::logically-readonlyize bv)
+	   ;; not what is outside the heap
+	   (when (marked-read-only-p bv) (return-from read-only-bytevector bv)))
   (setf (gethash bv *read-only-strings*) t)
   bv)
 
 (defun read-only-bytevector-p (bv)
-  (and (typep bv '(array (unsigned-byte 8) (*)))
-       (not (eq bv *last-mutable-bytevector*))
-       (or (gethash bv *read-only-strings*)
-	   (progn (setq *last-mutable-bytevector* bv) nil))))
+  (typecase bv
+    ((simple-array (unsigned-byte 8) (*)) (marked-read-only-p bv))
+    ((array (unsigned-byte 8) (*)) (gethash bv *read-only-strings*))))
 
 (defparameter +bytevector-mutators+
   '("bytevector-u8-set!" "bytevector-s8-set!" "bytevector-fill!" "bytevector-copy!")
@@ -1414,7 +1421,11 @@ returns NIL if there is no such library.")
 	     (loop for (name . value) in (funcall ext)
 		   do (define-in-module *current-module* (ssym name) value)))
 	    ((and *c-extension-loader* (funcall *c-extension-loader* library init))
-	     (return-from load-extension *unspecified*)))
+	     (return-from load-extension *unspecified*))
+	    ;; a part of Guile's own C code that has nothing here is let be
+	    ((not (or (uiop:string-prefix-p "scm_" init) (search "guile" library)))
+	     (guile-error (ssym "misc-error") "load-extension" "file ~S, message ~S"
+			  (list library "cannot open shared object file: No such file or directory"))))
       (fill-unbound-exports init)
       (when (string= init "scm_init_ice_9_ports") (share-root-variables *current-module*))
       ;; (rnrs bytevectors)'s mutators refuse read-only bytevectors
@@ -2156,7 +2167,7 @@ true (the predicate's value) if it matches."
   *unspecified*)
 
 ;;; spawn: Guile 3.0.9's posix_spawn interface.  ARGS includes argv[0].
-(defguile "spawn" (program args &key (environment nil) (input nil) (output nil) (error nil)
+(defguile "spawn" (program args &key (environment nil environment-p) (input nil) (output nil) (error nil)
 			   (search-path? qs:true))
   (flet ((fd-of (port default who)
 	   (cond ((null port) (port-fd-or default (if (eq default *standard-input*) sb-posix:o-rdonly sb-posix:o-wronly)))
@@ -2168,7 +2179,7 @@ true (the predicate's value) if it matches."
 			      (fd-of output *standard-output* 4)
 			      (fd-of error *error-output* 5)
 			      :argv0 (first args)
-			      :environment (if (listp environment) environment (sb-ext:posix-environ))
+			      :environment (if (and environment-p (listp environment)) environment (sb-ext:posix-environ))
 			      :search (truthy search-path?))))
       (when (minusp pid)
 	(guile-error (ssym "system-error") "spawn" "~A" (list "No such file or directory") (list 2)))
