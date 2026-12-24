@@ -185,7 +185,7 @@
 
 (defprim "bytevector-append" (&rest bvs)
   (mapc (lambda (b) (check-bytevector "bytevector-append" b)) bvs)
-  (apply #'concatenate 'bytevector bvs))
+  (apply #'concatenate '(vector (unsigned-byte 8)) bvs))
 
 ;;; UTF-8 (R7RS: utf8->string, string->utf8)
 

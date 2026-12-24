@@ -565,7 +565,8 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
 
 ;; REALP is part of ANSI Common Lisp (CLtL II); only define it ourselves
 ;; on implementations that predate the standard.
-#-ansi-cl
+;; (Evergreen has it, but not the feature that says so.)
+#-(or ansi-cl common-lisp)
 (defun realp (obj)
   (and (numberp obj)
        (not (complexp obj))))

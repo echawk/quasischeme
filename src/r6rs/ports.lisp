@@ -626,7 +626,7 @@
 	  for b = (read-byte port nil :eof)
 	  until (eq b :eof)
 	  do (push b out))
-    (coerce (nreverse out) 'octets)))
+    (coerce (nreverse out) '(vector (unsigned-byte 8)))))
 
 (defprim "get-bytevector-n" (port count)
   (check-binary-in "get-bytevector-n" port)

@@ -743,6 +743,7 @@ r7rs-benchmarks; suites at the baseline on SBCL, ECL and CCL; CI green.
 | QSM-3.9 | Spike: Clasp | Install Clasp 2.7 (or later) in the container or locally (verify how), try loading, and report. | report |
 | QSM-3.10 | Remaining host-specific pieces | `disable-float-traps`, listing the environment, the standard binary ports, and the CLI's interrupts work on ECL and CCL (ROADMAP §7 "Portability"). | tests per piece |
 | QSM-3.11 | Try four more Lisps | Say of Miser, Miricl, Evergreen and emacs-cl how far quasischeme loads and what passes; portable fixes are kept. | docs/portability.md |
+| QSM-3.12 | Try Evergreen | The same for Evergreen, whose three Rust crates the human approved. | docs/portability.md |
 
 **Gate 3 demo:** R5RS, R6RS, R7RS, reports and continuation suites pass
 on SBCL, ECL and CCL locally and in the CI matrix; the portability

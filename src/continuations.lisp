@@ -4350,7 +4350,7 @@ compiled on its own)."
   ;; analysis takes it as safe when the arguments in POSITIONS are
   ;; (SAFE-PRIMITIVE-CALL-P)
   (defhost "%parametric-call" (positions f &rest args) (progn positions (apply f args)))
-  (setf (compiler-macro-function (location (sym "%parametric-call")))
+  (set-compiler-macro (location (sym "%parametric-call"))
 	(lambda (form env)
 	  (declare (ignore env))
 	  (if (and (not (eq (car form) 'funcall)) (cddr form))
@@ -4359,14 +4359,14 @@ compiled on its own)."
   ;; (%safe-procedure x): X, a procedure a guard found safe (the analysis
   ;; takes it so: SAFE-PROCEDURE-P)
   (defhost "%safe-procedure" (x) x)
-  (setf (compiler-macro-function (location (sym "%safe-procedure")))
+  (set-compiler-macro (location (sym "%safe-procedure"))
 	(lambda (form env) (declare (ignore env)) (if (and (not (eq (car form) 'funcall)) (= (length form) 2)) (cadr form) form)))
   (defhost "%note-frameless" (w f nargs) (setf (gethash w *frameless-entries*) (cons f nargs)) w)
   ;; (%note-safe-code lambda): its closure, its code noted safe the
   ;; first time (MARK-SAFE-LAMBDAS); (%runtime-safe-procedure-p x): a
   ;; parametric procedure's W's test
   (defhost "%note-safe-code" (f) (note-safe-code f))
-  (setf (compiler-macro-function (location (sym "%note-safe-code")))
+  (set-compiler-macro (location (sym "%note-safe-code"))
 	(lambda (form env)
 	  (declare (ignore env))
 	  (if (and (not (eq (car form) 'funcall)) (= (length form) 2))

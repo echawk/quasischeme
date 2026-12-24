@@ -121,9 +121,10 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-3.6 | Spike: Chez, Guile and Racket modes on ECL and CCL | QSM-3.3, QSM-3.4 | todo | |
 | QSM-3.7 | CI matrix with full suites | QSM-3.3, QSM-3.4 | todo | |
 | QSM-3.8 | Spike: ABCL | QSM-3.1 | done | With QSM-3.1: docs/portability.md has the results |
-| QSM-3.9 | Spike: Clasp | QSM-3.1 | todo | Clasp is not installed |
+| QSM-3.9 | Spike: Clasp | QSM-3.1 | todo | Skipped for now by the human's word of 2026-12-24: LLVM and some seventy projects to install |
 | QSM-3.10 | Remaining host-specific pieces | QSM-3.1 | todo | |
-| QSM-3.11 | Try four more Lisps | QSM-3.1 | done | Miser, Miricl and emacs-cl run it: docs/portability.md. Evergreen not built: installing what it lists needs approval |
+| QSM-3.11 | Try four more Lisps | QSM-3.1 | done | Miser, Miricl and emacs-cl run it: docs/portability.md. Evergreen: QSM-3.12 |
+| QSM-3.12 | Try Evergreen | QSM-3.11 | done | Runs, with its own `loop` mended: docs/portability.md. The human's yes to its three crates, 2026-12-24 |
 | GATE-3 | Milestone 3 gate | QSM-3.1–QSM-3.10 | todo | From this gate on, full suites on ECL and CCL |
 
 ## Milestone 4 — Guile and libguile (Track G)
