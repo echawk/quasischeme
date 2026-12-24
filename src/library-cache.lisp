@@ -545,6 +545,10 @@ is too; each has the LOCALLY's DECLARATIONS."
 	`(lambda () (call-with-continuation-base (lambda () ,body)))
 	`(lambda () ,body))))
 
+(defvar *library-code* nil "The form COMPILE-FILE is compiling, for LIBRARY-CODE.")
+
+(defmacro library-code () *library-code*)
+
 (defun write-compiled-library (key text data visit invoke &optional safe-locations captureless inlines)
   "Compile a library into its fasl and load it: what it registers, or
 NIL if that didn't work.  SAFE-LOCATIONS are its exports' locations
@@ -557,7 +561,7 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 	 (temp-fasl (make-pathname :name temp :type "fasl" :defaults fasl)))
     (prog1
 	(handler-case
-	    (let ((code (dumpable-gensyms `(progn
+	    (let ((*library-code* (dumpable-gensyms `(progn
 			   ,@(and safe-locations `((note-safe-locations ',safe-locations)))
 			   ,@(and captureless `((note-captureless-locations ',captureless)))
 			   ,@(and inlines `((set-library-inlines ',inlines)))
@@ -567,13 +571,8 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 			    ',text ,@(mapcar (lambda (x) `',x) data) ,visit ,invoke)))))
 	      (ensure-directories-exist lisp)
 	      (with-open-file (out lisp :direction :output :if-exists :supersede)
-		(with-standard-io-syntax
-		  (let ((*package* (find-package "SCHEME"))
-			(*print-circle* t)
-			(*print-readably* t))
-		    (format out ";;; ~A, compiled by Quasischeme.~%" (second data))
-		    (print `(in-package "SCHEME") out)
-		    (print (printable-nans code) out))))
+		;; the code itself isn't printed and read back
+		(format out ";;; Compiled by Quasischeme.~%(cl:in-package \"SCHEME\")~%(quasischeme-psyntax::library-code)~%"))
 	      (handler-bind ((warning #'muffle-warning))
 		(with-standard-io-syntax
 		  (let ((*package* (find-package "SCHEME"))

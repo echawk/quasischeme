@@ -833,7 +833,8 @@ program tests; CI green on the host matrix.
 | QSM-6.10 | Racket's collections come compiled | An installation holds the compiled code of `racket`, `typed/racket` and `math/base`, so that a program's first run compiles only itself. | `bench/real-world/run.py run racket-chess` |
 | QSM-6.11 | Typed Racket's checker faster | Profile the compiling of `math/base` (Racket: 24 s; here 22 min) and fix its three largest costs. | `bench/real-world/run.py run pie` |
 | QSM-6.12 | Every NaN `eqv?` to every other | `(eqv? (/ 0. 0.) +nan.0)` is `#t`, as in Chez, Guile and Racket; also in `equal?`, `memv`, `case` and hash tables. | `bench/real-world/run.py run sicp`; the r6rs suite |
-| QSM-6.13 | A library's first compilation, cheaper | Compiling Nanopass and its tests into the library cache takes 53 s, 31 of them in SBCL's `compile-file`; half that, with the same code. | `bench/real-world/run.py run nanopass`, with an empty cache |
+| QSM-6.13 | A library's first compilation, cheaper | `compile-file` is given the library's code from memory, and debug information isn't compressed. Nanopass and its tests: 46 s into an empty cache, from 53. The half asked for would need less code: its largest library is 23 MB of Lisp. | `bench/real-world/run.py run nanopass`, with an empty cache |
+| QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | `(srfi srfi-1)`'s C half (`length+`, `concatenate`, `count` ...) is there for Guile 3.0.9 and before; `simplex` in Guile mode takes what it did before QSM-0.48. | `contrib/cli/test.sh`; `bench/r7rs-benchmarks` |
 
 **Gate 6 demo:** SRFI 272's test passes, the audit table is complete,
 corpus numbers are against the baseline; CI green on the host matrix.
