@@ -21,6 +21,14 @@
 much faster than fork for a process of a large heap, a few ms rather
 than a few hundred.")
 
+(defun spawn-options ()
+  "RUN-PROGRAM's arguments for posix_spawn.  The environment is given:
+without it SBCL's posix_spawn starts the process with none (gcc then can't
+find its own cc1)."
+  #+sbcl (list* :environment (sb-ext:posix-environ)
+		(and *posix-spawn-p* '(:use-posix-spawn t)))
+  #-sbcl '())
+
 (defprim "chez:system" (command)
   ;; sh -c, its standard streams the process's own, written after what
   ;; is already ours
@@ -28,7 +36,7 @@ than a few hundred.")
   #+sbcl (sb-ext:process-exit-code
 	  (apply #'sb-ext:run-program "/bin/sh" (list "-c" command)
 		 :input t :output t :error t :wait t
-		 (and *posix-spawn-p* '(:use-posix-spawn t))))
+		 (spawn-options)))
   #-sbcl (nth-value 2 (uiop:run-program (list "/bin/sh" "-c" command)
 					:input :interactive :output :interactive
 					:error-output :interactive :ignore-error-status t)))
@@ -55,7 +63,7 @@ than a few hundred.")
   ;; Values: the process's standard input, output and error, and its id
   (let* ((process #+sbcl (apply #'sb-ext:run-program "/bin/sh" (list "-c" command)
 				:input :stream :output :stream :error :stream :wait nil
-				(and *posix-spawn-p* '(:use-posix-spawn t)))
+				(spawn-options))
 		  #-sbcl (uiop:launch-program (list "/bin/sh" "-c" command)
 					      :input :stream :output :stream :error-output :stream
 					      :element-type '(unsigned-byte 8)))

@@ -410,6 +410,14 @@ done
 # iconv's spellings of encodings that SBCL names otherwise
 check "guile: Shift-JIS" "(97 130 160) 97,12354,98" $PS --guile -c '(use-modules (ice-9 iconv) (rnrs bytevectors)) (display (bytevector->u8-list (string->bytevector (string #\a (integer->char #x3042)) "SHIFT-JIS"))) (display " ") (display (string-join (map (lambda (c) (number->string (char->integer c))) (string->list (bytevector->string (u8-list->bytevector (list 97 130 160 98)) "SHIFT-JIS"))) ","))'
 
+# a process that Chez's system or process starts has our environment
+echo '(system "echo $CLI_TEST_VAR") (let ([p (process "echo $CLI_TEST_VAR")]) (display (get-line (car p))))' > $tmp/env.ss
+check "chez: system's environment" "here
+here" env CLI_TEST_VAR=here $PS --chez --script $tmp/env.ss
+
+# display of a GOOPS instance is display's generic, not write's
+check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
+
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it
 cat > $tmp/space.rkt <<'S'

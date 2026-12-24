@@ -414,12 +414,14 @@ fields, all given) made directly, another's by MAKE-STRUCT*."
   "GOOPS's write generic, once (oop goops) is loaded: GOOPS instances,
 classes among them, are printed with it.")
 
-(defun print-struct (s stream)
+(defvar *goops-display* nil "Likewise display's, which they are displayed with.")
+
+(defun print-struct (s stream &optional display)
   (let ((printer (struct-printer s)))
     (cond (printer (funcall printer s stream))
 	  ((and *goops-write*
 		(logtest (vtable-flags (struct-vtable-of s)) 512)) ; vtable-flag-goops-class
-	   (funcall *goops-write* s stream))
+	   (funcall (if display *goops-display* *goops-write*) s stream))
 	  ((vtable-p s)
 	   (let ((name (svref (gstruct-slots s) +vtable-index-name+)))
 	     (format stream "#<vtable:~A ~A>"
