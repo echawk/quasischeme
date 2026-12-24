@@ -546,12 +546,66 @@ thread's own binding, or check that it has a value, at each use."
        (or (not (consp obj))
 	   closures-might-be-conses-p)))
 
+;;; A procedure compiled when it's first called (HOST-EVAL,
+;;; src/psyntax.lisp): an object that is a function, and stays the
+;;; procedure's identity.  Its own function compiles the procedure and goes
+;;; on in it; then it is the compiled one, and so are the functions of the
+;;; symbols whose value it is, which calls of a top-level variable go
+;;; through.
+
+#+(or sbcl ccl abcl)
+(progn
+(defclass pending-procedure (#+sbcl sb-mop:funcallable-standard-object
+			     #+ccl ccl:funcallable-standard-object
+			     #+abcl mop:funcallable-standard-object)
+  ((compile :initarg :compile :accessor pending-compile) ; a function of the object, giving the procedure
+   (procedure :initform nil :accessor pending-compiled)
+   (symbols :initform '() :accessor pending-symbols))
+  (:metaclass #+sbcl sb-mop:funcallable-standard-class
+              #+ccl ccl:funcallable-standard-class
+              #+abcl mop:funcallable-standard-class))
+
+(defun set-pending-function (pending function)
+  (#+sbcl sb-mop:set-funcallable-instance-function
+   #+ccl ccl:set-funcallable-instance-function
+   #+abcl mop:set-funcallable-instance-function
+   pending function))
+
+(defun make-pending-procedure (compile)
+  (let ((pending (make-instance 'pending-procedure :compile compile)))
+    (set-pending-function pending (lambda (&rest args) (apply (the function (compile-pending pending)) args)))
+    pending))
+
+(declaim (notinline compile-pending))
+(defun compile-pending (pending)
+  "PENDING's procedure, compiled now if it wasn't.  Two threads may both
+compile it: either's will do."
+  (let ((compile (pending-compile pending)))
+    (or (pending-compiled pending)
+	(let ((f (funcall (the function compile) pending)))
+	  (set-pending-function pending f)
+	  (setf (pending-compiled pending) f
+		(pending-compile pending) nil)
+	  (dolist (symbol (pending-symbols pending))
+	    (when (and (fboundp symbol) (eq (symbol-function symbol) pending))
+	      (setf (symbol-function symbol) f)))
+	  f)))))
+
+(defun compiled-procedure (f)
+  "F, or, for a procedure to be compiled when first called, the compiled
+one (compiled now, if it wasn't): what F's lambda list and name are to be
+asked of."
+  #+(or sbcl ccl abcl) (if (typep f 'pending-procedure) (compile-pending f) f)
+  #-(or sbcl ccl abcl) f)
+
 (defun procedure-display-name (f)
   "The name to show procedure F by, a string, or FALSE: a Scheme
 procedure's (a definition's, or psyntax's gensym's source name), a host
 procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
-  (let ((name #+sbcl (ignore-errors (sb-kernel:%fun-name (if (sb-kernel:closurep f) (sb-kernel:%closure-fun f) f)))
-	      #-sbcl (ignore-errors (nth-value 2 (function-lambda-expression f)))))
+  (let ((name #+sbcl (ignore-errors
+			(let ((f (compiled-procedure f)))
+			  (sb-kernel:%fun-name (if (sb-kernel:closurep f) (sb-kernel:%closure-fun f) f))))
+	      #-sbcl (ignore-errors (nth-value 2 (function-lambda-expression (compiled-procedure f))))))
     (when (and (consp name) (member (car name) '(labels flet :racket)) (consp (cdr name)))
       (setq name (cadr name)))
     (or (and name (symbolp name)
@@ -685,6 +739,9 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
 
 (defun set-function-cell (cl-sym value)
   "Set CL-SYM's function to VALUE if it is a procedure, otherwise unbind it."
+  #+(or sbcl ccl abcl)
+  (when (typep value 'pending-procedure)
+    (return-from set-function-cell (really-set-function cl-sym value)))
   (set-function-cell-form cl-sym value))
 
 (defun set!-check (name CL-sym)
@@ -768,7 +825,12 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
   (after-define CL-sym name))
 
 (defun really-set-function (CL-sym value)
-  (cond ((procedurep value)
+  (cond #+(or sbcl ccl abcl)
+	((typep value 'pending-procedure)
+	 ;; its calls go straight to the compiled procedure, once it is
+	 (push CL-sym (pending-symbols value))
+	 (setf (symbol-function CL-sym) (or (pending-compiled value) value)))
+	((procedurep value)
 	 (setf (symbol-function CL-sym) value))
 	(t
 	 (fmakunbound CL-sym))))

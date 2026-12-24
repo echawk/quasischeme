@@ -430,7 +430,7 @@ ESTABLISH again when rebuilt."
 	  do (setq values
 		   (multiple-value-list
 		    (with-resume-frame (frame 'continue-top-level-forms rest)
-		      (eval-compiled-or-interpreted (translate-core form t))))))
+		      (eval-transformed form)))))
     (values-list values)))
 
 (defun continue-top-level-forms (value rest)

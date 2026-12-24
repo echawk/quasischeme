@@ -300,15 +300,20 @@ READ-LINKLET-BUNDLE reads only if it's lowered or written again)."
 				   :imports-known (compiled-linklet-imports-known compiled))))))
   (compiled-linklet-form compiled))
 
+(defun eval-linklet-form (form)
+  "Lambda expression FORM, a linklet's or a part of one, whose procedure
+is called at once: compiled now, not when it's first called."
+  (let ((qsx::*lazy-procedures* nil)) (qsx:host-eval form)))
+
 (defun whole-function (compiled)
   "The instantiation function of COMPILED, not split: from its fasl if
 there is one, else compiled now, into the cache if COMPILED has a key.
 NIL if it has a key and SBCL can't compile it (WHOLE-OR-SPLIT-FUNCTION)."
   (let* ((key (linklet-key compiled))
 	 (fasl (and key (linklet-fasl key))))
-    (cond ((not fasl) (qsx:host-eval (linklet-form compiled)))
+    (cond ((not fasl) (eval-linklet-form (linklet-form compiled)))
 	  ((car (ignore-errors (load-split-fasl fasl 1))))
-	  ((not (compile-into-cache-p)) (qsx:host-eval (linklet-form compiled)))
+	  ((not (compile-into-cache-p)) (eval-linklet-form (linklet-form compiled)))
 	  ((write-fasl-or-mark fasl (list (linklet-form compiled)))
 	   (car (ignore-errors (load-split-fasl fasl 1)))))))
 
@@ -322,7 +327,7 @@ there is one, else compiled now, into the cache if COMPILED has a key."
 	(and fasl (compile-into-cache-p)
 	     (write-fasl-or-mark fasl (cddr (linklet-form compiled)))
 	     (ignore-errors (load-split-fasl fasl n)))
-	(mapcar #'qsx:host-eval (cddr (linklet-form compiled))))))
+	(mapcar #'eval-linklet-form (cddr (linklet-form compiled))))))
 
 ;;; ------------------------------------------------------------------
 ;;; .zo files: write-linklet-bundle-hash and read-linklet-bundle-hash
