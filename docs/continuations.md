@@ -826,8 +826,9 @@ pushes name the copy.
 `lazify-machines` picks the machines. The copy is given the closed-over
 variables' values when a frame is resumed, so one that another procedure
 assigns rules the machine out; the entries stay in it, as they all did
-before. They also stay in code compiled to a file (the library caches),
-where the source would have to be stored and read at each start.
+before. They also stay in the code of compiled libraries, where the source
+would have to be stored: in Racket's that takes a third more room. The code
+of files that Chez programs load has the source, packed (`pack-source`).
 
 A body too long for one Lisp function is cut into chunks, each compiled on
 its own (`%lifted`). A chunk waits for its first call in the same way.

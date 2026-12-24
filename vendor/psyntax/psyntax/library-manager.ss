@@ -22,7 +22,7 @@
   (export imported-label->binding library-subst installed-libraries
     visit-library library-name library-version library-exists?
     find-library-by-name install-library library-spec invoke-library 
-    extend-library-subst! extend-library-env! current-library-expander
+    extend-library-subst! extend-library-env! library-label current-library-expander
     current-library-collection
     ;; QUASISCHEME: exported so the host can set the search path and
     ;; the file-name mapping (see psyntax/main.ss).
@@ -265,8 +265,29 @@
 
   (define extend-library-subst!
     (lambda (lib sym label)
-      (set-library-subst! lib 
-        (cons (cons sym label) (library-subst lib)))))
+      (let ((table (library-label-table lib)))
+        (set-library-subst! lib 
+          (cons (cons sym label) (library-subst lib)))
+        (hashtable-set! (cdr table) sym label)
+        (hashtable-set! label-tables lib (cons (library-subst lib) (cdr table))))))
+
+  ;;; QUASISCHEME: LIB's label for SYM, or #f: what assq finds in its
+  ;;; subst, a list, from a table kept beside it.  A top level that a big
+  ;;; program is loaded at has thousands of names.
+  (define label-tables (make-eq-hashtable))	; library -> (subst . table)
+
+  (define (library-label-table lib)
+    (let ((x (hashtable-ref label-tables lib #f)) (subst (library-subst lib)))
+      (if (and x (eq? (car x) subst))
+          x
+          (let ((table (make-eq-hashtable)))
+            (for-each (lambda (s) (hashtable-set! table (car s) (cdr s))) (reverse subst))
+            (let ((x (cons subst table)))
+              (hashtable-set! label-tables lib x)
+              x)))))
+
+  (define (library-label lib sym)
+    (hashtable-ref (cdr (library-label-table lib)) sym #f))
 
   (define extend-library-env!
     (lambda (lib label binding)

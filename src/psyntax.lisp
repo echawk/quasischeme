@@ -124,11 +124,29 @@ as long as the process runs, as no package lets go of a symbol."
 			 (t x))))
 	  (walk x)))))
 
+(defvar *top-level-locations* (make-hash-table :test 'equal)
+  "How many locations a name has been given at a top level: \"library
+name\" -> count.")
+
+(defun top-level-location-name (name library)
+  "A symbol for NAME's location at the top level of LIBRARY, a library's
+name, whose variables have the same ones in every process."
+  (let* ((key (format nil "~{~A~^ ~} ~A" (mapcar #'princ-to-string library) (qs:scheme-symbol-name name)))
+	 (n (incf (gethash key *top-level-locations* 0))))
+    (intern (format nil "top$~A$~A~@[$~D~]" (qs:scheme-symbol-name name)
+		    (if (equalp (mapcar #'princ-to-string library) '("quasischeme" "chez" "interaction"))
+			""
+			(format nil "~{~A~^-~}" (mapcar #'princ-to-string library)))
+		    (and (> n 1) n))
+	    "SCHEME")))
+
 (defun install-adapter ()
   (defhost "gensym" (&rest args)
     ;; the source name, if one is given, is kept for messages about an
     ;; unbound variable (src/r6rs/conditions.lisp)
-    (let ((symbol (intern (format nil "~A~D" *gensym-prefix* (incf *gensym-count*)) "SCHEME")))
+    (let ((symbol (if (cdr args)
+		      (top-level-location-name (first args) (second args))
+		      (intern (format nil "~A~D" *gensym-prefix* (incf *gensym-count*)) "SCHEME"))))
       (when (and args (symbolp (first args)))
 	(setf (get symbol :source-name) (qs:scheme-symbol-name (first args))))
       symbol))
@@ -997,6 +1015,8 @@ shape KEY (CANONICAL-LAMBDA)."
 		     (cddr key)))))))
 
 (defvar *top-level-self-calls*)		; src/continuations.lisp
+(defvar *code-file*)			; src/code-cache.lisp
+(defvar *library-code*)			; src/library-cache.lisp
 
 ;;; A top-level procedure is compiled when it's first called: most of what
 ;;; a big program loads never is (docs/continuations.md).
@@ -1016,19 +1036,23 @@ says not.  Read once per process.")
       (setq *lazy-procedures* (not (equal (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0"))))
     (and *lazy-procedures* (not *compile-file-truename*) (not (eq (evaluator) :interpret)))))
 
-(defun lazy-procedure (transformed)
+(defun lazy-procedure (transformed &optional form)
   "The procedure of the core form that TRANSFORMED, called when it's first
 needed, returns, whose free variables are top-level ones: an object that's
-compiled then."
+compiled then.  FORM is what it was transformed from, if its compiled code
+may be kept (*CODE-FILE*, src/code-cache.lisp)."
   #-(or sbcl ccl abcl) (error "Not here: ~S" transformed)
   #+(or sbcl ccl abcl)
-  (let ((host *host*) (full *full-continuations*))
+  (let ((host *host*) (full *full-continuations*) (code-file (and form *code-file*)))
     (qs::make-pending-procedure
      (lambda (procedure)
        (let ((*host* host) (*full-continuations* full))
 	 (flet ((evaluate ()
-		  (eval-compiled-or-interpreted
-		   (with-identity (translate-core (funcall transformed) t) procedure))))
+		  (if code-file
+		      (call-with-kept-code form code-file procedure
+					   (lambda () (translate-core (funcall transformed) t)))
+		      (eval-compiled-or-interpreted
+		       (with-identity (translate-core (funcall transformed) t) `',procedure)))))
 	   (handler-bind ((warning #'muffle-warning))
 	     (if full (call-with-full-policy #'evaluate) (evaluate)))))))))
 
@@ -1040,7 +1064,8 @@ called (LAZY-PROCEDURES-P)."
       (let ((self-calls *top-level-self-calls*))
 	(lazy-procedure (lambda ()
 			  (let ((*top-level-self-calls* self-calls))
-			    (if *full-continuations* (transform-top-level form) (open-top-level form))))))
+			    (if *full-continuations* (transform-top-level form) (open-top-level form))))
+			form))
       (host-eval-1 form)))
 
 (defun with-identity (lisp procedure)
@@ -1056,7 +1081,7 @@ identity, which a guarded definition compares its variable's value with
 	     (walk (x)
 	       (cond ((or (atom x) (eq (car x) 'quote)) x)
 		     ((and (eq (car x) note) (equal (second x) `(function ,w))) (second x))
-		     ((equal x `(function ,w)) `(the function ',procedure))
+		     ((equal x `(function ,w)) `(the function ,procedure))
 		     (t (let ((a (walk (car x))) (d (walk (cdr x))))
 			  (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d)))))))
       (find-note lisp)
@@ -1270,6 +1295,10 @@ if SBCL's compiler fails on it."
 style warnings about the generated code (an unknown arity, say) are
 about psyntax's output, not the user's program, so they're muffled."
   (handler-bind ((warning #'muffle-warning))
+    (when (and *code-file*
+	       ;; a library's body, of many forms, has a cache of its own
+	       (not (and (consp form) (symbolp (car form)) (string= (symbol-name (car form)) "BEGIN"))))
+      (return-from host-eval-1 (host-eval-kept form)))
     (if *full-continuations*
 	(let ((form (transform-top-level form)))
 	  (call-with-full-policy
@@ -1297,6 +1326,24 @@ about psyntax's output, not the user's program, so they're muffled."
 				      (eval-transformed (pop forms)))))))
 		(values-list values))
 	      (eval-transformed form))))))
+
+(defun host-eval-kept (form)
+  "HOST-EVAL-1 of FORM, a form of the file *CODE-FILE*, whose compiled code
+is looked up there and kept there."
+  (let ((file *code-file*))
+    (flet ((evaluate ()
+	     (call-with-kept-code
+	      form file nil
+	      (lambda ()
+		(let ((new (if *full-continuations* (transform-top-level form) (open-top-level form))))
+		  (cond ((or (direct-definition-p new)
+			     (and (consp new) (symbolp (car new)) (string= (symbol-name (car new)) "BEGIN")))
+			 ;; several forms, or none to compile
+			 (values nil (multiple-value-list (let ((*code-file* nil)) (host-eval-1 form)))))
+			(t (translate-core new t))))))))
+      (if *full-continuations*
+	  (call-with-full-policy (lambda () (call-with-continuation-base #'evaluate)))
+	  (evaluate)))))
 
 (defun direct-definition-p (form)
   "Whether top-level core FORM, ready to be translated, defines or assigns
@@ -2170,6 +2217,8 @@ could be one of its procedures.")
 
 (defun definition-name (form)
   "NAME, if FORM is (define (NAME . formals) ...) or (define NAME (lambda ...))."
+  ;; a file's forms are annotated with their source in the Chez mode
+  (when (qs::annotation-p form) (setq form (qs::annotation-stripped form)))
   (flet ((named (x name) (and (symbolp x) x (string= (qs:scheme-symbol-name x) name))))
     (and (consp form) (named (car form) "define") (consp (cdr form))
 	 (let ((target (cadr form)))

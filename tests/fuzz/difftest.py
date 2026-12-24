@@ -70,6 +70,10 @@ CONFIGS = {
     # collections every 256 KB: what goes wrong across one (a store
     # without its card mark) shows
     "gc-stress": ([], {"QUASISCHEME_NURSERY": "256"}),
+    # the program as a Chez script; and run again, by the machine code kept
+    # from the first time (src/code-cache.lisp)
+    "chez-mode": (["--chez", "--script"], {"QUASISCHEME_LIBRARY_CACHE": "0"}),
+    "chez-kept": (["--chez", "--script"], {}),
     "guile-gc-stress": (["--guile"], {"QUASISCHEME_GUILE_CACHE": "0", "QUASISCHEME_NURSERY": "256"}),
 }
 
@@ -267,6 +271,8 @@ def outputs(forms, configs, timeout, tmpdir, env):
             path = Path(tmpdir) / ("p-" + name + suffix)
             path.write_text(program_text(header, forms), encoding="utf-8")
             paths[header] = path
+        if name == "chez-kept":
+            run([*command, paths[header]], timeout, dict(env, **extra))
         results[name] = run([*command, paths[header]], timeout, dict(env, **extra))
     return results
 
@@ -313,7 +319,8 @@ def main():
             oracle_names.append(name)
         elif name in CONFIGS:
             args, extra = CONFIGS[name]
-            configs[name] = ([QS, *args], extra, R7RS_HEADER)
+            header = ORACLES["chez"][2] if "--chez" in args else R7RS_HEADER
+            configs[name] = ([QS, *args], extra, header)
         else:
             ap.error(f"unknown configuration {name!r}")
     if configs and not os.access(QS, os.X_OK):

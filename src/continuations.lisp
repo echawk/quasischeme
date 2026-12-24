@@ -1357,11 +1357,70 @@ QUASISCHEME_LAZY_RESUMPTION=0 says not.  Read once per process.")
     (setq *lazy-resumption* (not (equal (uiop:getenv "QUASISCHEME_LAZY_RESUMPTION") "0"))))
   *lazy-resumption*)
 
-(defstruct lazy-machine
+(defstruct (lazy-machine (:constructor make-lazy-machine (&key source procedures))
+			 (:constructor packed-lazy-machine (atoms codes)))
   "A machine's whole copy: FUNCTION, once SOURCE, a lambda expression, is
 compiled, and before that NIL.  In SOURCE, PROCEDURES are to be called
-through variables (CALL-THROUGH-VARIABLES)."
-  (function nil) source (procedures '()))
+through variables (CALL-THROUGH-VARIABLES).  In a compiled file they are,
+and SOURCE is packed: ATOMS and CODES (PACK-SOURCE)."
+  (function nil) source (procedures '()) (atoms nil) (codes nil))
+
+(defvar *pack-resumptions* nil
+  "True while a file is compiled in which machines are to be compiled when
+first resumed, as in memory: the code of a loaded file (src/code-cache.lisp).
+A compiled library has them compiled: packed, they take more room, by a
+third in Racket's (notes/QSM-6.13.md).")
+
+;;; Source kept in a compiled file: the atoms in it, each once, and bytes
+;;; that say how it's made of them.  Loaded with the file, it's two
+;;; vectors, not a list a cons at a time.  The file's loader keeps what's
+;;; the same object in it so (a constant that the procedure and its copy
+;;; share, an uninterned variable).
+
+(defun pack-source (form)
+  "FORM as a vector of its atoms and one of bytes, FORM in prefix order: 0
+for NIL, 1 for a cons, whose car and cdr follow, and N + 2 for atom N, in
+base 128, all but the last digit with 128 added."
+  (let ((atoms (make-array 64 :adjustable t :fill-pointer 0))
+	(numbers (make-hash-table :test 'eql))
+	(codes (make-array 256 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0)))
+    (flet ((code (n)
+	     (let ((digits (loop collect (ldb (byte 7 0) n) do (setq n (ash n -7)) until (zerop n))))
+	       (loop for (d . more) on (nreverse digits)
+		     do (vector-push-extend (if more (+ d 128) d) codes)))))
+      (labels ((pack (x)
+		 (loop while (consp x)
+		       do (code 1) (pack (car x)) (setq x (cdr x)))
+		 (if (null x)
+		     (code 0)
+		     (code (+ 2 (or (gethash x numbers)
+				    (setf (gethash x numbers) (vector-push-extend x atoms))))))))
+	(pack form)))
+    (values (coerce atoms 'simple-vector) (coerce codes '(simple-array (unsigned-byte 8) (*))))))
+
+(defun unpack-source (atoms codes)
+  "The form PACK-SOURCE packed."
+  (declare (type simple-vector atoms) (type (simple-array (unsigned-byte 8) (*)) codes))
+  (let ((i 0))
+    (declare (fixnum i))
+    (labels ((code ()
+	       (let ((n 0))
+		 (declare (fixnum n))
+		 (loop (let ((b (aref codes i)))
+			 (incf i)
+			 (setq n (+ (ash n 7) (logand b 127)))
+			 (when (< b 128) (return n))))))
+	     (unpack (n)
+	       (cond ((= n 0) nil)
+		     ((= n 1)
+		      (let* ((head (list (unpack (code)))) (tail head))
+			(loop (let ((n (code)))
+				(if (= n 1)
+				    (setf (cdr tail) (list (unpack (code))) tail (cdr tail))
+				    (return (setf (cdr tail) (unpack n))))))
+			head))
+		     (t (svref atoms (- n 2))))))
+      (unpack (code)))))
 
 ;;; What the forms around one say to its macros, as local symbol macros:
 ;;; SBCL compiles a MACROLET's functions, a third of the time a small form
@@ -1387,12 +1446,12 @@ a label, a %resume and a %go for each."
   "The body of a machine, the last of FREE-AND-BODY, whose other forms are
 the variables it closes over, or #'NAME for a procedure bound around it.
 MACHINE is '(name parameter ...).  In a file being compiled, the body
-itself: the source would have to be kept in the file."
+itself, unless *PACK-RESUMPTIONS*."
   (let ((free (butlast free-and-body))
 	(body (car (last free-and-body)))
 	(name (car (second machine)))
 	(parameters (cdr (second machine))))
-    (if (or (not (lazy-resumption-p)) *compile-file-truename*
+    (if (or (not (lazy-resumption-p)) (and *compile-file-truename* (not *pack-resumptions*))
 	    (notevery #'symbolp (list entry resumption))
 	    (notevery (lambda (x) (or (symbolp x) (function-name-form-p x))) free))
 	body
@@ -1408,10 +1467,18 @@ itself: the source would have to be kept in the file."
 					    (declare (ignorable ,@parameters))
 					    ,body))
 				   (,name ,entry ,resumption ,@(mapcar (constantly nil) parameters)))))))
-	  `(if (eql ,entry 0)
-	       (symbol-macrolet ((%lazy-entry ,entry)) ,body)
-	       (funcall (the function (or (lazy-machine-function ',lazy) (force-machine ',lazy)))
-			,entry ,resumption ,@free))))))
+	  (flet ((resumed (lazy)
+		   `(funcall (the function (or (lazy-machine-function ,lazy) (force-machine ,lazy)))
+			     ,entry ,resumption ,@free)))
+	    `(if (eql ,entry 0)
+		 (symbol-macrolet ((%lazy-entry ,entry)) ,body)
+		 ,(if *compile-file-truename*
+		      (multiple-value-bind (atoms codes)
+			  (pack-source (call-through-variables (lazy-machine-source lazy) procedures))
+			(let ((variable (gensym "LAZY")))
+			  `(let ((,variable (load-time-value (packed-lazy-machine ',atoms ',codes) t)))
+			     ,(resumed variable))))
+		      (resumed `',lazy))))))))
 
 (defun function-name-form-p (x)
   "Whether X is #'NAME."
@@ -1441,13 +1508,15 @@ The names are unique ones, bound nowhere in FORM."
 (defun force-machine (lazy)
   "LAZY's function, compiled.  Two threads may both compile it: either's
 will do.  Its source isn't kept."
-  (let ((source (lazy-machine-source lazy)))
+  (let ((source (lazy-machine-source lazy)) (atoms (lazy-machine-atoms lazy)) (codes (lazy-machine-codes lazy)))
     (or (lazy-machine-function lazy)
 	(prog1 (setf (lazy-machine-function lazy)
 		     (call-with-full-policy
 		      (lambda ()
-			(compile-lifted (call-through-variables source (lazy-machine-procedures lazy))))))
-	  (setf (lazy-machine-source lazy) nil)))))
+			(compile-lifted (if source
+					    (call-through-variables source (lazy-machine-procedures lazy))
+					    (unpack-source atoms codes))))))
+	  (setf (lazy-machine-source lazy) nil (lazy-machine-atoms lazy) nil (lazy-machine-codes lazy) nil)))))
 
 (defmacro %return (x) `(return-from %machine ,x))
 
