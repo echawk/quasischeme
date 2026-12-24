@@ -195,6 +195,8 @@ lower case, as Racket's string-foldcase does)."
       (cond ((eq dest src) (replace dest (subseq src start end) :start1 dest-start))
 	    ((and (simple-vector-p dest) (simple-vector-p src))
 	     (replace (the simple-vector dest) (the simple-vector src) :start1 dest-start :start2 start :end2 end))
+	    ((and (typep dest 'qs::wide-string) (typep src 'qs::wide-string))
+	     (qs::copy-chars dest dest-start src start end))
 	    (t (replace dest src :start1 dest-start :start2 start :end2 end)))
       *void*)))
 
@@ -220,7 +222,7 @@ lower case, as Racket's string-foldcase does)."
   (fill v x)
   *void*)
 
-(defnative "string->list" (s) (:leaf t) (check-string "string->list" s) (coerce s 'list))
+(defnative "string->list" (s) (:leaf t) (check-string "string->list" s) (qs::string-to-list s 0 (length s)))
 (defnative "vector->list" (v) (:leaf t) (check-vector "vector->list" v) (coerce v 'list))
 (defnative "bytes-copy" (b) (:leaf t) (check-octets "bytes-copy" b) (copy-seq b))
 
@@ -1571,9 +1573,23 @@ reads as Racket does."
        (let ((n (length s)) (start (if (and (> (length s) 0) (member (char s 0) '(#\+ #\-))) 1 0)))
 	 (and (> n start) (loop for i from start below n always (char<= #\0 (char s i) #\9))))))
 
+(defvar *decimal-as-inexact-parameter* nil
+  "The reader's read-decimal-as-inexact, once the expander's up
+(INSTALL-FAST-READ).")
+
+(defun plain-decimal (s more)
+  "The number S spells, called as (string->number S . MORE), if it's an
+optional sign and decimal digits, or one with a point or an exponent that
+reads simply, in radix 10 and with nothing else asked; else NIL."
+  (cond ((not (or (null more) (eql (car more) 10))) nil)
+	((decimal-digits-string-p s) (parse-integer s))
+	((and (null (cdr more)) (stringp s) *decimal-as-inexact-parameter*)
+	 (let ((n (qs::parse-plain-decimal s)))
+	   (and n (eq (funcall *decimal-as-inexact-parameter*) qs:true) n)))))
+
 (defnative "string->number" (s &rest more) ()
   ;; the expander's reader calls this for 1.0t0 and the like (extfl.lisp)
-  (cond ((and (or (null more) (eql (car more) 10)) (decimal-digits-string-p s)) (parse-integer s))
+  (cond ((plain-decimal s more))
 	((extflonum-from-string s more))
 	(*expander-string->number* (apply *expander-string->number* s more))
 	(t (let ((radix (if more (car more) 10)))

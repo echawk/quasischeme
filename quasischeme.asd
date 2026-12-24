@@ -50,10 +50,12 @@
      (:file "sbcl-compiler")		; SBCL's own compiler, sped up for big code
      (:file "pack")
      (:file "spack" :depends-on ("pack"))
-     (:file "core" :depends-on ("pack"))
+     (:file "char-ports" :depends-on ("pack"))
+     (:file "core" :depends-on ("pack" "char-ports"))
      (:file "numbers" :depends-on ("core"))
+     (:file "strings" :depends-on ("core"))
      (pso-file "closed" :depends-on ("spack" "core" "numbers"))
-     (:file "rts" :depends-on ("pack" "spack" "core" "numbers"))
+     (:file "rts" :depends-on ("pack" "spack" "core" "numbers" "strings"))
      (:file "readwrite" :depends-on ("pack" "core"))
      (:file "quasi" :depends-on ("pack" "core"))	; SRFIs 107, 108, 109
      #+(or) (pso-file "read" :depends-on ("spack" "core"))

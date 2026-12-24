@@ -64,6 +64,7 @@
 (defun gport-p (x) (typep x 'gport))
 
 (setq *gport-class* (find-class 'gport))
+(sb-mop:finalize-inheritance *gport-class*) ; its layout, for DIRECT-GPORT-P
 
 (defun make-port-buffer (size position)
   (vector (make-octets size) 0 0 qs:false position))
@@ -387,16 +388,39 @@ there is one, at the start; big-endian otherwise."
     (sb-mop:slot-definition-location
      (find name (sb-mop:class-slots class) :key #'sb-mop:slot-definition-name))))
 
+(defmacro direct-gport-p (x)
+  "Is X, a variable, a gport?  By its layout: gport has no subclasses, and
+CLASS-OF, a full call, was a third of reading characters."
+  `(and (sb-kernel:%instancep ,x)
+	(eq (sb-kernel:%instance-layout ,x)
+	    (load-time-value (sb-kernel:%instance-layout (sb-mop:class-prototype (find-class 'gport))) t))))
+
 (defmacro gslot (port name)
   "PORT's slot NAME, read at its place (gport has no subclasses): the
 per-character paths' slot reads, without PCL's."
   `(sb-mop:standard-instance-access ,port (load-time-value (gport-slot-location ',name) t)))
 
+(declaim (inline track-position))
+(defun track-position (position char)
+  "POSITION, a port's (line . column), past CHAR."
+  (let ((column (cdr (the cons position))))
+    ;; an ordinary character, first
+    (when (and (<= 32 (char-code char)) (typep column '(integer 0 #.(1- most-positive-fixnum))))
+      (setf (cdr position) (1+ column))
+      (return-from track-position)))
+  (case char
+    (#\Newline (incf (car position)) (setf (cdr position) 0))
+    (#\Tab (setf (cdr position) (* 8 (1+ (floor (cdr position) 8)))))
+    (#\Backspace (when (plusp (cdr position)) (decf (cdr position))))
+    (#\Return (setf (cdr position) 0))
+    (#\Bel)				; the bell takes no column, as in Guile
+    (t (incf (cdr position)))))
+
 (defun buffered-ascii-line (port)
   "The rest of PORT's line, without its newline, which is consumed, if all
 of it is ASCII in PORT's read buffer and PORT a UTF-8 port past its start;
 else NIL (%read-line's common case: no character at a time)."
-  (when (and (eq (class-of port) (load-time-value (find-class 'gport) t))
+  (when (and (direct-gport-p port)
 	     (eq (gslot port codec) :utf-8) (gslot port bom-state))
     (let* ((rb (gslot port rbuffer))
 	   (buf (svref rb 0))
@@ -415,11 +439,12 @@ else NIL (%read-line's common case: no character at a time)."
 	    (setf (cdr position) 0)
 	    s))))))
 
+(declaim (inline buffered-ascii-char))
 (defun buffered-ascii-char (port)
   "PORT's next character, consumed, if it is an ASCII byte in its read
 buffer and PORT a UTF-8 port past its start (its byte-order mark looked
 for); else NIL (read-char asks this per character)."
-  (when (and (eq (class-of port) (load-time-value (find-class 'gport) t))
+  (when (and (direct-gport-p port)
 	     (eq (gslot port codec) :utf-8) (gslot port bom-state))
     (let* ((rb (gslot port rbuffer))
 	   (rpos (svref rb 1)))
@@ -433,7 +458,7 @@ for); else NIL (read-char asks this per character)."
 (defun buffered-ascii-peek (port)
   "As BUFFERED-ASCII-CHAR, the character not consumed (peek-char, and the
 reader's look ahead)."
-  (when (and (eq (class-of port) (load-time-value (find-class 'gport) t))
+  (when (and (direct-gport-p port)
 	     (eq (gslot port codec) :utf-8) (gslot port bom-state))
     (let* ((rb (gslot port rbuffer))
 	   (rpos (svref rb 1)))
@@ -448,7 +473,7 @@ reader's look ahead)."
 UTF-8 output port with room there and no buffered input, its line and
 column kept: true if so (write-char, per character)."
   (let ((code (char-code char)))
-    (when (and (< code 128) (eq (class-of port) (load-time-value (find-class 'gport) t))
+    (when (and (< code 128) (direct-gport-p port)
 	       (eq (gslot port codec) :utf-8) (gslot port open)
 	       (gslot port output) (gslot port registered))
       (let ((buffering (gslot port buffering))
@@ -567,19 +592,9 @@ conversion strategy says."
 		(t (call-throw (ssym "encoding-error")
 			       (list "scm_putc" "conversion to port encoding failed" +eilseq+ port char))))))))
 
-(defun track-position (position char)
-  "POSITION, a port's (line . column), past CHAR."
-  (case char
-    (#\Newline (incf (car position)) (setf (cdr position) 0))
-    (#\Tab (setf (cdr position) (* 8 (1+ (floor (cdr position) 8)))))
-    (#\Backspace (when (plusp (cdr position)) (decf (cdr position))))
-    (#\Return (setf (cdr position) 0))
-    (#\Bel)				; the bell takes no column, as in Guile
-    (t (incf (cdr position)))))
-
 (defun track-char (port char)
   "PORT's line and column past CHAR."
-  (track-position (svref (if (eq (class-of port) (load-time-value (find-class 'gport) t))
+  (track-position (svref (if (direct-gport-p port)
 			     (gslot port rbuffer)
 			     (port-rbuffer port))
 			 4)
@@ -610,7 +625,7 @@ mark, as Guile writes."
 ASCII or newlines and PORT an open, buffered UTF-8 output port with room
 there and no buffered input, its line and column kept: true if so."
   (when (and (simple-string-p string)
-	     (eq (class-of port) (load-time-value (find-class 'gport) t))
+	     (direct-gport-p port)
 	     (eq (gslot port codec) :utf-8) (gslot port open)
 	     (gslot port output) (gslot port registered)
 	     (not (eq (gslot port buffering) :none)))
@@ -848,7 +863,9 @@ there and no buffered input, its line and column kept: true if so."
 
 (defun open-input-string* (string)
   (unless (stringp string) (wrong-type "open-input-string" 1 string))
-  (let ((p (memory-port (sb-ext:string-to-octets string :external-format :utf-8) :input t)))
+  (let ((p (memory-port (or (qs::ascii-octets string 0 (length string))
+			    (sb-ext:string-to-octets string :external-format :utf-8))
+			:input t)))
     (setf (memory-string-p (port-data p)) t)
     p))
 
@@ -868,7 +885,8 @@ there and no buffered input, its line and column kept: true if so."
     (wrong-type "get-output-string" 1 port))
   (let ((octets (memory-contents port)))
     (if (string= (port-encoding-name port) "UTF-8")
-	(sb-ext:octets-to-string octets :external-format (list :utf-8 :replacement (code-char #xfffd)))
+	(or (qs::ascii-octets-string octets 0 (length octets))
+	    (sb-ext:octets-to-string octets :external-format (list :utf-8 :replacement (code-char #xfffd))))
 	;; decode as the port does
 	(let ((in (memory-port octets :input t :encoding (port-encoding-name port))))
 	  (with-output-to-string (s)
@@ -1109,10 +1127,12 @@ reader reads): what it peeked at and didn't take goes back to STREAM."
 
 (defun ->port (x who &optional (pos 1))
   "X as a port: a port, or a Lisp stream wrapped as one."
-  (cond ((gport-p x) x)
+  (cond ((direct-gport-p x) x)
+	((gport-p x) x)
 	((streamp x) (stream-port x))
 	(t (wrong-type who pos x))))
 
+(declaim (inline in-port out-port))
 (defun in-port (p who) (->port (if (null p) *standard-input* p) who))
 (defun out-port (p who) (->port (if (null p) *standard-output* p) who))
 
@@ -1125,11 +1145,12 @@ reader reads): what it peeked at and didn't take goes back to STREAM."
 	  (t "w"))))
 
 (defun read-char* (&optional port)
-  (let* ((p (in-port port "read-char")) (c (port-read-char p)))
+  (let* ((p (in-port port "read-char")) (c (or (buffered-ascii-char p) (port-read-char p))))
     (if (eq c :eof) qs:eof-object (progn (track-char p c) c))))
 
 (defun peek-char* (&optional port)
-  (let ((c (trivial-gray-streams:stream-peek-char (in-port port "peek-char"))))
+  (let* ((p (in-port port "peek-char"))
+	 (c (or (buffered-ascii-peek p) (trivial-gray-streams:stream-peek-char p))))
     (if (eq c :eof) qs:eof-object c)))
 
 (defun unread-string* (string &optional port)

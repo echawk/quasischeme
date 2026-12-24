@@ -80,8 +80,13 @@ dependencies on the board.
    will also get significantly faster": so each goes in the core passes
    (src/cp0.lisp and after), which every mode's code goes through, where
    there's a choice, and is timed in those modes too. Deep recursion is
-   back: "Yes, bring it back". Tail calls on ECL and ABCL (QSM-3.2) come
-   after this.
+   back: "Yes, bring it back". Then strings: "strings are kindof bad in a
+   lot of iur different benchmark areas (guile for example)". Then floats:
+   "wrt to fft, can we get closer?" The way there is static analysis, not a
+   tracing JIT, which "is missing the mark in some sense"; the aim is "to
+   sit at least closer to hawk than we do chez". Our own working target for
+   that, a proposal, is 0.75 times Chez's time on r7rs-benchmarks, about
+   halfway. Tail calls on ECL and ABCL (QSM-3.2) come after this.
 
 **What's left to improve** ("ensure all of these are on the roadmap",
 2026-12-24). The ratios are times Chez's time on x86-64, December 2026;

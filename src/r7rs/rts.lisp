@@ -115,8 +115,12 @@
 
 (defprim "char-foldcase" (c) (char-downcase c))
 (defprim "string-foldcase" (s) (string-downcase s))
-(defprim "string-upcase" (s) (coerce (string-upcase s) 'simple-string))
-(defprim "string-downcase" (s) (coerce (string-downcase s) 'simple-string))
+(defprim "string-upcase" (s)
+  (or (qs::map-ascii-case s 0 (length (the string s)) t)
+      (coerce (string-upcase s) 'simple-string)))
+(defprim "string-downcase" (s)
+  (or (qs::map-ascii-case s 0 (length (the string s)) nil)
+      (coerce (string-downcase s) 'simple-string)))
 (defprim "digit-value" (c)
   (or (qs::decimal-digit-value c) qs:false))
 
@@ -140,6 +144,35 @@
     (unless (and (integerp start) (integerp end) (<= 0 start end length))
       (scheme-error "~A: bad range ~S..~S for length ~S" who start end length))
     (values start end)))
+
+;;; Strings' copying, filling and lists, of a range (R7RS 6.7)
+
+(defun check-string (who x) (qs::check-string-argument who x))
+
+(defprim "string-copy" (s &optional start end)
+  (check-string "string-copy" s)
+  (multiple-value-bind (start end) (range "string-copy" (length (the string s)) start end)
+    (qs::copy-string s start end)))
+
+(defprim "string-copy!" (to at from &optional start end)
+  (check-string "string-copy!" to)
+  (check-string "string-copy!" from)
+  (multiple-value-bind (start end) (range "string-copy!" (length (the string from)) start end)
+    (unless (and (typep at 'fixnum) (<= 0 at (- (length (the string to)) (- end start))))
+      (scheme-error "string-copy!: ~D characters don't fit at ~S of ~D" (- end start) at (length to)))
+    (qs::move-string to at from start end)
+    qs:unspecific))
+
+(defprim "string-fill!" (s c &optional start end)
+  (check-string "string-fill!" s)
+  (multiple-value-bind (start end) (range "string-fill!" (length (the string s)) start end)
+    (qs::fill-string s c start end)
+    qs:unspecific))
+
+(defprim "string->list" (s &optional start end)
+  (check-string "string->list" s)
+  (multiple-value-bind (start end) (range "string->list" (length (the string s)) start end)
+    (qs::string-to-list s start end)))
 
 (defprim "bytevector?" (x) (bool (typep x 'bytevector)))
 
@@ -228,7 +261,8 @@
   ;; the loops below for each kind of simple string, CHAR not dispatching
   ;; on it per character (string->utf8 took 2.7 times Guile's)
   (typecase string
-    ((simple-array character (*)) (utf8-encode-1 string start end))
+    ((simple-array character (*))
+     (or (qs::ascii-octets string start end) (utf8-encode-1 string start end)))
     (simple-base-string (utf8-encode-1 string start end))
     (t (utf8-encode-1 string start end))))
 
@@ -272,7 +306,7 @@
   (declare (type bytevector bv) (fixnum start end))
   ;; a simple bytevector's loop with AREF not dispatching per byte
   (if (typep bv '(simple-array (unsigned-byte 8) (*)))
-      (utf8-decode-1 bv start end)
+      (or (qs::ascii-octets-string bv start end) (utf8-decode-1 bv start end))
       (utf8-decode-1 bv start end)))
 
 (defprim "string->utf8" (s &optional start end)
@@ -588,7 +622,7 @@ the context when a continuation captured in THUNK is re-entered.")
 
 (defprim "write-string" (s &optional (port *standard-output*) start end)
   (multiple-value-bind (start end) (range "write-string" (length s) start end)
-    (write-string s port :start start :end end)
+    (qs::put-string s port start end)
     qs:unspecific))
 
 ;; Chez's (and so (chezscheme)'s, the same binding) takes follow?.

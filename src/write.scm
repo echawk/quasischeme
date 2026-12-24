@@ -19,7 +19,7 @@
   #f)
 
 (define (write-string string port)
-  (qs-lisp:princ string port))
+  (qs:write-a-string string port))
 
 
 ; -*- Mode: Scheme; Syntax: Scheme; Package: Scheme; -*-
@@ -35,8 +35,12 @@
 ;  2. Define write-string as appropriate (as a write-char loop)
 ;  3. (define (disclose x) #f)
 
+;; a fixnum, or a string or character DISPLAY writes as it is, at once
+;; (QS:WRITE-SIMPLE-DATUM, src/strings.lisp)
 (define (scheme-write obj . port-option)
-  (write-labelled obj (output-port-option port-option) 1))
+  (let ((port (output-port-option port-option)))
+    (if (not (qs:write-simple-datum obj port #t))
+	(write-labelled obj port 1))))
 
 (define (scheme-write-shared obj . port-option)
   (write-labelled obj (output-port-option port-option) 2))
@@ -81,12 +85,13 @@
 	(else (write-other obj port recur))))
 
 (define (write-symbol obj port)
-  (cond ((qs:true? (qs-lisp:keywordp obj))     ;#:name, see read.scm
-         (write-string "#:" port)
-         (write-string (qs:scheme-symbol-name obj) port))
-        ((qs:true? (qs:symbol-needs-bars-p (symbol->string obj)))
-	 (write-barred-symbol (symbol->string obj) port))
-        (else (write-string (symbol->string obj) port))))
+  (if (qs:true? (qs-lisp:keywordp obj))        ;#:name, see read.scm
+      (begin (write-string "#:" port)
+             (write-string (qs:scheme-symbol-name obj) port))
+      (let ((name (symbol->string obj)))
+        (if (qs:true? (qs:symbol-needs-bars-p name))
+	    (write-barred-symbol name port)
+            (write-string name port)))))
 
 ; |symbol| (R7RS 2.1), with \| \\ and \x<hex>; escapes.
 
@@ -110,7 +115,8 @@
   (write-symbol mumble port))
 
 (define (write-number n port)
-  (write-string (number->string n 10) port))
+  (if (not (qs:write-simple-datum n port #t))
+      (write-string (number->string n 10) port)))
 
 (define (write-char-literal obj port)
   (let ((probe (character-name obj)))
@@ -272,16 +278,17 @@
 
 (define (scheme-display obj . port-option)
   (let ((port (output-port-option port-option)))
-    (qs:call-with-write-labels obj 1
-      (lambda ()
-	(let recur ((obj obj))
-	  (cond ((string? obj) (write-string obj port))
-		((char? obj) (write-char obj port))
-		((and (symbol? obj) (not (qs:true? (qs-lisp:keywordp obj))))
-		 (write-string (symbol->string obj) port))
-		(else
-		 (write-with-label obj port recur
-		   (lambda () (recurring-write obj port recur))))))))))
+    (if (not (qs:write-simple-datum obj port #f))
+	(qs:call-with-write-labels obj 1
+	  (lambda ()
+	    (let recur ((obj obj))
+	      (cond ((string? obj) (write-string obj port))
+		    ((char? obj) (write-char obj port))
+		    ((and (symbol? obj) (not (qs:true? (qs-lisp:keywordp obj))))
+		     (write-string (symbol->string obj) port))
+		    (else
+		     (write-with-label obj port recur
+		       (lambda () (recurring-write obj port recur)))))))))))
 
 (qs-lisp:setq qs:*scheme-write* scheme-write)
 (qs-lisp:setq qs:*scheme-write-shared* scheme-write-shared)

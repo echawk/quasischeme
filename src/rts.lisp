@@ -112,10 +112,10 @@
 ; READ-CHAR
 
 (defune read-char (&optional (port *standard-input*))
-  (read-char port nil qs:eof-object))
+  (qs::take-char port qs:eof-object))
 
 (defune peek-char (&optional (port *standard-input*))
-  (peek-char nil port nil qs:eof-object))
+  (qs::look-at-char port qs:eof-object))
 
 ; STRING
 
@@ -140,8 +140,12 @@ PARSE-INTEGER reads as Scheme does."
 
 ; STRING-APPEND
 
-(defune string-append (&rest strings)
-  (apply #'concatenate 'simple-string strings))
+(defune string-append (&optional (a nil a-p) (b nil b-p) (c nil c-p) &rest more)
+  (cond (more (qs::append-any-strings "string-append" (cl:list* a b c more)))
+	(c-p (qs::append-3-strings "string-append" a b c))
+	(b-p (qs::append-2-strings "string-append" a b))
+	(a-p (qs::append-any-strings "string-append" (list a)))
+	(t (make-string 0))))
 
 ; SYMBOL->STRING
 ;  The hair here is all to make printers written in Scheme produce

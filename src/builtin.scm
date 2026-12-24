@@ -153,8 +153,7 @@
       (length                         (fun qs-lisp:length))
       (list                           (fun qs-lisp:list))
       (list->string
-       (subst (l) (qs-lisp:coerce (qs-lisp:the qs-lisp:list l)
-				  (qs-lisp:quote qs-lisp:simple-string))))
+       (subst (l) (qs:scheme-list->string l)))
       (list->vector
        (subst (l) (qs-lisp:coerce (qs-lisp:the qs-lisp:list l)
 				  (qs-lisp:quote qs-lisp:simple-vector))))
@@ -218,8 +217,7 @@
       (sqrt                           (fun qs:scheme-sqrt))
       (string->list
        (subst (string)
-	 (qs-lisp:coerce (qs-lisp:the qs-lisp:simple-string string)
-		      (qs-lisp:quote qs-lisp:list))))
+	 (qs:scheme-string->list string)))
       (string->symbol
        (subst (string)
 	 (qs:intern-scheme-symbol string)))
@@ -241,7 +239,9 @@
       (string-ci>?
        (subst (a b)
 	 (qs-lisp:if (qs-lisp:string-greaterp a b) qs:true qs:false)))
-      (string-copy                    (fun qs-lisp:copy-seq))
+      (string-copy
+       (subst (s)
+         (qs:scheme-string-copy s)))
       (string-fill!
        (subst (s val)
 	 (qs-lisp:fill (qs-lisp:the qs-lisp:simple-string s) val)))
@@ -265,7 +265,7 @@
       (string>?
        (subst (a b) (qs-lisp:if (qs-lisp:string> a b) qs:true qs:false)))
       (string?                        (pred qs-lisp:simple-string-p 1))
-      (substring                      (fun qs-lisp:subseq))
+      (substring                      (fun qs:scheme-substring))
       (symbol?			      (pred qs:scheme-symbol-p 1))
       (tan                            (fun qs:scheme-tan))
       (transcript-off

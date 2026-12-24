@@ -285,43 +285,26 @@
 (define (%end r default)
   (if (and (pair? r) (pair? (cdr r))) (car (cdr r)) default))
 
-(define (string-copy s . r)
-  (substring s (%start r) (%end r (string-length s))))
-
-(define (string-copy! to at from . r)
-  (let ((start (%start r)) (end (%end r (string-length from))))
-    (if (and (eq? to from) (> at start))
-        (do ((i (- end 1) (- i 1)))               ; overlapping: copy backwards
-            ((< i start))
-          (string-set! to (+ at (- i start)) (string-ref from i)))
-        (do ((i start (+ i 1)))
-            ((>= i end))
-          (string-set! to (+ at (- i start)) (string-ref from i))))))
-
-(define (string-fill! s c . r)
-  (do ((i (%start r) (+ i 1)))
-      ((>= i (%end r (string-length s))))
-    (string-set! s i c)))
-
-;; the R5RS ones, of a whole string or vector: the host's
-(define %whole-string->list string->list)
+;; the R5RS one, of a whole vector: the host's
 (define %whole-vector->list vector->list)
 
-(define (string->list s . r)
-  (if (null? r)
-      (%whole-string->list s)
-      (%string->list s r)))
-
-(define (%string->list s r)
-  (let ((start (%start r)))
-    (let loop ((i (- (%end r (string-length s)) 1)) (acc '()))
-      (if (< i start) acc (loop (- i 1) (cons (string-ref s i) acc))))))
-
 (define (string-map proc s . more)
-  (list->string (apply map proc (string->list s) (map string->list more))))
+  (list->string
+   (if (null? more)
+       (let ((n (string-length s)))
+         (let loop ((i 0) (acc '()))    ; in order, and re-enterable
+           (if (< i n)
+               (loop (+ i 1) (cons (proc (string-ref s i)) acc))
+               (reverse acc))))
+       (apply map proc (string->list s) (map string->list more)))))
 
 (define (string-for-each proc s . more)
-  (apply for-each proc (string->list s) (map string->list more)))
+  (if (null? more)
+      (let ((n (string-length s)))
+        (do ((i 0 (+ i 1)))
+            ((>= i n))
+          (proc (string-ref s i))))
+      (apply for-each proc (string->list s) (map string->list more))))
 
 (define (vector->list v . r)
   (if (null? r)
