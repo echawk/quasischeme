@@ -32,6 +32,16 @@ repo_of() {
     source-syntax|typed-racket*) echo typed-racket ;;
     srfi*) echo srfi ;;
     data-*) echo data ;;
+    # subdirectories of a repository named for the first of them
+    scribble-*) echo scribble ;;
+    redex-*) echo redex ;;
+    plot-*) echo plot ;;
+    pict-*) echo pict ;;
+    tex-table) echo gui ;;
+    testing-util-lib) echo rackunit ;;
+    images-*) echo images ;;
+    drracket-*) echo drracket ;;
+    deinprogramm-*) echo deinprogramm ;;
     scheme-lib) echo scheme-lib ;;
     mzscheme-lib) echo mzscheme ;;
     *) echo "$1" | sed -e 's/-lib$//' -e 's/-doc$//' -e 's/-test$//' ;;
@@ -108,8 +118,14 @@ while [ -n "$queue" ]; do
   [ -f "$CORE/$p/info.rkt" ] && continue
   # not under github.com/racket, and unneeded by typed/racket/base (only
   # typed/net/cookies uses it): skipped rather than unpinned
+  # native libraries for one platform: optional (math-lib's bignums, draw-lib's
+  # cairo), and only in the catalog
+  case "$p" in *-macosx|*-macosx-[0-9]*|*-win32-*|*-win32|*-linux|*-linux-*)
+    echo "skipping $p (a platform's native libraries)"; continue ;; esac
   case "$p" in net-cookies*) echo "skipping $p (not a racket/ repository)"; continue ;; esac
-  r=$(repo_of "$p")
+  # already here, in a repository fetched for another package?
+  r=$(ls -d "$OUT"/*/"$p"/info.rkt 2>/dev/null | sed -e "s|^$OUT/||" -e 's|/.*||' | grep -vx 'single\|catalog' | head -1)
+  [ -n "$r" ] || r=$(repo_of "$p")
   if fetch_repo "$r" "$p"; then
     # a repository holds packages in subdirectories, or is one itself
     d=$OUT/$r/$p
