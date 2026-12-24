@@ -87,7 +87,7 @@ shortest list.)"
 
 (defprim "remp" (proc list) (remove-if (lambda (x) (truthy (funcall proc x))) list))
 (defprim "remove" (obj list) (remove-if (lambda (x) (qs:scheme-equal-p obj x)) list))
-(defprim "remv" (obj list) (remove obj list :test #'eql))
+(defprim "remv" (obj list) (remove obj list :test #'qs:scheme-eqv-p))
 (defprim "remq" (obj list) (remove obj list :test #'eq))
 
 (defun mem-tail (pred list)
@@ -121,7 +121,7 @@ shortest list.)"
      (dolist (pair alist qs:false)
        (unless (consp pair) (qs:scheme-error "~A: not an association list" ,name))
        (when (,test obj (car pair)) (return pair)))))
-(def-ass "assv" eql)
+(def-ass "assv" qs:scheme-eqv-p)
 (def-ass "assq" eq)
 
 (defprim "cons*" (obj &rest objs)

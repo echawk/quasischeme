@@ -100,12 +100,12 @@ entry that isn't a pair is an error, as in Guile."
 (defun guile-memv (key list)
   (loop for tail = list then (cdr tail)
 	while (consp tail)
-	when (eql (car tail) key) return tail
+	when (qs:scheme-eqv-p (car tail) key) return tail
 	finally (return qs:false)))
 
 (defun guile-assv (key alist)
   (do-alist (entry tail alist "assv")
-    (when (eql (car entry) key) (return-from guile-assv entry)))
+    (when (qs:scheme-eqv-p (car entry) key) (return-from guile-assv entry)))
   qs:false)
 
 (defun guile-member (key list &optional (same nil same-p))

@@ -103,10 +103,15 @@
 		 (and alive (truthy (funcall equiv k key)))))
 	     (gethash (custom-hash h key) (hashtable-table h)))))
 
+(declaim (inline table-key))
+(defun table-key (h key)
+  "KEY as H's table, not a :custom one, has it."
+  (if (eq (hashtable-kind h) :eqv) (qs:nan-key key) key))
+
 (defun table-ref (h key default)
   (if (eq (hashtable-kind h) :custom)
       (let ((cell (custom-cell h key))) (if cell (cell-value h cell) default))
-      (multiple-value-bind (v found) (gethash key (hashtable-table h))
+      (multiple-value-bind (v found) (gethash (table-key h key) (hashtable-table h))
 	(if found v default))))
 
 (defun table-set (h key value)
@@ -118,7 +123,7 @@
 	      (setf (gethash code table)
 		    (cons (make-cell h key value)
 			  (if (hashtable-weakness h) (live-cells (gethash code table)) (gethash code table)))))))
-      (setf (gethash key (hashtable-table h)) value)))
+      (setf (gethash (table-key h key) (hashtable-table h)) value)))
 
 (defun table-delete (h key)
   (if (eq (hashtable-kind h) :custom)
@@ -128,7 +133,7 @@
 			   (multiple-value-bind (k alive) (cell-key cell)
 			     (or (not alive) (truthy (funcall equiv k key)))))
 			 (gethash code (hashtable-table h)))))
-      (remhash key (hashtable-table h))))
+      (remhash (table-key h key) (hashtable-table h))))
 
 (defun table-entries (h)
   "List of (key . value)."
@@ -251,7 +256,7 @@ records with it, by the procedures of record-type-hash-procedure.")
 				   (+ (* 31 (walk (car obj))) (walk (cdr obj)))))
 		     (structure-object (or (and *record-hash-hook* (funcall *record-hash-hook* obj #'walk))
 					   (sxhash obj)))
-		     (t (sxhash obj))))))
+		     (t (sxhash (qs:nan-key obj)))))))
       (walk obj))))
 
 (defvar *globals-hook* nil

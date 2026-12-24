@@ -23,7 +23,6 @@
 
 
 (defun scheme-equal (a b) (qs:scheme-equal-p a b))
-(defun scheme-eqv (a b) (or (eql a b) (and (numberp a) (numberp b) (= a b) (eq (type-of a) (type-of b)))))
 
 ;;; ------------------------------------------------------------------
 ;;; Lists
@@ -37,23 +36,23 @@
 	     (setq alist (cdr alist)))
 	finally (return qs:false)))
 (defguile "sloppy-assq" (key alist) (sloppy-ass #'eq key alist))
-(defguile "sloppy-assv" (key alist) (sloppy-ass #'scheme-eqv key alist))
+(defguile "sloppy-assv" (key alist) (sloppy-ass #'qs:scheme-eqv-p key alist))
 (defguile "sloppy-assoc" (key alist) (sloppy-ass #'scheme-equal key alist))
 
 (defguile "delq" (x list) (remove x list :test #'eq))
-(defguile "delv" (x list) (remove x list :test #'scheme-eqv))
+(defguile "delv" (x list) (remove x list :test #'qs:scheme-eqv-p))
 (defguile "delete" (x list &optional (eq qs:false))
   (if (truthy eq)
       (remove-if (lambda (y) (truthy (funcall eq x y))) list)
       (remove x list :test #'scheme-equal)))
 (defguile "delq!" (x list) (delete x list :test #'eq))
-(defguile "delv!" (x list) (delete x list :test #'scheme-eqv))
+(defguile "delv!" (x list) (delete x list :test #'qs:scheme-eqv-p))
 (defguile "delete!" (x list &optional (eq qs:false))
   (if (truthy eq)
       (delete-if (lambda (y) (truthy (funcall eq x y))) list)
       (delete x list :test #'scheme-equal)))
 (defguile "delq1!" (x list) (delete x list :test #'eq :count 1))
-(defguile "delv1!" (x list) (delete x list :test #'scheme-eqv :count 1))
+(defguile "delv1!" (x list) (delete x list :test #'qs:scheme-eqv-p :count 1))
 (defguile "delete1!" (x list) (delete x list :test #'scheme-equal :count 1))
 (defguile "list-head" (list k) (subseq list 0 k))
 (defguile "list-copy" (list) (copy-list list))
@@ -1131,7 +1130,7 @@ bytevector mutators read-only bytevectors."
 (defun all-adjacent (test args)
   (loop for tail on args while (cdr tail) always (funcall test (car tail) (cadr tail))))
 (defguile "eq?" (&rest args) (bool (all-adjacent #'eq args)))
-(defguile "eqv?" (&rest args) (bool (all-adjacent #'eql args)))
+(defguile "eqv?" (&rest args) (bool (all-adjacent #'qs:scheme-eqv-p args)))
 (defguile "equal?" (&rest args) (bool (all-adjacent #'qs:scheme-equal-p args)))
 
 (defun nan-p (x) (and (floatp x) (sb-ext:float-nan-p x)))
@@ -1202,7 +1201,9 @@ less than 0.0."
 		 ((and (not first) (eq slow fast)) (return nil)))))
 
 (defun check-proper-list (who pos x)
-  (unless (proper-list-p x) (wrong-type who pos x)))
+  "X, a proper list: another is an error of WHO's argument POS."
+  (unless (proper-list-p x) (wrong-type who pos x))
+  x)
 
 (defguile "append!" (&rest lists)
   (let ((lists (remove '() lists :end (max 0 (1- (length lists))))))
@@ -1456,11 +1457,6 @@ warn that it overrode core bindings, which only differing variables do."
 
 ;;; (srfi srfi-1)'s C half in Guile 3.0.9 and before; later ones have it in
 ;;; Scheme.  A predicate is called from Lisp here, as it was from C.
-
-(defun check-proper-list (who position list)
-  (unless (and (listp list) (ignore-errors (list-length list)))
-    (wrong-type who position list))
-  list)
 
 (defextension "scm_init_srfi_1"
   (macrolet ((definitions (&rest specs)
