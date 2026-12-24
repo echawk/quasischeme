@@ -30,7 +30,8 @@
           interaction-library-name interaction-source-name
           identifier-binding environment-symbols eval-hook
           interaction-symbols top-level-binding expand-top-level
-          expansion-lock-hook expand-r6rs-top-level mixed-bodies syntax->annotation)
+          expansion-lock-hook expand-r6rs-top-level mixed-bodies syntax->annotation
+          properties-of-library install-properties!)
   (import
     ;; QUASISCHEME: only names (rnrs) exports (environment, eval
     ;; and null-environment are (rnrs eval)'s and (rnrs r5rs)'s), as
@@ -481,6 +482,27 @@
   ;; its name (free-identifier=? compares unbound identifiers by name)
   (define (property-key id) (or (base-label (id->label id)) (id->sym id)))
 
+  ;; QUASISCHEME: the properties the library being expanded defines, as
+  ;; (new-label old-label key-label loc), latest first; LOC is a global
+  ;; its visit code gives the value.  A library from the compiled-library
+  ;; cache is installed with them (install-properties!), its visit code
+  ;; not run yet: a value is then (property-tag lib . loc), and looking it
+  ;; up visits LIB.
+  (define library-properties (make-parameter #f))
+  (define properties-by-library (make-eq-hashtable))	; id -> its properties
+  (define property-tag (list 'property))
+  (define (property-value x)
+    (if (and (pair? x) (eq? (car x) property-tag))
+        (begin (visit-library (cadr x)) (symbol-value (cddr x)))
+        x))
+  (define (install-properties! lib property*)
+    (for-each
+      (lambda (p)
+        (hashtable-set! property-table (car p)
+          (list (cadr p) (cons (caddr p) (cons* property-tag lib (cadddr p))))))
+      property*))
+  (define (properties-of-library id) (hashtable-ref properties-by-library id '()))
+
   (define (base-label label)
     (let ((entry (and label (hashtable-ref property-table label #f))))
       (if entry (base-label (car entry)) label)))
@@ -510,7 +532,7 @@
            (let ((entry (hashtable-ref property-table label #f)))
              (cond
                ((not entry) #f)
-               ((assq key-label (cdr entry)) => cdr)
+               ((assq key-label (cdr entry)) => (lambda (p) (property-value (cdr p))))
                (else (loop (car entry))))))))))
 
   ;;; QUASISCHEME: syntax parameters (SRFI 139).  syntax-parameterize
@@ -3000,9 +3022,7 @@
   ;;; EXPR is expanded in the meta environment and evaluated now, into a
   ;;; fresh global, which ID names as a lexical in both environments --
   ;;; so transformer code (and, being permissive, run-time code) refers
-  ;;; to that global.  BIND! adds ID to the body's rib.  A library with
-  ;;; meta definitions isn't cached: visiting a cached one wouldn't
-  ;;; evaluate them again.
+  ;;; to that global.  BIND! adds ID to the body's rib.
   (define (chi-meta-definition e r mr bind!)
     (syntax-match e ()
       ((_ . def)
@@ -3025,19 +3045,17 @@
                (values r mr))))))
       (_ (stx-error e "malformed meta"))))
 
-  ;;; QUASISCHEME: set while a library is expanded; something in it
-  ;;; (meta, define-property) makes it unfit for the compiled-library
-  ;;; cache, which library-expander then isn't told of.
-  (define library-uncacheable (make-parameter #f))
-  (define (mark-library-uncacheable!)
-    (let ((flag (library-uncacheable)))
-      (when flag (vector-set! flag 0 #t))))
-
   ;;; QUASISCHEME: the meta definitions made while a library is expanded,
   ;;; as (loc value . expanded-expr), latest first: its visit code makes
   ;;; them again before its macros, which may refer to them, so that a
-  ;;; library that has them can be compiled into the cache too.
+  ;;; library that has them can be compiled into the cache too.  A
+  ;;; property's value is one, and what it's the property of is recorded
+  ;;; beside it (library-properties).
   (define library-meta-definitions (make-parameter #f))
+  (define (note-property! new old key loc)
+    (let ((box (library-properties)))
+      (when box
+        (vector-set! box 0 (cons (list new old key loc) (vector-ref box 0))))))
   (define (note-meta-definition! loc value expanded)
     (let ((box (library-meta-definitions)))
       (when box
@@ -3153,12 +3171,16 @@
                     ((_ id key expr) (and (id? id) (id? key))
                      (let ((old (id->label id)) (key-label (property-key key)))
                        (unless old (stx-error id "unbound identifier"))
-                       (let ((b (label->binding old r))
-                             (value (eval-core (expanded->core (expand-transformer expr mr))))
-                             (new (gen-label id)))
+                       (let* ((b (label->binding old r))
+                              (expanded (expand-transformer expr mr))
+                              (value (eval-core (expanded->core expanded)))
+                              (loc (gen-global 'property))
+                              (new (gen-label id)))
                          (hashtable-set! property-table new
                            (cons old (list (cons key-label value))))
-                         (mark-library-uncacheable!)
+                         (set-symbol-value! loc value)
+                         (note-meta-definition! loc value expanded)
+                         (note-property! new old key-label loc)
                          (rib-rebind! rib id new)
                          (chi-body* (cdr e*) (cons (cons new b) r) (cons (cons new b) mr)
                                     lex* rhs* mod** kwd* rib top?))))))
@@ -4036,10 +4058,10 @@
                   (let ((loc (car x)) (proc (cadr x)))
                     (set-symbol-value! loc proc)))
                 macro*))
-    (let ((uncacheable (vector #f)) (metas (vector '())))
+    (let ((metas (vector '())) (properties (vector '())))
      (let-values (((name ver imp* inv* vis* invoke-code macro* export-subst export-env)
-                   (parameterize ((library-uncacheable uncacheable)
-                                  (library-meta-definitions metas))
+                   (parameterize ((library-meta-definitions metas)
+                                  (library-properties properties))
                      (expand-library))))
       (let ((id (gensym))
             (macro* (append (reverse (vector-ref metas 0)) macro*))
@@ -4056,11 +4078,12 @@
         ;; QUASISCHEME: for compiled libraries (library-manager.ss).
         ;; The code is passed as thunks: converting it to core forms
         ;; looks up primitives, which a bootstrap may not have.
-        (unless (vector-ref uncacheable 0)
-          ((library-expanded-hook) id name ver imp* vis* inv*
-             export-subst export-env
-             (lambda () (expanded->core (build-visit-code macro*)))
-             (lambda () (expanded->core invoke-code))))
+        (unless (null? (vector-ref properties 0))
+          (hashtable-set! properties-by-library id (vector-ref properties 0)))
+        ((library-expanded-hook) id name ver imp* vis* inv*
+           export-subst export-env
+           (lambda () (expanded->core (build-visit-code macro*)))
+           (lambda () (expanded->core invoke-code)))
         (values invoke-code
                 (build-visit-code macro*)
                 export-subst export-env)))))
