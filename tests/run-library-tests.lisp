@@ -575,6 +575,113 @@ program after them, through psyntax; return the program's last value."
          (c128vector-ref (c128vector 1+2i) 0))"
   "((2 4 6) 6 #f 1.0+2.0i)")
 
+;;; ------------------------------------------------------------------
+;;; Strings and ports (src/strings.lisp, src/char-ports.lisp): a range's
+;;; ends, lengths on either side of 60 characters, where copying changes
+;;; its way, and of a file's buffer, and characters past ASCII.
+
+(defmacro string-test (name program expected)
+  `(deftest ,name (r7)
+     ,(concatenate 'string "(import (scheme base) (scheme char) (scheme read) (scheme write) (scheme file) (scheme cxr))
+" program)
+     ,expected))
+
+(string-test "string-append of none, one, two, three, four and long strings"
+  "(define (s n c) (make-string n c))
+   (list (string-append) (string-append \"a\") (string-append \"a\" \"\") (string-append \"ab\" \"c\" \"de\")
+         (string-append \"a\" \"b\" \"c\" \"d\")
+         (let ((a \"xyz\")) (eq? a (string-append a)))
+         (map (lambda (n) (let ((r (string-append (s n #\\a) \"-\" (s n #\\b))))
+                            (list (string-length r) (string-ref r n)
+                                  (string=? r (list->string (append (make-list n #\\a) '(#\\-) (make-list n #\\b)))))))
+              '(59 60 61 62 300)))"
+  "(\"\" \"a\" \"a\" \"abcde\" \"abcd\" #f ((119 #\\- #t) (121 #\\- #t) (123 #\\- #t) (125 #\\- #t) (601 #\\- #t)))")
+
+(string-test "string-append of what isn't a string" "(string-append \"a\" 'b)" :error)
+(string-test "string-append of a list" "(string-append \"a\" '(#\\b))" :error)
+
+(string-test "string-copy, substring and string->list of a range"
+  "(let ((s (string-append \"abc\" (make-string 100 #\\x) \"def\")))
+     (list (string-copy \"abc\") (string-copy \"abc\" 1) (string-copy \"abc\" 1 2) (string-copy \"abc\" 3)
+           (substring \"abc\" 0 0) (string-length (string-copy s)) (string=? s (string-copy s))
+           (string-copy s 102) (string->list \"abc\" 1) (string->list \"abc\" 1 2) (string->list \"abc\" 3)
+           (list->string (string->list \"abc\"))))"
+  "(\"abc\" \"bc\" \"b\" \"\" \"\" 106 #t \"xdef\" (#\\b #\\c) (#\\b) () \"abc\")")
+(string-test "string-copy past the end" "(string-copy \"abc\" 1 4)" :error)
+(string-test "substring backwards" "(substring \"abc\" 2 1)" :error)
+(string-test "string->list past the end" "(string->list \"abc\" 4)" :error)
+
+(string-test "string-copy! and string-fill!, overlapping too"
+  "(let ((a (string-copy \"abcdefgh\")) (b (string-copy \"abcdefgh\")) (c (make-string 5 #\\-))
+         (d (string-append (make-string 100 #\\a) (make-string 100 #\\b))) (e (string-copy \"abcdef\")))
+     (string-copy! a 2 a 0 5) (string-copy! b 0 b 2) (string-copy! c 1 \"xyz\" 1)
+     (string-copy! d 50 d 0 150) (string-fill! e #\\z 1 3)
+     (list a b c e (string=? d (string-append (make-string 150 #\\a) (make-string 50 #\\b)))))"
+  "(\"ababcdeh\" \"cdefghgh\" \"-yz--\" \"azzdef\" #t)")
+(string-test "string-copy! past the end" "(string-copy! (make-string 3 #\\a) 1 \"abc\")" :error)
+
+(string-test "case mapping, ASCII and not"
+  "(list (string-upcase \"Hello, World 1{}@[]`\") (string-downcase \"Hello, World 1{}@[]`\")
+         (string-upcase \"\\xe9;t\\xe9;\") (string-downcase \"\\xc9;T\\xc9;\") (string-upcase \"\"))"
+  "(\"HELLO, WORLD 1{}@[]`\" \"hello, world 1{}@[]`\" \"\\xc9;T\\xc9;\" \"\\xe9;t\\xe9;\" \"\")")
+
+(string-test "string-map and string-for-each"
+  "(let ((seen '()))
+     (string-for-each (lambda (c) (set! seen (cons c seen))) \"abc\")
+     (string-for-each (lambda (c d) (set! seen (cons d seen))) \"abc\" \"xy\")
+     (list seen (string-map char-upcase \"abc\") (string-map (lambda (a b) (if (char<? a b) a b)) \"adc\" \"bbbb\")
+           (string-length (string-map char-upcase (make-string 100000 #\\a)))))"
+  "((#\\y #\\x #\\c #\\b #\\a) \"ABC\" \"abb\" 100000)")
+
+(string-test "string ports: characters, strings, numbers, and past ASCII"
+  "(let ((out (open-output-string)))
+     (write-char #\\a out) (write-string \"bcd\" out 1) (display 0 out) (write -1204 out)
+     (write 1152921504606846975 out) (display 4611686018427387903 out) (display -4611686018427387904 out)
+     (write-char #\\xe9 out) (write-char #\\b out) (write #\\a out) (write \"q\\\"\" out) (display \"q\\\"\" out)
+     (newline out)
+     (do ((i 0 (+ i 1))) ((= i 200)) (write-char #\\z out))
+     (let ((s (get-output-string out)))
+       (list (substring s 0 (- (string-length s) 201)) (string-ref s (- (string-length s) 201))
+             (string=? (make-string 200 #\\z) (string-copy s (- (string-length s) 200))))))"
+  "(\"acd0-120411529215046068469754611686018427387903-4611686018427387904\\xe9;b#\\\\a\\\"q\\\\\\\"\\\"q\\\"\" #\\newline #t)")
+
+(string-test "string ports: read-char, peek-char, read-line, read-string and read together"
+  "(let* ((in (open-input-string \"ab\\xe9;c\\nline two\\n(1 . foo) 2.5 rest\"))
+          (a (peek-char in)) (b (read-char in)) (c (read-char in)) (d (peek-char in)) (e (read-char in))
+          (l (read-line in)) (l2 (read-line in)) (x (read in)) (y (read in)) (s (read-string 3 in)) (m (read-char in))
+          (t1 (read-char in)) (t2 (read-char in)) (z (peek-char in)))
+     (list a b c d e l l2 x y s m t1 (eof-object? t2) (eof-object? z) (eof-object? (read-char in)) (eof-object? (read-line in))))"
+  "(#\\a #\\a #\\b #\\xe9 #\\xe9 \"c\" \"line two\" (1 . foo) 2.5 \" re\" #\\s #\\t #t #t #t #t)")
+
+(string-test "a closed port is an error to read and write"
+  "(let ((in (open-input-string \"abc\")) (out (open-output-string)))
+     (define (fails? thunk) (call/cc (lambda (k) (with-exception-handler (lambda (e) (k #t)) (lambda () (thunk) #f)))))
+     (read-char in) (write-char #\\a out) (close-port in) (close-port out)
+     (list (fails? (lambda () (read-char in))) (fails? (lambda () (write-char #\\b out)))))"
+  "(#t #t)")
+
+(uiop:with-temporary-file (:pathname file)
+  (check "a file longer than its buffer, a character at a time"
+	 (lambda ()
+	   (r7 (format nil "(import (scheme base) (scheme file) (scheme char))
+     (define name ~S)
+     (delete-file name)
+     (call-with-output-file name
+       (lambda (out)
+	 (do ((i 0 (+ i 1))) ((= i 3000))
+	   (write-char (if (= 0 (modulo i 700)) #\\xe9 (integer->char (+ 97 (modulo i 26)))) out))
+	 (newline out) (write-string \"last\" out)))
+     (call-with-input-file name
+       (lambda (in)
+	 (let loop ((i 0) (good #t))
+	   (if (< i 3000)
+	       (let* ((p (peek-char in)) (c (read-char in)))
+		 (loop (+ i 1) (and good (char=? p c)
+				    (char=? c (if (= 0 (modulo i 700)) #\\xe9 (integer->char (+ 97 (modulo i 26))))))))
+	       (list good (read-line in) (read-line in) (eof-object? (peek-char in)) (eof-object? (read-char in)))))))"
+		       (namestring file))))
+	 "(#t \"\" \"last\" #t #t)"))
+
 ;; Akku escapes characters in file names: (lib let-optionals*) is
 ;; lib/let-optionals%2a.sls.
 (let ((dir (uiop:ensure-directory-pathname

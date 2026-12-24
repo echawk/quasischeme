@@ -439,8 +439,10 @@ or not: read without the reader's general syntax; else NIL."
   (if (exact-zero-p im)
       re
       (complex (coerce re 'double-float) (coerce im 'double-float))))
-(defun simple-upcase (c) (or (cl-unicode:uppercase-mapping c) c))
-(defun simple-downcase (c) (or (cl-unicode:lowercase-mapping c) c))
+(defun simple-upcase (c)
+  (if (< (char-code c) 128) (char-upcase c) (or (cl-unicode:uppercase-mapping c) c)))
+(defun simple-downcase (c)
+  (if (< (char-code c) 128) (char-downcase c) (or (cl-unicode:lowercase-mapping c) c)))
 
 ;; case mapping a character at a time (Unicode's simple mappings), as
 ;; Guile's: no final sigma, and ß stays ß; START and END name the part
@@ -450,10 +452,15 @@ or not: read without the reader's general syntax; else NIL."
 		(unless (stringp s) (wrong-type ,name 1 s))
 		(unless (and (integerp start) (<= 0 start (length s))) (out-of-range ,name start))
 		(unless (and (integerp end) (<= start end (length s))) (out-of-range ,name end))
-		(let ((result ,(if in-place 's '(copy-seq s))))
-		  (loop for i from start below end
-			do (setf (char result i) (,mapper (char result i))))
-		  ,(if in-place '*unspecified* 'result)))))
+		,(if in-place
+		     `(progn (loop for i from start below end
+				   do (setf (char s i) (,mapper (char s i))))
+			     *unspecified*)
+		     `(or (qs::map-ascii-case s start end ,(eq mapper 'simple-upcase))
+			  (let ((result (copy-seq s)))
+			    (loop for i from start below end
+				  do (setf (char result i) (,mapper (char result i))))
+			    result))))))
   (case-mapping "string-upcase" simple-upcase nil)
   (case-mapping "string-downcase" simple-downcase nil)
   (case-mapping "string-upcase!" simple-upcase t)
@@ -572,8 +579,8 @@ or not: read without the reader's general syntax; else NIL."
   (unless (and (integerp start) (<= 0 start (length s))) (out-of-range "substring" start))
   (let ((end (if (or (null end) (eq end +unbound+)) (length s) end)))
     (unless (and (integerp end) (<= start end (length s))) (out-of-range "substring" end))
-    (subseq s start end)))
-(defguile "substring/copy" (s start &optional (end (length s))) (subseq s start end))
+    (qs::copy-string s start end)))
+(defguile "substring/copy" (s start &optional (end (length s))) (qs::copy-string s start end))
 ;;; libguile's debugging dumps of a string's and a symbol's buffer, as
 ;;; they are here: a string is its own buffer, "shared" if it's a shared
 ;;; substring (see SUBSTRING/SHARED), mutable once it has been changed;
@@ -607,11 +614,15 @@ or not: read without the reader's general syntax; else NIL."
 (macrolet ((comparisons (&rest pairs)
 	     `(progn
 		,@(loop for (name test) in pairs
-			collect `(defguile ,name (&rest strings)
-				   (loop for x in strings for i from 1
-					 unless (stringp x) do (wrong-type ,name i x))
-				   (bool (loop for (a b) on strings while b
-					       always (,test a b))))))))
+			collect `(defguile ,name (&optional (a nil a-p) (b nil b-p) &rest more)
+				   ;; two strings, nearly always, need no list
+				   (if (and (null more) (simple-string-p a) (simple-string-p b))
+				       (bool (,test a b))
+				       (let ((strings (append (and a-p (list a)) (and b-p (list b)) more)))
+					 (loop for x in strings for i from 1
+					       unless (stringp x) do (wrong-type ,name i x))
+					 (bool (loop for (a b) on strings while b
+						     always (,test a b))))))))))
   (comparisons ("string=?" string=) ("string<?" string<) ("string>?" string>)
 	       ("string<=?" string<=) ("string>=?" string>=)
 	       ("string-ci=?" string-equal) ("string-ci<?" string-lessp)

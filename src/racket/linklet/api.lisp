@@ -410,7 +410,7 @@ running (or ran last): for error reports.")
 
 (defun fast-import (variable)
   "VARIABLE, or, for the reader's string->number (#%read's), a variable of
-a procedure that reads an optional sign and decimal digits itself and
+a procedure that reads plain decimal numbers itself (PLAIN-DECIMAL) and
 leaves the rest to it: a program's call of it took some 7,000
 instructions for \"123\"."
   (let ((original *expander-string->number*))
@@ -419,8 +419,7 @@ instructions for \"123\"."
 		 (eq (car *fast-string->number-variable*) original)
 		 (cdr *fast-string->number-variable*))
 	    (let* ((f (lambda (s &rest more)
-			(if (and (or (null more) (eql (car more) 10)) (decimal-digits-string-p s))
-			    (parse-integer s)
+			(or (plain-decimal s more)
 			    (apply original s more))))
 		   (v (make-linklet-variable (linklet-variable-name variable) f)))
 	      (setf (gethash f *arity-masks*) (arity-mask original)
