@@ -292,7 +292,10 @@ parameter holds a struct with prop:output-port or prop:input-port)."
 ;;; preserved: copied to new threads); each thread's own values, once it
 ;;; sets them, are the thread layer's (threads.lisp).
 
-(defstruct (thread-cell (:constructor make-thread-cell* (value preserved))) value preserved)
+(defstruct (thread-cell (:constructor make-thread-cell* (value preserved)))
+  value preserved
+  (owner nil)				; the first thread to set it, and that thread's value
+  (owned nil))
 
 (defnative "call-with-continuation-barrier" (thunk) () (funcall thunk))
 ;;; Continuations delimited by a prompt.  Their frames are the shared

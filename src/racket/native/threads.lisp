@@ -215,26 +215,49 @@
 
 ;;; ------------------------------------------------------------------
 ;;; Thread cells (the structure is control.lisp's): each thread has its
-;;; own value of a cell, once it sets one; until then the cell's own
+;;; own value of a cell, once it sets one; until then the cell's own.
+;;; The value of the first thread to set a cell, for most the only one, is
+;;; in the cell itself; the others' are in a table of each thread's.  (A
+;;; parser of combinators sets one at each step: in a weak table, that
+;;; was a sixth of its time.)  A preserved cell is in its owner's table
+;;; too, only to be found there (PRESERVED-CELL-VALUES).
 
 (defun cell-table (th)
   (or (rthread-cells th) (setf (rthread-cells th) (make-hash-table :test 'eq :weakness :key))))
 
 (defun thread-cell-get (c)
-  (let ((table (rthread-cells *self*)))
-    (if table
-	(multiple-value-bind (v found) (gethash c table)
-	  (if found v (thread-cell-value c)))
-	(thread-cell-value c))))
+  (let ((me *self*))
+    (if (eq (thread-cell-owner c) me)
+	(thread-cell-owned c)
+	(let ((table (rthread-cells me)))
+	  (if table
+	      (multiple-value-bind (v found) (gethash c table)
+		(if found v (thread-cell-value c)))
+	      (thread-cell-value c))))))
+
+(defun claim-thread-cell (c me)
+  "Make thread ME the owner of cell C, if it has none and ME no value of
+it: whether it is now."
+  (and (null (thread-cell-owner c))
+       (not (and (rthread-cells me) (nth-value 1 (gethash c (rthread-cells me)))))
+       (null #+sbcl (sb-ext:compare-and-swap (thread-cell-owner c) nil me)
+	     #-sbcl (shiftf (thread-cell-owner c) me))
+       (progn (when (thread-cell-preserved c) (setf (gethash c (cell-table me)) nil))
+	      t)))
 
 (defun thread-cell-put (c v)
-  (setf (gethash c (cell-table *self*)) v))
+  (let ((me *self*))
+    (if (or (eq (thread-cell-owner c) me) (claim-thread-cell c me))
+	(setf (thread-cell-owned c) v)
+	(setf (gethash c (cell-table me)) v))))
 
 (defun preserved-cell-values (th)
   "A table of TH's values of the preserved cells it has set."
   (let ((new (make-hash-table :test 'eq :weakness :key)))
     (when (rthread-cells th)
-      (maphash (lambda (c v) (when (thread-cell-preserved c) (setf (gethash c new) v)))
+      (maphash (lambda (c v)
+		 (when (thread-cell-preserved c)
+		   (setf (gethash c new) (if (eq (thread-cell-owner c) th) (thread-cell-owned c) v))))
 	       (rthread-cells th)))
     new))
 
@@ -257,8 +280,11 @@
 	     ;; the preserved cells take V's values, or their initial ones
 	     (let ((drop '()))
 	       (maphash (lambda (c x) (declare (ignore x)) (when (thread-cell-preserved c) (push c drop))) table)
-	       (dolist (c drop) (remhash c table)))
-	     (maphash (lambda (c x) (setf (gethash c table) x)) (thread-cell-values-table v)))
+	       (dolist (c drop)
+		 (if (eq (thread-cell-owner c) *self*)
+		     (setf (thread-cell-owned c) (thread-cell-value c))
+		     (remhash c table))))
+	     (maphash (lambda (c x) (thread-cell-put c x)) (thread-cell-values-table v)))
 	   *void*)))
 
 ;;; ------------------------------------------------------------------
