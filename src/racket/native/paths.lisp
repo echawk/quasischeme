@@ -131,8 +131,14 @@
 
 (defvar *current-directory*
   (make-parameter* (make-rpath (namestring (uiop:getcwd)))
-		   (lambda (p) (make-rpath (let ((s (path-string "current-directory" p)))
-					     (if (directory-string-p s) s (concatenate 'string s "/")))))))
+		   (lambda (p)
+		     ;; complete, from the one before, and without .. or .
+		     (let* ((s (path-string "current-directory" p))
+			    (s (simplify (if (or (absolute-string-p s)
+						 (and (equal s "") (arg-error "current-directory" "path-string?" p)))
+					     s
+					     (concatenate 'string (rpath-string (funcall *current-directory*)) s)))))
+		       (make-rpath (if (directory-string-p s) s (concatenate 'string s "/")))))))
 (define-primitive "#%kernel" "current-directory" *current-directory*)
 
 (defun reset-current-directory ()

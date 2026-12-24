@@ -13,7 +13,8 @@
 (require :asdf)
 
 ;; as contrib/cli/build.lisp
-(setf (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0")
+(setf (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0"
+      (uiop:getenv "QUASISCHEME_LAZY_RESUMPTION") "0")
 
 (let* ((here (make-pathname :name nil :type nil
 			    :defaults (or *load-truename* *load-pathname*)))
