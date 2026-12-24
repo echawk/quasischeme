@@ -58,6 +58,7 @@ around a body, so this is per implementation."
   #+sbcl (sb-int:set-floating-point-modes :traps '())
   #+ecl (ext:trap-fpe t nil)
   #+abcl (ext:set-floating-point-modes :traps '())
+  #+miser (miser-ext:set-floating-point-modes :traps '())
   #+ccl (progn (ccl-float-traps-off)
 	       (ccl:ff-call ccl-float-traps-off-callback :void)
 	       (ccl-float-traps-off))
@@ -107,9 +108,9 @@ deriv takes 12% fewer cycles, cpstak 16%)."
 
 (defun real-double (x)
   "The real X as a double, an infinity past the largest one, as IEEE rounds
-it: CCL and ABCL signal an error there, whatever their float traps."
-  #-(or ccl abcl) (coerce x 'double-float)
-  #+(or ccl abcl) (if (and (rationalp x) (not (typep x 'fixnum))
+it: CCL, ABCL and Miser signal an error there, whatever their float traps."
+  #-(or ccl abcl miser) (coerce x 'double-float)
+  #+(or ccl abcl miser) (if (and (rationalp x) (not (typep x 'fixnum))
 		 ;; halfway from the largest double to 2^1024, a tie going up
 		 (>= (abs x) (load-time-value (- (expt 2 1024) (expt 2 970)))))
 	    (if (minusp x) -inf+ +inf+)
@@ -290,8 +291,8 @@ compute an exact one in single floats."
 			 ,complex-form))
 		      ,@clauses
 		      ;; a bignum past the doubles (REAL-DOUBLE)
-		      #+(or ccl abcl) ((and (floatp a) (rationalp b)) (,op a (real-double b)))
-		      #+(or ccl abcl) ((and (rationalp a) (floatp b)) (,op (real-double a) b))
+		      #+(or ccl abcl miser) ((and (floatp a) (rationalp b)) (,op a (real-double b)))
+		      #+(or ccl abcl miser) ((and (rationalp a) (floatp b)) (,op (real-double a) b))
 		      (t (,op a b))))))
   (def-generic generic+ + (complex (+ ar br) (+ ai bi))
     ((and (realp a) (complexp b)) (complex (+ a (realpart b)) (imagpart b)))

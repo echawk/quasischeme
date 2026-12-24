@@ -444,7 +444,7 @@
 	   (c (if (eof-object? c)
 		  (reading-error port "end of file after #")
 		  (char-downcase c)))
-	   (probe (assq c *sharp-macros*)))
+	   (probe (assv c *sharp-macros*)))
       (if (and (r6rs-strict? port)
 	       (not (memv c '(#\( #\t #\f #\\ #\; #\| #\! #\' #\` #\, #\v
 			      #\x #\b #\o #\d #\e #\i))))

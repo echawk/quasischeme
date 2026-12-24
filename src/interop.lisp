@@ -557,12 +557,27 @@ PACKAGE, else COMMON-LISP, else the symbol itself."
 (defun ecl-environment-entry (symbol entries)
   (find-if (lambda (e) (and (consp e) (eq (car e) symbol))) entries))
 
+;; ABCL and Miser have no VARIABLE-INFORMATION, only an environment's
+;; entries, (name . binding) for each thing bound in it
+#+(or abcl miser)
+(defun environment-entry-p (symbol kind env)
+  (and env
+       (assoc symbol
+	      (ecase kind
+		(:variable #+abcl (sys:environment-all-variables env)
+			   #+miser (miser-internal/compiler/env:environment-variables env))
+		(:function #+abcl (sys:environment-all-functions env)
+			   #+miser (miser-internal/compiler/env::environment-functions env))))
+       t))
+
 (defun lexical-variable-p (symbol env)
-  #-(or ecl abcl) (eq (trivial-cltl2:variable-information symbol env) :lexical)
-  ;; ABCL has no variable-information, only the environment's entries
-  #+abcl (and env (assoc symbol (sys:environment-all-variables env))
-	      (not (nth-value 1 (macroexpand-1 symbol env)))
-	      (not (ext:special-variable-p symbol)))
+  #-(or ecl abcl miser) (eq (trivial-cltl2:variable-information symbol env) :lexical)
+  #+(or abcl miser)
+  (and (environment-entry-p symbol :variable env)
+       (not (nth-value 1 (macroexpand-1 symbol env)))
+       #+abcl (not (ext:special-variable-p symbol))
+       #+miser (not (miser-internal/compiler/env:special-binding-p
+		     (miser-internal/compiler/env:lookup-variable env symbol))))
   ;; (x nil t location) in the bytecode compiler, (x t t #<var>) in the
   ;; native one; a special's second is T with nothing after the third, or
   ;; :SPECIAL, and a symbol macro's says so
@@ -571,11 +586,11 @@ PACKAGE, else COMMON-LISP, else the symbol itself."
 
 (defun local-function-p (symbol env)
   "Is SYMBOL a function FLET or LABELS binds in ENV?"
-  #-(or ecl abcl)
+  #-(or ecl abcl miser)
   (multiple-value-bind (kind local) (trivial-cltl2:function-information symbol env)
     (and (eq kind :function) local))
-  #+abcl (and env (assoc symbol (sys:environment-all-functions env))
-	      (not (macro-function symbol env)))
+  #+(or abcl miser)
+  (and (environment-entry-p symbol :function env) (not (macro-function symbol env)))
   #+ecl (eq (second (ecl-environment-entry symbol (cdr env))) 'function))
 
 (defun unbound-operator (e)
