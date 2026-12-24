@@ -28,7 +28,17 @@ every mode gets it.
 
 ## Times
 
-FIGURES42
+Seconds, r7rs-benchmarks, everything merged on 2026-12-24 included:
+
+| | before | after | Chez Scheme | Hawk |
+|---|---:|---:|---:|---:|
+| `fft` | 1.31 | 0.81 | 2.37 | 0.16 |
+| `ray` | 2.33 | 1.06 | 2.20 | 0.60 |
+| `fibfp` | 2.33 | 0.63 | 2.45 | 1.15 |
+| `pnpoly` | 2.47 | 1.88 | 4.36 | 1.41 |
+| `nucleic` | 2.34 | 1.15 | 2.09 | 0.98 |
+| `simplex` | 2.01 | 1.91 | 2.49 | 1.08 |
+| `mbrotZ` | 7.39 | 1.90 | 4.18 | 4.31 |
 
 `mbrotZ` works on complex numbers (QSM-0.37). `fft` still boxes every flonum it
 stores in the vector (QSM-0.43).
