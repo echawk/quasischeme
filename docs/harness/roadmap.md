@@ -103,10 +103,11 @@ r7rs-benchmarks and quasischeme 0.90 (bench/RESULTS.md, "Against Hawk").
 | Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | tried and left out: nothing gained for sure (notes/QSM-0.36.md) |
 | Unboxed complex numbers in loops | QSM-0.37 | `mbrotZ` (1.7) |
 | Read numbers from ports faster | QSM-0.38 | `read1` (1.8), and `sum1` in Racket mode (2.4 times Racket CS's) |
-| Common subexpressions | QSM-0.39 | no benchmark points at it yet; SBCL has no general pass |
-| Loop-invariant motion | QSM-0.40 | no benchmark points at it yet; SBCL has none |
+| Common subexpressions | QSM-0.39 | tried by hand and left out: nothing on `fft`, 1 to 2% on `simplex` (notes/QSM-0.47.md) |
+| Loop-invariant motion | QSM-0.40 | tried by hand and left out, as the line above |
 | Copies of a procedure for flonum arguments, results included | QSM-0.42 | Hawk keeps flonums unboxed from call to call: `ray` takes 4.1 times Hawk's time, `nucleic` 2.4, `fibfp` 2.2, `simplex` 2.0 |
 | Vectors of flonums stored unboxed | QSM-0.43 | Hawk stores a vector's flonums unboxed when it holds only those: `fft` takes 8 times Hawk's time (0.7 times Chez's) |
+| What range an integer is in; vectors of numbers open-coded | QSM-0.47, done | `fft` written with an f64vector: 0.21 s from 0.76. Nothing on ordinary vectors |
 | Strings: copying, appending, comparing | QSM-0.44 | `string` takes 11 times Hawk's time |
 | Ports: characters and lines | QSM-0.45 | `cat` takes 3 times Hawk's time, `sum1` 3.6, `read1` 2.0 |
 | Tail calls that take no stack on ECL and ABCL | QSM-3.2 | very long loops through unknown procedures, which now run out of stack there |
@@ -705,6 +706,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.44 | String operations | `string-append`, `substring` and the like cost what the copy costs. | `string` |
 | QSM-0.45 | Port operations | Reading and writing characters costs less per character. | `cat`, `wc`, `sum1`, `read1` |
 | QSM-0.46 | Guile mode's arithmetic through the optimizer | The types and versions of src/cptypes.lisp fire on Guile code. | tests/guile-numbers; `mbrot`, `nucleic`, `pnpoly` in Guile mode |
+| QSM-0.47 | Integer ranges, and cheaper vectors of numbers | An index is known to be one through arithmetic and comparisons; an access of SRFI 4's vectors tests the vector once. | tests/run-optimizer-tests.lisp; `fft` on an f64vector |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp

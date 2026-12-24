@@ -48,6 +48,7 @@ source and replaces the cache file after a successful build.
 | `QUASISCHEME_CPLETREC` | `0` | on | turn off cpletrec |
 | `QUASISCHEME_FLONUM_VERSIONS` | `0` | on | turn off cptypes's copies of loops and procedures for flonum arguments |
 | `QUASISCHEME_FLONUM_EXPRESSIONS` | `0` | on | turn off its expressions made twice, for flonums and for anything |
+| `QUASISCHEME_INTEGER_RANGES` | `0` | on | turn off its working out what an integer can be from arithmetic and comparisons |
 | `QUASISCHEME_FIXNUM_VERSIONS` | `0` | on | turn off its copies for a parameter stepped by a constant, for fixnums |
 | `QUASISCHEME_LIBRARY_INLINES` | `0` | on | turn off inlining across libraries and of R6RS record operations (src/cplibrary.lisp) |
 | `QUASISCHEME_MODCONS` | `0` | on | don't make loops of recursion that builds a list (src/cpmodcons.lisp) |

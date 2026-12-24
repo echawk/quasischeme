@@ -43,21 +43,32 @@
 ;;; ------------------------------------------------------------------
 ;;; Types
 
-(defconstant +fix+ 1)
-(defconstant +big+ 2)
-(defconstant +rat+ 4)
-(defconstant +flo+ 8)
-(defconstant +oreal+ 16)		; other reals (single floats from Lisp)
-(defconstant +cpx+ 32)
-(defconstant +pair+ 64)
-(defconstant +null+ 128)
-(defconstant +true+ 256)
-(defconstant +false+ 512)
-(defconstant +sym+ 1024)
-(defconstant +char+ 2048)
-(defconstant +proc+ 4096)
-(defconstant +other+ 8192)
-(defconstant +all+ 16383)
+(defconstant +index+ 1)		; an integer from 0 to below +INDEX-LIMIT+, as every index
+(defconstant +small-negative+ 2)	; one from -+INDEX-LIMIT+ to below 0
+(defconstant +large+ 4)		; the other fixnums, above
+(defconstant +large-negative+ 8)	; and below
+(defconstant +fix+ 15)
+(defconstant +big+ 16)
+(defconstant +rat+ 32)
+(defconstant +flo+ 64)
+(defconstant +oreal+ 128)	; other reals (single floats from Lisp)
+(defconstant +cpx+ 256)
+(defconstant +pair+ 512)
+(defconstant +null+ 1024)
+(defconstant +true+ 2048)
+(defconstant +false+ 4096)
+(defconstant +sym+ 8192)
+(defconstant +char+ 16384)
+(defconstant +proc+ 32768)
+(defconstant +other+ 65536)
+(defconstant +all+ 131071)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +index-limit+ (floor (1+ most-positive-fixnum) 16)
+    "Above every vector's length where a fixnum has 60 bits or so (more bytes
+than an address has), and so small that a few such add up to a fixnum."))
+(defconstant +length+
+  ;; a length's type: an index, but with short fixnums perhaps not
+  (if (> most-positive-fixnum (expt 2 58)) +index+ (logior +index+ +large+)))
 (defconstant +int+ (logior +fix+ +big+))
 (defconstant +exact+ (logior +int+ +rat+))
 (defconstant +real+ (logior +exact+ +flo+ +oreal+))
@@ -66,10 +77,40 @@
 
 (defun subtype-p (a b) (zerop (logandc2 a b)))
 
+;;; Integers' types are ranges: the bits of the five intervals the range
+;;; meets.  NIL is no bound.
+
+(defparameter *integer-intervals*
+  `((,+large-negative+ ,most-negative-fixnum ,(- -1 +index-limit+))
+    (,+small-negative+ ,(- +index-limit+) -1)
+    (,+index+ 0 ,(1- +index-limit+))
+    (,+large+ ,+index-limit+ ,most-positive-fixnum)))
+
+(defun integer-type (low high)
+  "The type of the integers from LOW to HIGH."
+  (let ((type (if (and low high (<= most-negative-fixnum low) (<= high most-positive-fixnum)) 0 +big+)))
+    (loop for (bit from to) in *integer-intervals*
+	  when (and (or (null low) (<= low to)) (or (null high) (<= from high)))
+	    do (setq type (logior type bit)))
+    type))
+
+(defun integer-range (type)
+  "The least and the greatest integer of TYPE, as two values; a type of no
+integers has none."
+  (if (logtest type +big+)
+      (values nil nil)
+      (let ((low nil) (high nil))
+	(loop for (bit from to) in *integer-intervals*
+	      when (logtest type bit)
+		do (unless low (setq low from))
+		   (setq high to))
+	(values low high))))
+
+(defun integers-type-p (type) (and (/= type 0) (subtype-p type +int+)))
+
 (defun datum-type (x)
   (typecase x
-    (fixnum +fix+)
-    (integer +big+)
+    (integer (integer-type x x))
     (ratio +rat+)
     (double-float +flo+)
     (real +oreal+)
@@ -128,7 +169,8 @@ argument type is within, else DEFAULT."
 		(setf (gethash n *result-types*) (lambda (,ts) (declare (ignorable ,ts)) ,@body)))))
   (def ("+" "-" "*") (ts) (if ts (arith-type ts) +fix+))
   (def "square" (ts) (arith-type (append ts ts)))
-  (def "%cp-assume-fixnum" (ts) +fix+)
+  (def "%cp-assume-fixnum" (ts) (if (and ts (logtest (car ts) +fix+)) (logand (car ts) +fix+) +fix+))
+  (def "%cp-assume-index" (ts) +index+)
   (def "%cp-assume-flonum" (ts) +flo+)
   (def "%cp-flonum-result" (ts) +flo+)
   (def "/" (ts) (division-type ts))
@@ -152,16 +194,22 @@ argument type is within, else DEFAULT."
 	  ((some #'zerop ts) 0)
 	  ((and (cdr ts) (subtype-p (second ts) +fix+)) +fix+)
 	  (t +int+)))
-  (def ("bitwise-and" "bitwise-ior" "bitwise-xor" "bitwise-not") (ts)
+  (def "bitwise-and" (ts)
+    ;; no more than either, if neither is negative
+    (cond ((and ts (some (lambda (b) (= b +index+)) ts)) +index+)
+	  ((every (lambda (b) (subtype-p b +fix+)) ts) +fix+)
+	  (t +int+)))
+  (def ("bitwise-ior" "bitwise-xor" "bitwise-not") (ts)
     (if (every (lambda (b) (subtype-p b +fix+)) ts) +fix+ +int+))
   (def "bitwise-arithmetic-shift" (ts) (declare (ignore ts)) +int+)
-  (def ("length" "vector-length" "string-length" "bytevector-length" "char->integer"
-	"fx+" "fx-" "fx*" "fxquotient" "fxremainder" "fxmodulo" "fxand" "fxior" "fxxor" "fxnot"
+  (def ("length" "vector-length" "string-length" "bytevector-length" "bytevector-u8-ref" "char->integer")
+      (ts) +length+)
+  (def ("fx+" "fx-" "fx*" "fxquotient" "fxremainder" "fxmodulo" "fxand" "fxior" "fxxor" "fxnot"
 	"fxabs" "fxmax" "fxmin" "fxdiv" "fxmod" "fxarithmetic-shift" "fxarithmetic-shift-left"
-	"fxarithmetic-shift-right" "bytevector-u8-ref")
+	"fxarithmetic-shift-right")
       (ts) +fix+)
   (def ("fl+" "fl-" "fl*" "fl/" "flabs" "flmax" "flmin" "flfloor" "flceiling" "flround"
-	"fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref")
+	"fltruncate" "flsqrt" "fixnum->flonum")
       (ts) +flo+)
   (def ("cons" "cons*") (ts) +pair+)
   (def "list" (ts) (if ts +pair+ +null+))
@@ -181,6 +229,22 @@ argument type is within, else DEFAULT."
 	  ((some #'zerop ts) 0)
 	  ((every (lambda (b) (subtype-p b +flo+)) ts) +flo+)
 	  (t +num+))))
+
+;; vectors of numbers (SRFI 4's, and the flvectors of Chez and Racket)
+(loop for (tag . type) in (append qs:numeric-vector-types '(("chez:fl" . double-float)))
+      do (let ((element (cond ((subtypep type 'integer)
+			       (if (consp type)
+				   (let ((bits (second type)))
+				     (if (eq (first type) 'unsigned-byte)
+					 (integer-type 0 (1- (ash 1 bits)))
+					 (integer-type (- (ash 1 (1- bits))) (1- (ash 1 (1- bits))))))
+				   +int+))
+			      ((subtypep type 'real) +flo+)
+			      (t +num+))))
+	   (setf (gethash (format nil "~Avector-ref" tag) *result-types*)
+		 (lambda (ts) (declare (ignore ts)) element)
+		 (gethash (format nil "~Avector-length" tag) *result-types*)
+		 (lambda (ts) (declare (ignore ts)) +length+))))
 
 (defun primitive-result-type (name ts)
   (let ((f (gethash name *result-types*)))
@@ -222,7 +286,13 @@ subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
 ;;; argument (the first, with :FIRST) of BITS.
 (defparameter *argument-facts*
   (let ((h (make-hash-table :test 'equal)))
-    (dolist (entry `((("car" "cdr" "set-car!" "set-cdr!") :first ,+pair+)
+    (dolist (entry `((("vector-ref" "vector-set!" "string-ref" "string-set!" "bytevector-u8-ref"
+			"bytevector-u8-set!"
+			,@(loop for (tag) in (append qs:numeric-vector-types '(("chez:fl")))
+				collect (format nil "~Avector-ref" tag)
+				collect (format nil "~Avector-set!" tag)))
+		      :second ,+length+)
+		     (("car" "cdr" "set-car!" "set-cdr!") :first ,+pair+)
 		     (("+" "-" "*" "/" "=" "zero?") :all ,+num+)
 		     (("<" ">" "<=" ">=" "positive?" "negative?" "floor" "ceiling" "round" "truncate")
 		      :all ,+real+)
@@ -280,6 +350,12 @@ subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
 	;; Guile's test: X, but #nil is false as well
 	((and (consp e) (equal (typed-name e) "%guile-true") (= (length e) 2))
 	 (values (test-facts (cadr e)) nil))
+	((and (consp e) (= (length e) 3) (member (typed-name e) '("<" ">" "<=" ">=" "=") :test #'equal))
+	 (values (comparison-facts (typed-name e) (cdr e) t) (comparison-facts (typed-name e) (cdr e) nil)))
+	((and (consp e) (= (length e) 2) (member (typed-name e) '("zero?" "positive?" "negative?") :test #'equal))
+	 (let ((name (cdr (assoc (typed-name e) '(("zero?" . "=") ("positive?" . ">") ("negative?" . "<")) :test #'equal)))
+	       (args (list (cadr e) (cp-quote 0))))
+	   (values (comparison-facts name args t) (comparison-facts name args nil))))
 	((and (consp e) (= (length e) 2) (typed-variable-p (cadr e)) (typed-name e))
 	 (let ((entry (assoc (typed-name e) *predicate-types* :test #'string=)))
 	   (if entry
@@ -296,7 +372,8 @@ variable of that type, or a call of a primitive that returns one."
   (cond ((typed-variable-p e) (subtype-p (var-type e) +fix+))
 	((constant-p e) (typep (nth-value 1 (constant-p e)) 'fixnum))
 	((and (consp e) (typed-name e))
-	 (= (primitive-result-type (typed-name e) (mapcar (constantly +all+) (cdr e))) +fix+))))
+	 (let ((type (primitive-result-type (typed-name e) (mapcar (constantly +all+) (cdr e)))))
+	   (and (/= type 0) (subtype-p type +fix+))))))
 
 (defun small-constant-p (e)
   "Whether E is an integer constant so far from the ends of the fixnums
@@ -335,14 +412,14 @@ below or at a small constant, :UPPER-CONSTANT; :LOWER and
 counter's step that can't leave the fixnums: (+ i 1) with i a fixnum
 below a fixnum, (- i 1) with i one above, and (- i 2) with i above a
 small constant; or a fixnum's quotient by a constant."
-  (if (and (= (length args) 2) (/= type 0))
+  (if (and (= (length args) 2) (not (subtype-p type +fix+)))
       (destructuring-bind (a b) args
 	(if (or (multiple-value-bind (v k) (constant-step name args)
 		  (and v (fixnum-step-p v k)))
 		(and (string= name "quotient") (small-constant-p b)
 		     (not (member (constant-value b) '(0 -1)))
 		     (typed-variable-p a) (subtype-p (var-type a) +fix+)))
-	    +fix+
+	    (if (subtype-p type +int+) (logand type +fix+) +fix+)
 	    type))
       type))
 
@@ -369,8 +446,114 @@ is variable + K, K a small constant."
   "Facts about ARGS once a call of primitive NAME on them has returned."
   (let ((entry (gethash name *argument-facts*)))
     (when entry
-      (loop for a in (if (eq (first entry) :first) (list (car args)) args)
+      (loop for a in (case (first entry)
+		       (:first (list (car args)))
+		       (:second (and (cdr args) (list (cadr args))))
+		       (t args))
 	    when (typed-variable-p a) collect (cons a (second entry))))))
+
+(defvar *integer-ranges* :unset
+  "Whether to work out what integers can be from arithmetic and
+comparisons: QUASISCHEME_INTEGER_RANGES=0 says not.")
+
+#+sbcl (pushnew (lambda () (setq *integer-ranges* :unset)) sb-ext:*init-hooks*)
+
+(defun integer-ranges-p ()
+  (when (eq *integer-ranges* :unset)
+    (setq *integer-ranges* (not (equal (uiop:getenv "QUASISCHEME_INTEGER_RANGES") "0"))))
+  *integer-ranges*)
+
+(defun argument-range (e type)
+  "INTEGER-RANGE of argument E, of TYPE: a constant's is itself."
+  (let ((k (constant-value e)))
+    (if (integerp k) (values k k) (integer-range type))))
+
+(defun integer-result-type (name args types)
+  "The type of the call of primitive NAME on ARGS, integers of TYPES, from
+their ranges; or NIL if NAME isn't one this knows, or an argument may be
+no integer."
+  (when (and args (null (cddr args)) (every #'integers-type-p types) (integer-ranges-p)
+	     (member name '("+" "-" "*" "quotient" "remainder" "modulo" "abs" "max" "min" "square") :test #'string=))
+    (multiple-value-bind (la ha) (argument-range (first args) (first types))
+      (multiple-value-bind (lb hb)
+	  (if (cdr args) (argument-range (second args) (second types)) (values 0 0))
+	(let ((known (and la ha lb hb)) (unary (null (cdr args))))
+	  (flet ((of (&rest ends) (integer-type (reduce #'min ends) (reduce #'max ends))))
+	    (cond ((string= name "+") (if known (of (+ la lb) (+ ha hb)) +int+))
+		  ((string= name "-")
+		   (cond ((not known) +int+)
+			 (unary (of (- la) (- ha)))
+			 (t (of (- la hb) (- ha lb)))))
+		  ((string= name "*") (if known (if unary (first types) (of (* la lb) (* la hb) (* ha lb) (* ha hb))) +int+))
+		  ((string= name "square") (if known (of 0 (* la la) (* ha ha)) +int+))
+		  ((string= name "abs") (if known (of (if (<= la 0 ha) 0 (abs la)) (abs la) (abs ha)) +int+))
+		  (unary nil)
+		  ((string= name "max") (if known (of (max la lb) (max ha hb)) nil))
+		  ((string= name "min") (if known (of (min la lb) (min ha hb)) nil))
+		  ((string= name "quotient")
+		   (cond ((not (and la ha)) nil)
+			 ;; toward zero: no farther from it than the dividend
+			 ((and lb (plusp lb)) (of 0 (truncate la lb) (truncate ha lb)))
+			 ((and lb (zerop lb)) (of 0 la ha)) ; 0 is an error
+			 (t nil)))
+		  ;; nearer zero than the divisor, with the dividend's sign,
+		  ;; or for modulo the divisor's
+		  ((and lb hb (or (/= lb 0) (/= hb 0)))
+		   (let ((most (1- (max (abs lb) (abs hb)))))
+		     (if (string= name "remainder")
+			 (of (if (and la (>= la 0)) 0 (- most)) (if (and ha (<= ha 0)) 0 most))
+			 (of (if (>= lb 0) 0 (- most)) (if (<= hb 0) 0 most)))))
+		  (t nil))))))))
+
+(defun comparison-facts (name args yes)
+  "Facts about ARGS, two of the comparison NAME, where it's true if YES,
+else where it's false: what an integer beside another can't be there."
+  (let ((name (if yes
+		  name
+		  (cdr (assoc name '(("<" . ">=") (">" . "<=") ("<=" . ">") (">=" . "<")) :test #'string=)))))
+    (destructuring-bind (a b) args
+      (let ((ta (argument-type a)) (tb (argument-type b)))
+	(flet ((within (e other type low-p strict)
+		 ;; E isn't below (LOW-P) or above OTHER, of TYPE
+		 (when (and (typed-variable-p e) (integers-type-p type))
+		   (multiple-value-bind (low high) (argument-range other type)
+		     (let* ((end (if low-p low high))
+			    (end (and end (if strict (if low-p (1+ end) (1- end)) end))))
+		       (when end
+			 (list (cons e (logior (logandc2 +all+ +int+)
+					       (if low-p (integer-type end nil) (integer-type nil end)))))))))))
+	  (cond ((or (null name) (not (integer-ranges-p))) nil)
+		((string= name "<") (append (within a b tb nil t) (within b a ta t t)))
+		((string= name "<=") (append (within a b tb nil nil) (within b a ta t nil)))
+		((string= name ">") (append (within a b tb t t) (within b a ta nil t)))
+		((string= name ">=") (append (within a b tb t nil) (within b a ta nil nil)))
+		((string= name "=")
+		 (append (within a b tb nil nil) (within a b tb t nil) (within b a ta nil nil) (within b a ta t nil)))))))))
+
+(defun argument-type (e)
+  "The type of argument E of a test, as far as a look at it tells."
+  (cond ((typed-variable-p e) (var-type e))
+	((constant-p e) (datum-type (constant-value e)))
+	((and (consp e) (typed-name e))
+	 (let* ((types (mapcar #'argument-type (cdr e))) (name (typed-name e)))
+	   (or (integer-result-type name (cdr e) types) (primitive-result-type name types))))
+	(t +all+)))
+
+(defun decided-comparison (name args types)
+  "#t or #f if the ranges of ARGS, integers of TYPES, decide comparison
+NAME of them, else NIL."
+  (when (and (= (length args) 2) (integer-ranges-p) (member name '("<" ">" "<=" ">=" "=") :test #'string=)
+	     (every #'integers-type-p types)
+	     (every (lambda (a) (or (typed-variable-p a) (constant-p a))) args))
+    (multiple-value-bind (la ha) (argument-range (first args) (first types))
+      (multiple-value-bind (lb hb) (argument-range (second args) (second types))
+	(flet ((below (h l) (and h l (< h l))) (at-most (h l) (and h l (<= h l))))
+	  (flet ((decide (yes no) (cond (yes t) (no qs:false))))
+	    (cond ((string= name "<") (decide (below ha lb) (at-most hb la)))
+		  ((string= name ">") (decide (below hb la) (at-most ha lb)))
+		  ((string= name "<=") (decide (at-most ha lb) (below hb la)))
+		  ((string= name ">=") (decide (at-most hb la) (below ha lb)))
+		  (t (decide nil (or (below ha lb) (below hb la)))))))))))
 
 ;;; ------------------------------------------------------------------
 ;;; The walk: an expression's type, and (when *EMITTING*) its rewriting
@@ -586,13 +769,15 @@ on ARGS, a variable or a constant, decides it; else NIL."
 	 (when name
 	   (setq *after-facts* (append (call-facts name args) *after-facts*)))
 	 (let ((decided (and name
-			     (if (string= name "%cp-fixnum-step?")
-				 (decided-step args types)
-				 (decided-predicate name args types)))))
+			     (cond ((string= name "%cp-fixnum-step?") (decided-step args types))
+				   ((decided-comparison name args types))
+				   (t (decided-predicate name args types))))))
 	   (when decided
 	     (return-from ty-call
 	       (values (if (scheme-true-p decided) +true+ +false+) (cp-quote decided)))))
-	 (values (cond (name (bounded-step-type name args (primitive-result-type name types)))
+	 (values (cond (name (bounded-step-type name args
+						      (or (integer-result-type name args types)
+							  (primitive-result-type name types))))
 		       ((and (symbolp op) (gethash op *known*)) (gethash op *rtypes* +all+))
 		       (t +all+))
 		 (cond ((and *emitting* name) (cons op2 (emit-argument-types name args2 types)))
@@ -604,11 +789,12 @@ on ARGS, a variable or a constant, decides it; else NIL."
 ;;; Emitting
 
 (defparameter *emitted-types*
-  `((,+fix+ "fixnum") (,+flo+ "flonum") (,+pair+ "pair") (,+int+ "integer"))
-  "Types worth telling SBCL, by the name of their %cp-the- primitive.")
+  `((,+index+ "index") (,+fix+ "fixnum") (,+flo+ "flonum") (,+pair+ "pair") (,+int+ "integer"))
+  "Types worth telling SBCL, by the name of their %cp-the- primitive, a
+part of another before it.")
 
 (defun emitted-type (bits)
-  (and (/= bits 0) (second (assoc bits *emitted-types*))))
+  (and (/= bits 0) (second (assoc-if (lambda (type) (subtype-p bits type)) *emitted-types*))))
 
 (defparameter *typed-operations*
   '("car" "cdr" "+" "-" "*" "=" "<" ">" "<=" ">=" "zero?" "positive?" "negative?"
@@ -633,7 +819,7 @@ SBCL its type if that's a flonum or a fixnum: the result of a generic
 operation (+, *, inexact, ...) that cptypes found is one, given to
 another, or bound by a let (docs/optimizations.md, \"Plan\", item 3)."
   (let ((name (emitted-type type)))
-    (if (and (member name '("flonum" "fixnum") :test #'equal)
+    (if (and (member name '("flonum" "fixnum" "index") :test #'equal)
 	     (consp e) (not (constant-p e)) (not (marker-wrapper-p e))
 	     (not (cp-lambda-p e))
 	     ;; a call, or a let (a flonum version's call, its arguments bound)
@@ -1489,7 +1675,7 @@ arguments (see above)."
 
 (defun install-cptypes-primitives ()
   (let ((names '()))
-    (loop for (name type) in '(("fixnum" fixnum) ("flonum" double-float) ("pair" cons) ("integer" integer))
+    (loop for (name type) in `(("index" (integer 0 ,(1- +index-limit+))) ("fixnum" fixnum) ("flonum" double-float) ("pair" cons) ("integer" integer))
 	  do (dolist (kind '("the" "assume"))
 	       (let* ((full (concatenate 'string "%cp-" kind "-" name))
 		      (type type)
@@ -1572,7 +1758,8 @@ arguments (see above)."
   '("length" "vector-length" "string-length" "bytevector-length" "char->integer"
     "fx+" "fx-" "fx*" "fxquotient" "fxremainder" "fxmodulo" "fxand" "fxior" "fxxor" "fxnot"
     "fxabs" "fxmax" "fxmin" "fxdiv" "fxmod" "fxarithmetic-shift" "fxarithmetic-shift-left"
-    "fxarithmetic-shift-right" "bytevector-u8-ref" "%cp-assume-fixnum" "%cp-the-fixnum"))
+    "fxarithmetic-shift-right" "bytevector-u8-ref" "%cp-assume-fixnum" "%cp-the-fixnum"
+    "%cp-assume-index" "%cp-the-index"))
 
 (defun lisp-expression-type (x)
   "DOUBLE-FLOAT or FIXNUM if Lisp expression X, translated Scheme, is
@@ -1582,7 +1769,8 @@ known to return one, else NIL."
 	((atom x) nil)
 	((eq (car x) 'quote) (lisp-expression-type-of-datum (cadr x)))
 	((and (member (car x) '(the #+sbcl sb-ext:truly-the)) (consp (cdr x)))
-	 (case (cadr x) (double-float 'double-float) (fixnum 'fixnum)))
+	 (cond ((eq (cadr x) 'double-float) 'double-float)
+	       ((or (eq (cadr x) 'fixnum) (equal (cadr x) `(integer 0 ,(1- +index-limit+)))) 'fixnum)))
 	((eq (car x) 'if)
 	 (let ((a (lisp-expression-type (caddr x))) (b (lisp-expression-type (cadddr x))))
 	   (and (eq a b) a)))

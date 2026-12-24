@@ -592,6 +592,70 @@ expressions are made twice (T: some)."
 				   (first test)))
 		(second test))))
 
+;;; what integers can be (QSM-0.47): each result and each comparison of
+;;; numbers at the ends of the ranges is within what's worked out
+(let* ((most most-positive-fixnum) (limit qsx::+index-limit+)
+       (numbers (loop for n in (list 0 1 2 3 7 100 limit most (* 2 most) (* most most))
+		      append (list n (1- n) (1+ n) (- n) (- -1 n))))
+       (x (s "x")) (y (s "y")) (wrong '()) (known 0)
+       (qsx::*vi* (make-hash-table)) (qsx::*known* (make-hash-table)) (qsx::*ptypes* (make-hash-table))
+       (qsx::*vtypes* (make-hash-table)) (qsx::*facts* (make-hash-table)))
+  (qsx::analyze `(,(s "lambda") (,x ,y) (,(s "cons") ,x ,y)))
+  (labels ((call (name a b)
+	     (cond ((string= name "+") (+ a b)) ((string= name "-") (- a b)) ((string= name "*") (* a b))
+		   ((string= name "max") (max a b)) ((string= name "min") (min a b))
+		   ((zerop b) nil)
+		   ((string= name "quotient") (truncate a b)) ((string= name "remainder") (rem a b))
+		   (t (mod a b))))
+	   (within (n type) (qsx::subtype-p (qsx::datum-type n) type))
+	   (try (name a b ea eb ta tb)
+	     (let ((type (qsx::integer-result-type name (list ea eb) (list ta tb))) (n (call name a b)))
+	       (when type (incf known))
+	       (when (and n type (not (within n type))) (push (list name a b ea eb type) wrong)))))
+    (dolist (a numbers)
+      (dolist (b numbers)
+	(let ((ta (qsx::datum-type a)) (tb (qsx::datum-type b)))
+	  (dolist (name '("+" "-" "*" "max" "min" "quotient" "remainder" "modulo"))
+	    (try name a b x y ta tb)
+	    (try name a b x (qsx::cp-quote b) ta tb)
+	    (try name a b (qsx::cp-quote a) y ta tb)
+	    (try name a b x y (logior ta (qsx::datum-type (- b))) (logior tb (qsx::datum-type 5))))
+	  (dolist (test '("<" ">" "<=" ">=" "="))
+	    (let ((true (funcall (intern test "CL") a b)))
+	      (let ((decided (qsx::decided-comparison test (list x y) (list ta tb))))
+		(when decided
+		  (incf known)
+		  (unless (eq (eq decided t) true) (push (list test a b decided) wrong))))
+	      (dolist (args (list (list x (qsx::cp-quote b)) (list (qsx::cp-quote a) y)))
+		(dolist (fact (qsx::comparison-facts test args true))
+		  (incf known)
+		  (unless (within (if (eq (car fact) x) a b) (cdr fact)) (push (list test a b args fact) wrong))))))))))
+  (check (format nil "integer ranges hold: ~S" (subseq wrong 0 (min 3 (length wrong)))) (null wrong))
+  (check "integer ranges are known" (> known 10000)))
+
+;; a vector of numbers' inline accesses: what's stored and read, and the errors
+(dolist (test '(("(import (scheme base) (srfi 4))
+		  (define v (make-s16vector 3 0)) (define (put! i x) (s16vector-set! v i x))
+		  (define (try i x) (guard (e (#t 'no)) (put! i x) (s16vector-ref v i)))
+		  (list (try 0 -32768) (try 1 32767) (try 2 32768) (try 3 0) (try -1 0) (try 0 1.5) (s16vector-length v))"
+		 "(-32768 32767 no no no no 3)")
+		("(import (scheme base) (srfi 4))
+		  (define v (make-f64vector 2 0.5)) (define w (make-f32vector 2 0.5))
+		  (define (put! i x) (f64vector-set! v i x) (f32vector-set! w i x) (list (f64vector-ref v i) (f32vector-ref w i)))
+		  (define (len x) (guard (e (#t 'no)) (f64vector-length x)))
+		  (list (put! 0 1) (put! 1 0.25) (len v) (len w) (len '#(1.0)) (guard (e (#t 'no)) (put! 0 'x)))"
+		 "((1.0 1.0) (0.25 0.25) 2 no no no)")
+		("(import (scheme base))
+		  (define b (bytevector 1 2 255))
+		  (define (sum b) (let loop ((i 0) (n 0)) (if (= i (bytevector-length b)) n (loop (+ i 1) (+ n (bytevector-u8-ref b i))))))
+		  (define (try thunk) (guard (e (#t 'no)) (thunk)))
+		  (list (sum b) (try (lambda () (sum '#(1)))) (try (lambda () (bytevector-u8-ref b 3)))
+			(try (lambda () (bytevector-u8-set! b 0 256))) (try (lambda () (bytevector-u8-set! b 0 7) (sum b))))"
+		 "(258 no no no 264)")))
+  (let ((value (r7rs:eval (first test))))
+    (check (format nil "vectors of numbers: ~A" (second test))
+	   (equal (quasischeme-api:write-to-string value) (second test)))))
+
 ;;; the clock: SBCL's own moves every 4 ms on Linux
 (check "current-jiffy tells a tenth of a millisecond"
        (eq qs:true

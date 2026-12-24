@@ -28,6 +28,12 @@
 (defparameter false 'false)  ;You can set this to 'nil if you want
 (defparameter true  't)
 
+;; what follows a call that only errors, so that the host's compiler knows it
+;; goes no further (the inline f64vector-ref in src/psyntax.lisp)
+(declaim (ftype (function () nil) not-reached))
+(defun not-reached ()
+  (error "A call that should have raised an error returned."))
+
 (declaim (inline truep true? scheme-symbol-p))
 
 ;; FALSE's value as these are compiled into the code that uses them (they
