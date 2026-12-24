@@ -1454,7 +1454,7 @@ own, stdin, stdout or stderr, or :STREAM, a new pipe, for #f."
 	((and (eq direction :output) (routport-p x) (eq (routport-kind x) :file)) (file-outport-stream x))
 	((and (eq direction :input) (rinport-p x) (rpath-p (rinport-name x)))
 	 ;; a file's port holds its bytes: the process reads on in the file
-	 (let ((stream (open (sb-ext:parse-native-namestring (rpath-string (rinport-name x)))
+	 (let ((stream (open (uiop:parse-native-namestring (rpath-string (rinport-name x)))
 			     :element-type '(unsigned-byte 8))))
 	   (file-position stream (+ (rinport-base x) (rinport-pos x)))
 	   stream))

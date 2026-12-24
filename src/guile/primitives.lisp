@@ -1259,7 +1259,7 @@ less than 0.0."
 (defguile "display-error" (frame port subr message args rest)
   (declare (ignore frame rest))
   (when (truthy subr) (format port "In procedure ~A: " subr))
-  (write-string (apply #'simple-format qs:false message (if (listp args) args '())) port)
+  (write-string (error-message-string message (if (listp args) args '())) port)
   (terpri port)
   *unspecified*)
 (defguile "eval-string" (string &optional (module qs:false))

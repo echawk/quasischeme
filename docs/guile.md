@@ -502,8 +502,12 @@ How each problem was solved:
   twelve large modules (GOOPS, SRFI 19, the web, PEG, ...) load in 6 s
   instead of 49. The literals in compiled code (modules, syntax objects,
   variable sites) have load forms; a file whose code holds anything else
-  isn't cached. `QUASISCHEME_GUILE_CACHE=0` turns it off. Files loaded
-  with `load` are evaluated as read, as Guile's evaluator does.
+  isn't cached. `QUASISCHEME_GUILE_CACHE=0` turns it off.
+  A script is cached too, though it end in `(exit)`, and so is a file
+  given to `load`, for the module it is loaded into and after the files
+  loaded before it (whose macros it may use), unless `--no-auto-compile`
+  or `GUILE_AUTO_COMPILE=0` says not to. One given to `primitive-load` is
+  evaluated as read, as Guile's evaluator does.
 
 ### Guile's test suite
 

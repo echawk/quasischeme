@@ -286,6 +286,15 @@ printf '(import (chezscheme) (gs m) (gs a))\n(define (tag x) (defr) (nr-tag x))\
 check "chez: gensyms and types in compiled libraries, cold" "3 #t" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/gcache $PS --chez --libdirs $tmp/glib --program $tmp/gp.ss
 check "chez: gensyms and types in compiled libraries, cached" "3 #t" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/gcache $PS --chez --libdirs $tmp/glib --program $tmp/gp.ss
 
+# A library with a NaN in it is cached like any other
+mkdir -p $tmp/nanlib
+printf '(library (nl) (export n) (import (rnrs)) (define n (list +nan.0 (quote (1 +nan.0 2.5 +inf.0 -0.0)))))\n' > $tmp/nanlib/nl.sls
+printf '(import (rnrs) (nl)) (write n)\n' > $tmp/nl.sps
+for i in cold cached; do
+  check "a library with a NaN, $i" "(+nan.0 (1 +nan.0 2.5 +inf.0 -0.0))" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/ncache $PS --r6rs -L $tmp/nanlib $tmp/nl.sps
+done
+check "a library with a NaN is cached" "1" sh -c "find $tmp/ncache -name '*.fasl' | wc -l | tr -d ' '"
+
 # The port parameters take a port to set, as Chez's do
 printf '(define p (open-output-string))\n(define old (current-output-port))\n(current-output-port p)\n(display "in")\n(parameterize ([current-output-port old]) (display "out "))\n(current-output-port old)\n(display (get-output-string p))\n' > $tmp/port.ss
 check "chez: (current-output-port port)" "out in" $PS --chez --script $tmp/port.ss
@@ -299,6 +308,31 @@ check "chez: a script from a pipe" "piped" sh -c "echo '(display \"piped\")' | $
 mkdir -p $tmp/gx/ext
 printf '(define-module (ext m) #:export (m))\n(define m "from .ss")\n' > $tmp/gx/ext/m.ss
 check "guile: -x .ss" "from .ss" $PS --guile -L $tmp/gx -x .ss -c '(use-modules (ext m)) (display m)'
+
+# format in a module that doesn't import (ice-9 format)
+check "guile: format's other directives" "005 ff" $PS --guile -c '(use-modules (ice-9 format)) (define-module (y)) (display (format #f "~3,'"'"'0d ~x" 5 255))'
+check "guile: simple-format's errors" "(FORMAT: ~A superfluous arguments (1))" $PS --guile -c '(display (catch #t (lambda () (simple-format #f "~a" 1 2)) (lambda (k s m a . r) (list m a))))'
+
+# a script that ends in (exit) is cached like any other
+printf '(define (f x) (* x 6))\n(display (f 7))\n(exit 0) ; bye\n' > $tmp/ex.scm
+for i in cold cached; do
+  check "guile: a script that exits, $i" "42" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/excache $PS --guile $tmp/ex.scm
+done
+# (and a module of Guile's own that every script loads)
+check "guile: a script that exits is cached" "2" sh -c "find $tmp/excache -name '*.fasl' | wc -l | tr -d ' '"
+
+# a file given to load is compiled once, as Guile's is, but again when a
+# file loaded before it, whose macros it may use, has changed
+mkdir -p $tmp/ld
+printf '(define-syntax-rule (m x) (* x 2))\n' > $tmp/ld/a.scm
+printf '(define (g x) (m x))\n(display (g 21))\n' > $tmp/ld/b.scm
+printf '(load "a.scm")\n(load "b.scm")\n' > $tmp/ld/main.scm
+for i in cold cached; do
+  check "guile: loaded files, $i" "42" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ldcache $PS --guile $tmp/ld/main.scm
+done
+check "guile: loaded files are cached" "4" sh -c "find $tmp/ldcache -name '*.fasl' | wc -l | tr -d ' '"
+printf '(define-syntax-rule (m x) (* x 3))\n' > $tmp/ld/a.scm; touch -d '+5 seconds' $tmp/ld/a.scm
+check "guile: loaded after a file that changed" "63" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ldcache $PS --guile $tmp/ld/main.scm
 
 # QUASISCHEME_EVALUATOR=auto interprets (load ...), not what it loads
 printf '(define (count n) (let loop ([i 0]) (if (< i n) (loop (+ i 1)) i)))\n(display (count 30000000))\n' > $tmp/count.ss

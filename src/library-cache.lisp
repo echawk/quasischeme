@@ -105,12 +105,12 @@ compiled code depends on too."
 variable of the code's?"
   (and (symbolp x) x (null (symbol-package x)) (not (get x 'scheme-lexical))))
 
-(defun map-constant (function x memo)
+(defun map-constant (function x memo &optional (p #'gensym-p))
   "A copy of constant X, which may share parts or be cyclic, with each
-gensym in it replaced by FUNCTION's value of it.  MEMO, an EQ table, has
-the copies made so far."
+gensym in it (or each atom that satisfies P) replaced by FUNCTION's value
+of it.  MEMO, an EQ table, has the copies made so far."
   (labels ((walk (x)
-	     (cond ((gensym-p x) (funcall function x))
+	     (cond ((and (atom x) (funcall p x)) (funcall function x))
 		   ((symbolp x) x)
 		   ((gethash x memo))
 		   ((consp x)
@@ -200,10 +200,11 @@ functions).  A gensym written #{name unique} is, with its unique name."
 	      (*print-circle* t)
 	      (*print-readably* t))
 	  (prin1-to-string
-	   (map-constant (lambda (g)
-			   (let ((unique (get g 'qs::gensym-unique-name)))
-			     (if unique (qs::gensym-constant (qs:scheme-symbol-name g) unique) g)))
-			 (strip-annotations form) (make-hash-table :test 'eq)))))
+	   (printable-nans
+	    (map-constant (lambda (g)
+			    (let ((unique (get g 'qs::gensym-unique-name)))
+			      (if unique (qs::gensym-constant (qs:scheme-symbol-name g) unique) g)))
+			  (strip-annotations form) (make-hash-table :test 'eq))))))
     (error () nil)))
 
 (defun library-key (text)
@@ -269,6 +270,24 @@ recently used one, are deleted."
 
 (defun library-fasl (key)
   (merge-pathnames (make-pathname :name key :type "fasl") (library-generation)))
+
+;;; NaNs, which the printer has no syntax for
+
+(defstruct (printed-nan (:constructor printed-nan (value))) value)
+
+(defmethod print-object ((x printed-nan) stream)
+  (format stream "#.(~S ~D)" 'float-features:bits-double-float
+	  (float-features:double-float-bits (printed-nan-value x))))
+
+(defun printable-nans (form)
+  "FORM, Lisp code to print and read back, with its NaNs made objects that
+print as code that makes them."
+  (flet ((map-nans (function)
+	   (map-constant function form (make-hash-table :test 'eq)
+			 (lambda (x) (and (typep x 'double-float) (qs:nan-p x))))))
+    (if (block found (map-nans (lambda (x) (declare (ignore x)) (return-from found t))) nil)
+	(map-nans #'printed-nan)
+	form)))
 
 ;;; ------------------------------------------------------------------
 ;;; Which ids are the same from session to session
@@ -538,7 +557,7 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 			(*print-readably* t))
 		    (format out ";;; ~A, compiled by Quasischeme.~%" (second data))
 		    (print `(in-package "SCHEME") out)
-		    (print code out))))
+		    (print (printable-nans code) out))))
 	      (handler-bind ((warning #'muffle-warning))
 		(with-standard-io-syntax
 		  (let ((*package* (find-package "SCHEME"))

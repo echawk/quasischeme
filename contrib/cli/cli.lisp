@@ -314,10 +314,15 @@ running them."
 			 qsg::*unspecified*))
   ;; the script, loaded by load/lang, compiled into the cache as guile
   ;; auto-compiles it (src/guile/boot.lisp, *CACHEABLE-LOAD*), not each run
+  (setq qsg::*auto-compile*
+	(not (or (equal (uiop:getenv "GUILE_AUTO_COMPILE") "0")
+		 (member "--no-auto-compile"
+			 (subseq args 0 (position-if-not (lambda (a) (uiop:string-prefix-p "-" a)) args))
+			 :test #'string=))))
   (qsg::obarray-define (qsg::ssym "%quasischeme-cacheable")
 		       (lambda (load)
 			 (lambda (&rest args)
-			   (let ((qsg::*cacheable-load* t))
+			   (let ((qsg::*cacheable-load* :script))
 			     (apply load args)))))
   (qsg:eval-string
    (format nil "(primitive-eval
