@@ -245,6 +245,7 @@ subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
 (defvar *typed-versions* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "The variables of flonum and fixnum versions of procedures (ADD-TYPED-VERSIONS).")
 (defvar *known-lambdas*) ; a known procedure's lambda -> its variable
+(defvar *emit-count*)	; how many types were told to the host
 (defvar *bounds* '())	; ((var . :upper or :lower) ...): var is below or above a fixnum
 
 (defun base-type (v)
@@ -613,8 +614,6 @@ on ARGS, a variable or a constant, decides it; else NIL."
   '("car" "cdr" "+" "-" "*" "=" "<" ">" "<=" ">=" "zero?" "positive?" "negative?"
     "quotient" "remainder" "modulo" "abs" "max" "min")
   "Primitives whose arguments are worth wrapping in what a test narrowed.")
-
-(defvar *emit-count*)
 
 (defun emit-argument-types (name args types)
   (if (member name *typed-operations* :test #'string=)
