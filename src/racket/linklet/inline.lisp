@@ -61,6 +61,7 @@ RBOX's layout, neither a CBOX nor an IMMUTABLE-RBOX."
 				      :call)))
     ("mpair?" (x) (if (mpair-p x) t qs:false))
     ("checked-ref" (x name) (if (eq x qs:unassigned) :call x))
+    ("checked-local" (x name) (if (eq x qs:unassigned) :call x))
     ("variable-constant?" (v) (if (linklet-variable-constant (%known linklet-variable v)) t qs:false))
     ("mcar" (p) (if (mpair-p p) (mpair-car p) :call))
     ("mcdr" (p) (if (mpair-p p) (mpair-cdr p) :call))

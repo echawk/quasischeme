@@ -54,6 +54,10 @@
 (NOTE-SAFE-LOCAL-STRUCTS), whose references are (racket:safe-ref lexical);
 each to its operation (STRUCT-SAFE-IDS), whose type is a lexical too.")
 
+(defvar *unassigned-locals* (make-hash-table :test 'eq)
+  "Lexicals of a letrec-values that may be used before they're assigned,
+while what may run by then is lowered (LOWER-LET-VALUES).")
+
 (defvar *local-struct-types* '()
   "Lexicals bound to struct types without guards, by the same: an alist to
 (fields in all . ancestors).")
@@ -271,9 +275,12 @@ an earlier one defines has a value whenever this one's code runs.")
 (defun lookup (name env)
   "NAME's core reference: a lexical, a top-level name's, or a primitive's."
   (let ((local (assoc name env)))
-    (cond (local (if (nth-value 1 (gethash (cdr local) *safe-locals*))
-		     (list (core "racket:safe-ref") (cdr local))
-		     (cdr local)))
+    (cond (local (cond ((gethash (cdr local) *unassigned-locals*)
+			(list (core "racket:checked-local") (cdr local)
+			      (quoted (rsym (or (racket-lexical-name (cdr local)) (rname name))))))
+		       ((nth-value 1 (gethash (cdr local) *safe-locals*))
+			(list (core "racket:safe-ref") (cdr local)))
+		       (t (cdr local))))
 	  ((let ((v (gethash name (linklet-info-variables *info*))))
 	     (and v (case (variable-info-kind v)
 		      ((:defined :defined-exported)
@@ -507,12 +514,21 @@ assigned as its right-hand side returns)."
 	       (body (lower-body body env)))
 	  (list (core "letrec") bindings
 		(named-after names body (cons body (mapcar #'second bindings)))))
-	(cons (list (core "lambda") vars
-		    (cons (core "begin")
-			  (append (loop for (ids rhs) in bindings
-					collect (lower-assignment ids rhs env))
-				  (list (lower-body body env)))))
-	      (mapcar (constantly (quoted qs:false)) vars))))
+	;; the variables that may be used too early start out unassigned, and
+	;; are checked till they're assigned (LOOKUP)
+	(let ((early (mapcar (lambda (id) (cdr (assoc id env))) (early-names bindings))))
+	  (flet ((assigned (ids)
+		   (dolist (id ids) (remhash (cdr (assoc id env)) *unassigned-locals*))))
+	    (dolist (v early) (setf (gethash v *unassigned-locals*) t))
+	    (cons (list (core "lambda") vars
+			(cons (core "begin")
+			      (append (loop for (ids rhs) in bindings
+					    do (when (or (form-p rhs "lambda") (form-p rhs "case-lambda"))
+						 (assigned ids))
+					    collect (lower-assignment ids rhs env)
+					    do (assigned ids))
+				      (list (lower-body body env)))))
+		  (mapcar (lambda (v) (quoted (if (member v early) qs:unassigned qs:false))) vars))))))
       (labels ((nest (bindings inner-env)
 		 (if (null bindings)
 		     (lower-body body inner-env)
@@ -1480,6 +1496,7 @@ uninterned-literal quick.  SPLIT: split, whatever its size."
   (declare (ignore options))
   (let* ((*split-size* (if split -1 *split-size*))
 	 (*safe-locals* (make-hash-table :test 'eq))
+	 (*unassigned-locals* (make-hash-table :test 'eq))
 	 (*local-struct-types* '())
 	 (*inline-procedures* (make-hash-table :test 'eq))
 	 (info (make-linklet-info))

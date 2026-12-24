@@ -1,0 +1,22 @@
+#lang racket/base
+;; letrec's variables, internal definitions among them, used too early
+(define-syntax-rule (try e)
+  (writeln (with-handlers ([exn:fail:contract:variable?
+                            (lambda (x) (list (exn:fail:contract:variable-id x)
+                                              (regexp-match? #rx"undefined" (exn-message x))))])
+             e)))
+(try (letrec ([x x]) x))
+(try (letrec ([x y] [y 5]) y))
+(try (letrec ([q (lambda () s)] [r (q)] [s 5]) r))
+(try (letrec ([q (lambda () s)] [r (lambda () (q))] [s 5]) (r)))
+(try (letrec ([a 1] [f (lambda () (+ a b))] [b 2]) (f)))
+(define (body flag)
+  (define (get) value)
+  (define first (if flag (get) 'none))
+  (define value 7)
+  (set! value (+ value 1))
+  (list first value (get)))
+(try (body #f))
+(try (body #t))
+(try (let loop ([i 0]) (letrec ([p (box (lambda () i))] [n (if (= i 3) (list ((unbox p))) (loop (+ i 1)))]) n)))
+(try (letrec-values ([(a b) (values 1 (lambda () c))] [(c) (list a (b))]) c))

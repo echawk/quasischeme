@@ -120,6 +120,8 @@ linklets (after every instance is filled: #%linklet's too)."
     (if (eq x qs:unassigned)
 	(raise-variable-error name "cannot reference an identifier before its definition")
 	x))
+  (qsx:defhost "racket:checked-local" (x name)	; and a letrec's
+    (if (eq x qs:unassigned) (raise-variable-error name "cannot use before initialization") x))
   ;; whether an import is a constant (variable-reference-constant?)
   (qsx:defhost "racket:variable-constant?" (v) (bool (linklet-variable-constant v)))
   (qsx:defhost "racket:variable-reference" (instance name)
@@ -171,7 +173,7 @@ linklets (after every instance is filled: #%linklet's too)."
   ;; #%linklet's that call nothing of the program's (racket/private/reverse
   ;; asks variable-reference-from-unsafe? at each call)
   (qsx::register-primitive-names
-   '("racket:checked-ref" "racket:variable-constant?" "racket:variable-reference?" "racket:variable-reference-from-unsafe?"
+   '("racket:checked-ref" "racket:checked-local" "racket:variable-constant?" "racket:variable-reference?" "racket:variable-reference-from-unsafe?"
      "racket:variable-reference-constant?" "racket:variable-reference->instance"
      "racket:correlated?" "racket:correlated-e" "racket:correlated-source" "racket:correlated-line"
      "racket:correlated-column" "racket:correlated-position" "racket:correlated-span"
