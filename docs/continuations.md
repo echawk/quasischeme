@@ -800,6 +800,43 @@ With these, the R6RS `base` test library compiled in 0.84 s when it was
 measured, against 1.05 s without the transformation, since chunking
 also helps SBCL with long sequences.
 
+### Code for resuming, compiled when it's needed
+
+A machine's entries for its sites are most of what it costs to compile.
+Each sets the variables live at its site and jumps into the middle of the
+procedure, so every variable has as many definitions as sites, and they all
+meet after each one. Few programs resume more than a handful of their
+procedures.
+
+So `%lazily` leaves them out. The machine it makes enters only at the start;
+called with any other entry point, it calls a whole copy of itself, compiled
+at that moment by `force-machine` from the source kept with it:
+
+```lisp
+(if (eql entry 0)
+    body                                  ; no entries for sites
+    (funcall (or copy (force-machine ...)) entry resumption free ...))
+```
+
+`free` are the variables the machine closes over, and `#'f` for a procedure
+bound around it. Frames don't change: they name the machine that pushed
+them, and the site numbers are the same in both. The frames that the copy
+pushes name the copy.
+
+`lazify-machines` picks the machines. The copy is given the closed-over
+variables' values when a frame is resumed, so one that another procedure
+assigns rules the machine out; the entries stay in it, as they all did
+before. They also stay in code compiled to a file (the library caches),
+where the source would have to be stored and read at each start.
+
+A body too long for one Lisp function is cut into chunks, each compiled on
+its own (`%lifted`). A chunk waits for its first call in the same way.
+
+With r7rs-benchmarks' `compiler` as a script of top-level definitions, all
+of it is evaluated in 5.9 s, from 11.1 (2.7 with `--continuations=escape`).
+Minlog, a proof assistant, loads in 22.7 s, from 65.9 (10.6).
+`QUASISCHEME_LAZY_RESUMPTION=0` turns it off.
+
 ## Frames for Lisp code
 
 Lisp code that calls Scheme procedures pushes frames of its own, so
