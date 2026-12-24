@@ -54,6 +54,7 @@ CONFIGS = {
     "no-fast": ([], {"QUASISCHEME_FAST": "0"}),
     "no-flonum-versions": ([], {"QUASISCHEME_FLONUM_VERSIONS": "0"}),
     "no-fixnum-versions": ([], {"QUASISCHEME_FIXNUM_VERSIONS": "0"}),
+    "no-modcons": ([], {"QUASISCHEME_MODCONS": "0"}),
     "no-specialize": ([], {"QUASISCHEME_SPECIALIZE": "0"}),
     "no-cpdx": ([], {"QUASISCHEME_CPDX": "0"}),
     "no-cpletrec": ([], {"QUASISCHEME_CPLETREC": "0"}),
