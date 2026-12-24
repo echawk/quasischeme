@@ -2376,6 +2376,8 @@ Elsewhere than SBCL, from how the Lisp prints X (its shortest digits)."
 			(when (and exponent-sign (plusp e)) (write-char #\+ s))
 			(format s "~D" e)))))))))
 
+(setq qs::*chez-flonum-string* 'chez-flonum-string)
+
 (defun chez-real-string (x radix exponent-sign)
   (cond ((integerp x) (chez-digits x radix))
 	((rationalp x) (format nil "~A/~A" (chez-digits (numerator x) radix) (chez-digits (denominator x) radix)))

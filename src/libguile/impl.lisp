@@ -324,6 +324,7 @@ built against Guile find their libguile already loaded."
       ;; SBCL's main thread runs on a stack of its own making, which
       ;; pthread doesn't know: the collector's start is told where it ends
       ;; (core.c, psg_init_gc)
+      #+sbcl
       (setf (uiop:getenv "QUASISCHEME_LIBGUILE_STACK_BASE")
 	    (format nil "~D" (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-control-stack-end-slot))))
       (unwind-protect (sb-alien:load-shared-object path :dont-save t)
@@ -489,6 +490,7 @@ looks for it: as given, with .so, then in GUILE_EXTENSIONS_PATH."
 		     do (return-from find-extension path)))
     nil))
 
+#+sbcl
 (defun extension-function (path init)
   "The address of INIT in the shared library at PATH, opened as Guile
 opens it: a function it lacks (Lokke's calls one of libguile's internal

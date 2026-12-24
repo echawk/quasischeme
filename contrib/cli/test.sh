@@ -462,6 +462,20 @@ check "chez: records written and read" "(1 #t #t)
 (write (make-po 1))
 EOF
 
+check "chez: number->string of flonums" '("1000000000.0" "1e10" "1e-7" "-1.5" "+nan.0" "1.5+2.0i")' $PS --chez --script /dev/stdin <<'EOF'
+(write (map number->string (list 1e9 1e10 1e-7 -1.5 +nan.0 1.5+2.0i)))
+EOF
+
+# a library whose code quotes the unspecified value is compiled once: what
+# a (void) or a one-armed if folds to
+mkdir -p $tmp/cached/uns
+cat > $tmp/cached/uns/one.sls <<'EOF'
+(library (uns one) (export f) (import (rnrs))
+  (define (f x) (let ([y (if #f #f)]) (if x (list y y) (assert x)))))
+EOF
+echo '(import (rnrs) (uns one)) (display (length (f 1)))' > $tmp/cached/one.sps
+check "a quoted unspecified value in a cached library" "2 1" sh -c "QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/cached/cache; export QUASISCHEME_LIBRARY_CACHE_DIRECTORY; printf '%s ' \$($PS --chez --libdirs $tmp/cached --program $tmp/cached/one.sps); find $tmp/cached/cache -name '*.fasl' | wc -l | tr -d ' '"
+
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 
