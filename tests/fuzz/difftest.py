@@ -61,6 +61,7 @@ CONFIGS = {
     "no-cpdx": ([], {"QUASISCHEME_CPDX": "0"}),
     "no-cpletrec": ([], {"QUASISCHEME_CPLETREC": "0"}),
     "no-stack-sites": ([], {"QUASISCHEME_STACK_SITES": "0"}),
+    "no-lazy-resumption": ([], {"QUASISCHEME_LAZY_RESUMPTION": "0"}),
     "site-closures": ([], {"QUASISCHEME_SITE_CLOSURES": "1"}),
     "parametric": ([], {"QUASISCHEME_PARAMETRIC": "1"}),
     "interpret": ([], {"QUASISCHEME_EVALUATOR": "interpret"}),

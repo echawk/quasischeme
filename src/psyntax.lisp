@@ -1225,8 +1225,26 @@ TOP-LEVEL begin's forms are compiled one by one: its biggest counts."
       ;; scheme benchmark, whose program cpletrec makes one form of 53,000
       ;; conses, took twice as long), not the code that grows it
       (if (> size *inline-arithmetic-limit*)
-	  `(locally (declare (notinline qs:scheme+ qs:scheme- qs:scheme* ,@(arithmetic-globals))) ,lisp)
-	  (inline-small-labels lisp)))))
+	  (note-declarations
+	   `(locally (declare (notinline qs:scheme+ qs:scheme- qs:scheme* ,@(arithmetic-globals))) ,lisp))
+	  (note-declarations (inline-small-labels lisp))))))
+
+(defun note-declarations (lisp &optional outer)
+  "LISP, a top-level form's translation, with the declarations around it
+(OUTER, and its LOCALLYs') where the machines in it that are compiled
+later (%LAZILY) find them."
+  (cond ((atom lisp) lisp)
+	((eq (car lisp) 'progn) (cons 'progn (mapcar (lambda (x) (note-declarations x outer)) (cdr lisp))))
+	((eq (car lisp) 'locally)
+	 (let ((declarations (loop for x in (cdr lisp)
+				   while (and (consp x) (eq (car x) 'declare))
+				   append (cdr x)))
+	       (body (member-if-not (lambda (x) (and (consp x) (eq (car x) 'declare))) (cdr lisp))))
+	   `(locally (declare ,@declarations)
+	      ,@(mapcar (lambda (x) (note-declarations x (append outer declarations))) body))))
+	((and outer *full-continuations*)
+	 `(symbol-macrolet ((%lazy-declarations ',outer)) ,lisp))
+	(t lisp)))
 
 (defun name-marked-lambdas (lisp)
   "LISP with each #'(lambda args '(:racket-name . id) ...) made
