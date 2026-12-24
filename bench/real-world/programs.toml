@@ -453,3 +453,26 @@ kind = "book"
 about = "Solutions to Essentials of Programming Languages: 726 files of interpreters, checkers and CPS converters, with their tests"
 run.racket = "{racket} -y {drivers}/eopl.rkt"
 run.qs = "{qs} --racket {drivers}/eopl.rkt"
+
+[[program]]
+name = "scribble"
+repo = "racket/scribble"
+commit = "7088fe2703323ac2abaf8540807c27a070bf4dec"
+own = "racket"
+changed = 2026
+kind = "document preparation"
+about = "Scribble typesets its own manual, 15,700 lines, as Markdown"
+run.racket = "{racket} -y {drivers}/scribble.rkt"
+run.qs = "{qs} --racket {drivers}/scribble.rkt"
+
+[[program]]
+name = "dssl2"
+repo = "tov/dssl2"
+commit = "c8c74af770c33931fd6beb66b8372968742efc61"
+own = "racket"
+changed = 2026
+kind = "programming language"
+about = "DSSL2, a teaching language like Python: 90 of its test programs"
+prepare = "mkdir roots; ln -s .. roots/dssl2"
+run.racket = "{racket} -y {drivers}/dssl2.rkt"
+run.qs = "{qs} --racket {drivers}/dssl2.rkt"

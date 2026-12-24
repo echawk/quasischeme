@@ -160,13 +160,17 @@ def run(p, count, limit):
         cache = WORK / "cache" / p["name"] / system
         shutil.rmtree(cache, ignore_errors=True)
         cache.parent.mkdir(parents=True, exist_ok=True)
-        if system in ("qs", "racket") and (base / system).exists():
+        # Racket's own libraries, compiled before (docs/real-world.md)
+        if p["own"] == "racket" and (base / system).exists():
             subprocess.run(["cp", "-al", str(base / system), str(cache)])
         r, text, errors = once(p, system, copy, cache, limit)
         texts[system] = normal(p, text)
         record[system] = {"first": r}
         if r["status"] != "ok":
-            record[system]["error"] = (errors + text).decode("utf-8", "replace").strip()[-600:]
+            message = (errors + text).decode("utf-8", "replace").strip()
+            for place in (str(ROOT), str(WORK)):
+                message = message.replace(place, "")
+            record[system]["error"] = message[-600:]
     # a program that ends with a failure of its own tests is still timed
     alive = [s for s in systems if record[s]["first"]["status"] != "time limit"]
     for _ in range(count):
