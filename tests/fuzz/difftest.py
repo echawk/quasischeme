@@ -55,6 +55,7 @@ CONFIGS = {
     "no-flonum-versions": ([], {"QUASISCHEME_FLONUM_VERSIONS": "0"}),
     "no-flonum-expressions": ([], {"QUASISCHEME_FLONUM_EXPRESSIONS": "0"}),
     "no-fixnum-versions": ([], {"QUASISCHEME_FIXNUM_VERSIONS": "0"}),
+    "no-integer-ranges": ([], {"QUASISCHEME_INTEGER_RANGES": "0"}),
     "no-modcons": ([], {"QUASISCHEME_MODCONS": "0"}),
     "no-specialize": ([], {"QUASISCHEME_SPECIALIZE": "0"}),
     "no-cpdx": ([], {"QUASISCHEME_CPDX": "0"}),
