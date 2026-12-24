@@ -743,9 +743,6 @@ makes the procedure NAME names."
 ;;; ------------------------------------------------------------------
 ;;; Continuations: marks, composable continuations
 
-(defvar *composable-continuations* (make-hash-table :test 'eq :weakness :key :synchronized t)
-  "The procedures call-with-composable-continuation makes.")
-
 (defnative "continuation-marks" (k &optional prompt-tag) ()
   (declare (ignore prompt-tag))
   (cond ((not (truthy k)) (qs-r6rs::make-mark-set '()))
@@ -755,7 +752,7 @@ makes the procedure NAME names."
 	     (racket-error "continuation application" "escape continuation not in the current continuation"))
 	   (qs-r6rs::make-mark-set marks)))
 	((rthread-p k) (qs-r6rs::make-mark-set (if (eq k *main-thread*) (current-marks) '())))
-	((and (functionp k) (or (qsx::continuation-procedure-p k) (gethash k *composable-continuations*) (gethash k *delimited-continuations*)))
+	((continuation-p k)
 	 (multiple-value-bind (marks found) (gethash k qs-r6rs::*continuation-marks*)
 	   (qs-r6rs::make-mark-set (if found marks (current-marks)))))
 	(t (arg-error "continuation-marks" "(or/c continuation? thread? #f)" k))))
@@ -793,19 +790,19 @@ the aborts abort-current-continuation makes do, without the throw)."
       (raise-exn "exn:fail:contract:continuation"
 		 (format nil "call-with-composable-continuation: no corresponding prompt in the continuation~%  tag: ~A"
 			 (with-output-to-string (s) (print-value tag s :display)))))
-    (let* ((frames (qsx::frames-inside prompt))
-	   (winders (ldiff qsx::*winders* (svref prompt 4)))
-	   ;; its marks (a parameterization among them: a generator's), which
-	   ;; its frames, rebuilt, have on top of the caller's, as Racket's
-	   (outside (assoc tag *prompt-marks*))
-	   (marks (if outside (ldiff (current-marks) (cdr outside)) '()))
-	   (k (lambda (&rest values)
-		(unless qsx::*full-continuations*
-		  (racket-error "continuation" "a composable continuation can't be called without full continuations"))
-		(let ((qs-r6rs::*marks* (append marks (current-marks))))
-		  (qsx::compose-continuation frames winders values)))))
-      (setf (gethash k *composable-continuations*) t)
-      k)))
+    (multiple-value-bind (frames end) (capture-inside prompt)
+      (let* ((winders (ldiff qsx::*winders* (svref prompt 4)))
+             ;; its marks (a parameterization among them: a generator's), which
+             ;; its frames, rebuilt, have on top of the caller's, as Racket's
+             (outside (assoc tag *prompt-marks*))
+             (marks (if outside (ldiff (current-marks) (cdr outside)) '()))
+             (k (lambda (&rest values)
+                  (unless qsx::*full-continuations*
+                    (racket-error "continuation" "a composable continuation can't be called without full continuations"))
+                  (let ((qs-r6rs::*marks* (append marks (current-marks))))
+                    (compose-inside frames end winders values)))))
+        (setf (gethash k *composable-continuations*) t)
+        k))))
 
 (defnative "call-with-composable-continuation" (proc &optional (tag *default-prompt-tag*)) ()
   (unless (accepts-arity-p proc 1)
@@ -815,10 +812,10 @@ the aborts abort-current-continuation makes do, without the throw)."
   (funcall proc (capture-composable-continuation tag)))
 
 (defnative "continuation?" (x) (:leaf t)
-  (bool (and (functionp x) (or (qsx::continuation-procedure-p x) (gethash x *composable-continuations*) (gethash x *delimited-continuations*)))))
+  (bool (continuation-p x)))
 
 (defnative "call-in-continuation" (k proc) ()
-  (unless (and (functionp k) (or (qsx::continuation-procedure-p k) (gethash k *composable-continuations*) (gethash k *delimited-continuations*)))
+  (unless (continuation-p k)
     (arg-error "call-in-continuation" "continuation?" k))
   (unless (accepts-arity-p proc 0)
     (arg-error "call-in-continuation" "(procedure-arity-includes/c 0)" proc))
