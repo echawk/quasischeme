@@ -789,7 +789,7 @@ chez-srfi derives its platform features (posix, darwin, ...) from it."
 (defun lambda-list-arity-mask (proc)
   "Bit N set if PROC accepts N arguments (all bits from some on, a
 negative mask, for a rest argument)."
-  (let ((lambda-list #+sbcl (sb-kernel:%fun-lambda-list (if (functionp proc) proc (fdefinition proc)))
+  (let ((lambda-list #+sbcl (sb-kernel:%fun-lambda-list (qs::compiled-procedure (if (functionp proc) proc (fdefinition proc))))
 		     #-sbcl :unknown))
     (if (not (listp lambda-list))
 	-1

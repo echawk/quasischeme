@@ -364,7 +364,7 @@ constructs of *INTERPRETABLE-HEADS* or functions."
 	(if *interpret-eval*
 	    ;; not HOST-EVAL's shared lambdas, which keep compiled code
 	    (qsx::host-eval-1 (qsx::checked-core core))
-	    (qsx:host-eval core))))))
+	    (let ((qsx::*lazy-procedures* nil)) (qsx:host-eval core)))))))
 
 ;;; A big top-level form is compiled in pieces: src/psyntax.lisp hoists
 ;;; the definitions of a top-level letrec* (each procedure its own
