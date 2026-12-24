@@ -1096,8 +1096,12 @@ form bigger than *INTERPRET-LIMIT* is interpreted, and so is one
 				    (setq *compile-error* c)
 				    (throw 'compile-failed (values nil t))))))
 	    (setq *compile-error* nil)
-	    (values (multiple-value-list (call-with-size-policy (tree-size form) (lambda () (eval form))
-								       *eval-constraint-propagation-limit*)) nil)))
+	    ;; the form may be evaluated by one that is interpreted (a script's
+	    ;; (load ...), with QUASISCHEME_EVALUATOR=auto)
+	    (values (multiple-value-list (let ((sb-ext:*evaluator-mode* :compile))
+					   (call-with-size-policy (tree-size form) (lambda () (eval form))
+								  *eval-constraint-propagation-limit*)))
+		    nil)))
       (cond ((not failure) (values-list values))
 	    ;; compiled again with constraint propagation, whatever its size:
 	    ;; without it, SBCL 2.6.9 can fail ("full call to DATA-VECTOR-REF",
