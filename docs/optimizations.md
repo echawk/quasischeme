@@ -720,11 +720,11 @@ against Chez's:
 | cp0: record procedures inlined | EXPOSE-RECORDS (src/cplibrary.lisp), the record runtime | done | for a record of exactly the type; a constructor with a parent's protocol is a closure's call |
 | cptypes: predicates and results | src/cptypes.lisp | done | |
 | cptypes: known procedures' parameters, from all their calls | cptypes, with clones of procedures that escape | done | |
-| cptypes: known procedures' results | | not started | `(fl+ (f x) 1.0)` where f returns a flonum |
+| cptypes: known procedures' results | src/cptypes.lisp | done | |
 | fixnum loop counters | cptypes: bounds from tests, and fixnum versions (QSM-0.30) | done | a step by more than a constant, as in `(+ i k)`; a recursion that's also a loop (`ack`), and an argument that's a call's result (`tak`) keep their tests |
 | unboxed flonums in loops | `declare-loop-types`, flonum versions | done | complex numbers (`mbrotZ`) are boxed |
 | dynamic extent (closures and rest lists on the stack) | src/cpdx.lisp | partly | rest lists passed to `apply` or a loop; procedures written in Scheme (Guile mode's `map`) |
-| cpcommonize (merging similar lambdas) | | not started | code size only |
+| cpcommonize (merging similar lambdas) | src/cpcommonize.lisp | done | code size only |
 | optimize-level 3 (unsafe) | | not started | idea 1 |
 
 **The translator and the runtime:**

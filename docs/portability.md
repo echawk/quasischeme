@@ -43,6 +43,31 @@ cl-unicode (a loop's variable is unbound in its fasl), so use a newer one.
 The first load compiles everything: SBCL and CCL take about a minute, ABCL
 two, and ECL, which goes through C, three.
 
+## Lisps tried once
+
+December 2026, each built from its newest source or newest package. These
+aren't kept to by the baseline.
+
+| | R5RS | R7RS | R6RS | the rest |
+|---|---:|---:|---:|---|
+| [Miser](https://github.com/coalton-lang/miser) (bytecode and a JIT) | 189/189 | 978/978 | 8902/8902 | everything but 2 of the 85 library tests |
+| [Miricl](https://github.com/ak-coram/miricl) 0.674.1 (WebAssembly, Node.js 26) | 189/189 | 976 of 978 | not run | not run |
+| [emacs-cl](https://github.com/echawk/emacs-cl) (Emacs 29.3, byte-compiled) | 183 of 188 | | | only the translator's own front end (`--classic`) was tried, which passes the same 183 on SBCL |
+
+- **Miser** has ports of the libraries we use, as patches in its
+  `tests/bench/deps`; float-features' needed fitting to our version. Its
+  arrays of complex numbers are arrays of anything, so SRFI 4's and 160's
+  complex vectors aren't told apart.
+- **Miricl** has ports of bordeaux-threads, closer-mop, trivial-features and
+  trivial-gray-streams in its `compatibility`. trivial-garbage,
+  float-features and cffi were small stand-ins, with no foreign calls. Its
+  `mapcar` refuses a circular list, which is R7RS's two failures. The first
+  program takes a minute and a half to start.
+- **emacs-cl** has no trivial-features, trivial-garbage, float-features,
+  bordeaux-threads or cffi; the first three were stand-ins.
+- **Clasp** wasn't built: it needs LLVM and fetches some seventy projects.
+  **Evergreen** builds with three Rust libraries; not built yet.
+
 ## Tail calls and deep recursion
 
 | | SBCL | CCL | ECL | ABCL |
@@ -63,6 +88,8 @@ largest thing missing (QSM-3.2).
 ## What a Lisp gets differently
 
 Found by running the suites; each has a workaround where it's noted.
+Characters aren't always `eq` to themselves (emacs-cl), so a table of them
+is searched with `assv`: the reader's own of `#` syntax wasn't.
 
 **CCL**
 

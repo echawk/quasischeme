@@ -68,6 +68,29 @@ dependencies on the board.
    optimization passes". Deep recursion waits; it needs more design first.
 5. Portability (Milestone 3): ECL and CCL first, then Clasp and ABCL.
    Miricl, Evergreen, Miser and emacs-cl only get a try at loading.
+6. Specialization on procedure arguments (QSM-0.32): "Yes, specialization
+   next" (2026-12-24).
+
+**What's left to improve** ("ensure all of these are on the roadmap",
+2026-12-24). The first is next; none of the others is started. The ratios are times
+Chez's time on x86-64, December 2026; what each would help is a guess from
+profiles until it's measured.
+
+| Work | Ticket | Expected to help |
+|---|---|---|
+| Specialize a procedure on the procedures passed to it | QSM-0.32, next | `matrix` (1.5), perhaps `cpstak` (1.6) and `queens` (1.9): unknown calls in loops become direct ones |
+| Deep recursion | QSM-0.33, set aside for design | the largest gap: `ack` (3.1), `bague` (2.5), `nfa` (2.2), `divrec` (1.8). SBCL's frames are large, and a component's procedures share one size |
+| Allocation: pairs, vectors and records on the stack when they don't outlive a call | QSM-0.34 | short-lived data in any program; cpdx has closures and rest lists only |
+| Allocation: the cost of making and collecting what must be on the heap | QSM-0.35 | `deriv` (2.2), `dderiv` (2.3), `binarytrees` (2.0), `browse` (1.8). Mostly SBCL's own cost |
+| Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | a little, everywhere |
+| Unboxed complex numbers in loops | QSM-0.37 | `mbrotZ` (1.7) |
+| Read numbers from ports faster | QSM-0.38 | `read1` (1.8), and `sum1` in Racket mode (2.4 times Racket CS's) |
+| Common subexpressions | QSM-0.39 | no benchmark points at it yet; SBCL has no general pass |
+| Loop-invariant motion | QSM-0.40 | no benchmark points at it yet; SBCL has none |
+| Tail calls that take no stack on ECL and ABCL | QSM-3.2 | very long loops through unknown procedures, which now run out of stack there |
+| The `quasischeme` command on ECL and CCL | QSM-3.5 | today it's a saved SBCL image |
+| Guile and Racket modes on ECL and CCL | QSM-3.6 | today they need SBCL |
+| ECL and CCL in CI | QSM-3.7 | what passes there now stays passing |
 
 **Portable first.** "As a general rule for my lisp projects, we should aim
 to support portable common lisp (with fast paths for specific
@@ -645,6 +668,15 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.29 | A frame pointer lost above a list's head | (1) Lisp compiled by the command is right where a list is built from calls of the procedure itself; (2) every SBCL VOP that moves the stack pointer is known to the fast layer; (3) a test that fails without the fix. | `tests/run-fast-layer-tests.lisp` |
 | QSM-0.30 | Number types | (1) A loop or recursion that steps an integer by a constant tests nothing it needn't, when it starts from a number nothing is known of; (2) flonum loops likewise; (3) the same values as Chez's at the ends of the fixnums and for other numbers; (4) no benchmark program gets slower. | `tests/run-optimizer-tests.lisp`; `tests/fuzz/difftest.py`, configuration `no-fixnum-versions` |
 | QSM-0.31 | Inlining across libraries | (1) A library's small procedures and constants are in line in what imports it, from the library cache too; (2) R6RS records' accessors, mutators, predicates and constructors are in line for a record of exactly the type; (3) a library that changes is never used with what was inlined from its old version; (4) the same values and errors as Chez. | the CLI tests, "library inlining"; `tests/library-inlines/` |
+| QSM-0.32 | Specialize on procedure arguments | (1) A known procedure called with a known procedure as an argument, which it passes on unchanged to itself, gets a copy in which calls of that argument are direct; (2) copies are limited in number and size, and procedures keep their identity; (3) `matrix`, `cpstak` and `queens` are timed before and after; (4) no benchmark program gets slower, on any Lisp the same code runs. | tests/run-optimizer-tests.lisp; `python3 bench/suites.py` |
+| QSM-0.33 | Deep recursion: a design | A design, agreed with the human before any code: smaller frames, or other ways to recurse deeply. | design note |
+| QSM-0.34 | Pairs, vectors and records on the stack | cpdx finds those that don't outlive the call that makes them, where no continuation can be captured, and marks them. | tests/run-optimizer-tests.lisp |
+| QSM-0.35 | Cheaper allocation | Profile `deriv`, `dderiv`, `binarytrees` and `browse`; cut what isn't SBCL's own cost, and say what is. | bench |
+| QSM-0.36 | Inline by the size after optimizing | cp0 tries a call's inlining and keeps it by the result's size, with a limit on the effort. | tests/run-optimizer-tests.lisp; compile times |
+| QSM-0.37 | Unboxed complex numbers | A loop's inexact complex variables are two floats. | `mbrotZ` |
+| QSM-0.38 | Reading numbers from ports | `read` of a number from a port doesn't go through a string. | `read1`, `sum1` |
+| QSM-0.39 | Common subexpressions | Only once a program is found that it helps. | bench |
+| QSM-0.40 | Loop-invariant motion | Only once a program is found that it helps. | bench |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp
@@ -710,6 +742,7 @@ r7rs-benchmarks; suites at the baseline on SBCL, ECL and CCL; CI green.
 | QSM-3.8 | Spike: ABCL | Report: does it load, what of the image model fails (no saved images: verify), TCO. | report |
 | QSM-3.9 | Spike: Clasp | Install Clasp 2.7 (or later) in the container or locally (verify how), try loading, and report. | report |
 | QSM-3.10 | Remaining host-specific pieces | `disable-float-traps`, listing the environment, the standard binary ports, and the CLI's interrupts work on ECL and CCL (ROADMAP §7 "Portability"). | tests per piece |
+| QSM-3.11 | Try four more Lisps | Say of Miser, Miricl, Evergreen and emacs-cl how far quasischeme loads and what passes; portable fixes are kept. | docs/portability.md |
 
 **Gate 3 demo:** R5RS, R6RS, R7RS, reports and continuation suites pass
 on SBCL, ECL and CCL locally and in the CI matrix; the portability

@@ -66,6 +66,15 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.29 | A frame pointer lost above a list's head | QSM-0.28 | done | Merged. The fast layer: `loop collect` and `mapcar` around a self-call, in Lisp compiled at run time, corrupted memory |
 | QSM-0.30 | Number types | QSM-0.28 | done | Merged. Fixnum versions of loops; the flonum versions' test. `sum` 3 times faster, `sumfp` 7, `fib` 1.4 |
 | QSM-0.31 | Inlining across libraries | QSM-0.30 | done | Merged. Small procedures, constants and R6RS record operations. Library and record test 4 times faster, 1.3 times Chez's time |
+| QSM-0.32 | Specialize on procedure arguments | QSM-0.31 | todo | Next, by the human's word of 2026-12-24 |
+| QSM-0.33 | Deep recursion: a design | — | todo | Set aside; needs design work with the human |
+| QSM-0.34 | Pairs, vectors and records on the stack | QSM-0.32 | todo | |
+| QSM-0.35 | Cheaper allocation | — | todo | |
+| QSM-0.36 | Inline by the size after optimizing | QSM-0.32 | todo | |
+| QSM-0.37 | Unboxed complex numbers | — | todo | |
+| QSM-0.38 | Reading numbers from ports | — | todo | |
+| QSM-0.39 | Common subexpressions | — | todo | Waits for a program it helps |
+| QSM-0.40 | Loop-invariant motion | — | todo | Waits for a program it helps |
 | GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.31 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
@@ -114,6 +123,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-3.8 | Spike: ABCL | QSM-3.1 | done | With QSM-3.1: docs/portability.md has the results |
 | QSM-3.9 | Spike: Clasp | QSM-3.1 | todo | Clasp is not installed |
 | QSM-3.10 | Remaining host-specific pieces | QSM-3.1 | todo | |
+| QSM-3.11 | Try four more Lisps | QSM-3.1 | done | Miser, Miricl and emacs-cl run it: docs/portability.md. Evergreen not built: installing what it lists needs approval |
 | GATE-3 | Milestone 3 gate | QSM-3.1–QSM-3.10 | todo | From this gate on, full suites on ECL and CCL |
 
 ## Milestone 4 — Guile and libguile (Track G)
