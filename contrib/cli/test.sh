@@ -407,5 +407,31 @@ for limit in 10 20; do
   check "a library inlined elsewhere changes ($limit)" "$([ $limit = 10 ] && echo '((10 #f) 10 #f)' || echo '((20 #t) 20 #t)')" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/icache $PS --r6rs -L $tmp/ilib $tmp/ilib/use.sps
 done
 
+# iconv's spellings of encodings that SBCL names otherwise
+check "guile: Shift-JIS" "(97 130 160) 97,12354,98" $PS --guile -c '(use-modules (ice-9 iconv) (rnrs bytevectors)) (display (bytevector->u8-list (string->bytevector (string #\a (integer->char #x3042)) "SHIFT-JIS"))) (display " ") (display (string-join (map (lambda (c) (number->string (char->integer c))) (string->list (bytevector->string (u8-list->bytevector (list 97 130 160 98)) "SHIFT-JIS"))) ","))'
+
+# a Racket module's compiled code loads into the ordinary heap: SBCL's
+# space for code is fixed in size, and Typed Racket alone fills it
+cat > $tmp/space.rkt <<'S'
+#lang racket/base
+(require (prefix-in cl: cl/common-lisp))
+(define (lisp s) (cl:eval (cl:read-from-string s)))
+(define (f x) (list x x))
+(display ((lisp "(lambda (f) (if (sb-kernel:immobile-space-obj-p (sb-kernel:fun-code-header (sb-kernel:%fun-fun f))) \"immobile\" \"heap\"))") f))
+S
+if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
+  check "racket: where compiled code goes" "heap" $PS --racket $tmp/space.rkt
+  # linklets alike but for what a quoted prefab struct holds are cached
+  # apart: (pattern (~datum a)) of one program was another's (~datum b)
+  cat > $tmp/prefab.rkt <<'S'
+#lang racket/base
+(require (prefix-in cl: cl/common-lisp))
+(define hash-of (cl:eval (cl:read-from-string "(function quasischeme-racket::linklet-hash)")))
+(define (same? a b) (= (hash-of (list 'quote a)) (hash-of (list 'quote b))))
+(write (list (same? '#s(p 5) '#s(p 6)) (same? '#s(p 5) '#s(p 5)) (same? '#&5 '#&6)))
+S
+  check "racket: a prefab struct's fields" "(#f #t #f)" $PS --racket $tmp/prefab.rkt
+fi
+
 echo "$((n-fail)) of $n CLI tests passed"
 [ $fail = 0 ]
