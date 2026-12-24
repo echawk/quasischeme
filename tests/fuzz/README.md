@@ -27,7 +27,7 @@ The configurations are listed in `CONFIGS`:
 | `O0`, `O1` | optimizer levels |
 | `escape` | escape-only continuations (re-entry is then left out of the programs) |
 | `no-fast` | without the optional code layer |
-| `no-flonum-versions`, `no-fixnum-versions`, `no-cpdx`, `no-cpletrec` | without the named optimizer pass |
+| `no-flonum-versions`, `no-fixnum-versions`, `no-specialize`, `no-cpdx`, `no-cpletrec` | without the named optimizer pass |
 | `no-stack-sites`, `site-closures`, `parametric` | the continuation machinery's variants |
 | `interpret` | SBCL's interpreter |
 | `guile-mode` | Guile mode |

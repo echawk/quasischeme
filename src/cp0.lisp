@@ -879,6 +879,36 @@ refers to whose inits are pure.  Second value true if anything changed."
 ;;; ------------------------------------------------------------------
 ;;; The entry point
 
+(defun without-dead-bindings (form)
+  (loop repeat 3
+	do (multiple-value-bind (new changed) (drop-dead-bindings form)
+	     (setq form new)
+	     (unless changed (return))))
+  form)
+
+(defun cp-specialized (form)
+  "FORM, cp0's output, with procedures copied for the procedures passed to
+them (src/cpspecialize.lisp), and optimized again if any was."
+  (flet ((analyzed (form)
+	   ;; the notes of imported procedures' variables go with *VI*
+	   (clrhash *vi*) (clrhash *imported-procedures*)
+	   (analyze form)
+	   form))
+    (multiple-value-bind (new changed) (cpspecialize (analyzed form))
+      (if (not changed)
+	  form
+	  (let ((result
+		  (catch 'cp-bail
+		    (analyzed new)
+		    (unless (unique-binders-p) (cp-bail "names not unique"))
+		    (let ((*env* (make-hash-table :test 'eq))
+			  (*effort* *inline-effort*)
+			  (*inline-stack* '()))
+		      (list :ok (analyzed (without-dead-bindings (or (cp new :value) (cp-void)))))))))
+	    (if (and (consp result) (eq (car result) :ok))
+		(cadr result)
+		(analyzed form)))))))
+
 (defun optimize-core (form)
   "FORM, a core form ready for the translator (after OPEN-PRIMITIVES),
 optimized; FORM itself if optimization is off or FORM has something this
@@ -905,11 +935,9 @@ pass doesn't know."
 			       (form (expose-records form))
 			       (*effort* *inline-effort*)
 			       (*inline-stack* '())
-			       (out (or (cp form :value) (cp-void))))
-			  (loop repeat 3
-				do (multiple-value-bind (new changed) (drop-dead-bindings out)
-				     (setq out new)
-				     (unless changed (return))))
+			       (out (without-dead-bindings (or (cp form :value) (cp-void)))))
+			  (when (and (>= level 2) (specialize-p))
+			    (setq out (cp-specialized out)))
 			  (note-library-inlines out)
 			  (when (>= level 2)
 			    (setq out (cpdx (cpcommonize (cptypes out)))))

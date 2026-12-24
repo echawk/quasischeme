@@ -72,13 +72,13 @@ dependencies on the board.
    next" (2026-12-24).
 
 **What's left to improve** ("ensure all of these are on the roadmap",
-2026-12-24). The first is next; none of the others is started. The ratios are times
+2026-12-24). The first is done; none of the others is started. The ratios are times
 Chez's time on x86-64, December 2026; what each would help is a guess from
 profiles until it's measured.
 
 | Work | Ticket | Expected to help |
 |---|---|---|
-| Specialize a procedure on the procedures passed to it | QSM-0.32, next | `matrix` (1.5), perhaps `cpstak` (1.6) and `queens` (1.9): unknown calls in loops become direct ones |
+| Specialize a procedure on the procedures passed to it | QSM-0.32, done | Chicken's `integ` takes a twentieth of its time, Bigloo's `sieve` 20% less, `matrix` 17%, `dfa` and Chicken's `graphs` 8 to 10%. `cpstak` makes a new procedure for each call, so nothing is known there, and `queens` spends its time in a loop that calls none |
 | Deep recursion | QSM-0.33, set aside for design | the largest gap: `ack` (3.1), `bague` (2.5), `nfa` (2.2), `divrec` (1.8). SBCL's frames are large, and a component's procedures share one size |
 | Allocation: pairs, vectors and records on the stack when they don't outlive a call | QSM-0.34 | short-lived data in any program; cpdx has closures and rest lists only |
 | Allocation: the cost of making and collecting what must be on the heap | QSM-0.35 | `deriv` (2.2), `dderiv` (2.3), `binarytrees` (2.0), `browse` (1.8). Mostly SBCL's own cost |

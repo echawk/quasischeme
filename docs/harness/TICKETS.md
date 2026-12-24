@@ -66,7 +66,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.29 | A frame pointer lost above a list's head | QSM-0.28 | done | Merged. The fast layer: `loop collect` and `mapcar` around a self-call, in Lisp compiled at run time, corrupted memory |
 | QSM-0.30 | Number types | QSM-0.28 | done | Merged. Fixnum versions of loops; the flonum versions' test. `sum` 3 times faster, `sumfp` 7, `fib` 1.4 |
 | QSM-0.31 | Inlining across libraries | QSM-0.30 | done | Merged. Small procedures, constants and R6RS record operations. Library and record test 4 times faster, 1.3 times Chez's time |
-| QSM-0.32 | Specialize on procedure arguments | QSM-0.31 | todo | Next, by the human's word of 2026-12-24 |
+| QSM-0.32 | Specialize on procedure arguments | QSM-0.31 | done | src/cpspecialize.lisp: `integ` 20 times faster, `sieve` 20%, `matrix` 17%; `cpstak` can't gain by it |
 | QSM-0.33 | Deep recursion: a design | — | todo | Set aside; needs design work with the human |
 | QSM-0.34 | Pairs, vectors and records on the stack | QSM-0.32 | todo | |
 | QSM-0.35 | Cheaper allocation | — | todo | |

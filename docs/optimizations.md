@@ -714,7 +714,8 @@ against Chez's:
 | Chez's pass | here | status | what is left |
 |---|---|---|---|
 | cpletrec | src/cpletrec.lisp | done | |
-| cp0: inlining | cp0, `inline-small-labels` | partly | inlining by the size a call *becomes* after optimizing it (Chez's score), not only by the lambda's size before (60 conses); copies of a procedure specialized to the constant or known-procedure arguments of a call (would make matrix's `coef-*` known calls) |
+| cp0: inlining | cp0, `inline-small-labels` | partly | inlining by the size a call *becomes* after optimizing it (Chez's score), not only by the lambda's size before (60 conses) (QSM-0.36) |
+| cp0: a procedure passed to a loop called directly in it | src/cpspecialize.lisp (QSM-0.32) | done | copies for constant arguments; matrix's `coef-*` reach their calls through a record of closures, still unknown |
 | cp0: folding, copy and constant propagation, dead code | cp0 | done | more primitives folded (strings, characters) |
 | cp0: `or`/`and` in tests, `(car (cons a b))`, `call-with-values` | cp0 | done | |
 | cp0: record procedures inlined | EXPOSE-RECORDS (src/cplibrary.lisp), the record runtime | done | for a record of exactly the type; a constructor with a parent's protocol is a closure's call |
