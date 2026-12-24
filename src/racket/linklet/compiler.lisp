@@ -696,6 +696,15 @@ NOTE-INLINE-PROCEDURE remembered, with as many arguments as it takes."
        (let ((p (gethash (car x) *inline-procedures*)))
 	 (and p (= (length (car p)) (length (cdr x))) p))))
 
+(defparameter *left-associative-arithmetic*
+  '("fx+" "fx-" "fx*" "fxand" "fxior" "fxxor" "fl+" "fl-" "fl*" "fl/")
+  "Operations of any number of arguments whose calls of more than two are
+calls of two (LOWER-EXPR).")
+
+(defun safe-arithmetic-name (name)
+  "NAME without its unsafe-, if it has one."
+  (if (uiop:string-prefix-p "unsafe-" name) (subseq name 7) name))
+
 (defun lower-expr (x env)
   (cond ((symbolp x)
 	 (if (or (null x) (eq x qs:false) (eq x qs:true)) (quoted x) (lookup x env)))
@@ -769,6 +778,22 @@ NOTE-INLINE-PROCEDURE remembered, with as many arguments as it takes."
 	      (eq (gethash (car x) (linklet-info-variables *info*) :none) :none)
 	      (or (eq-datum-p (second x)) (eq-datum-p (third x))))
 	 (list (core "eq?") (lower-expr (second x) env) (lower-expr (third x) env)))
+	;; (fx+ a b c ...) as (fx+ (fx+ a b) c) ..., and (fx< a b c) as (fx< a b)
+	;; and (fx< b c), the arguments evaluated first: each then open-coded
+	((and (symbolp (car x)) (not (assoc (car x) env)) (consp (cdddr x)) (null (cdr (last x)))
+	      (eq (gethash (car x) (linklet-info-variables *info*) :none) :none)
+	      (member (safe-arithmetic-name (rname (car x))) *left-associative-arithmetic* :test #'string=))
+	 (lower-expr (list* (car x) (list (first x) (second x) (third x)) (cdddr x)) env))
+	((and (symbolp (car x)) (not (assoc (car x) env)) (= (length x) 4)
+	      (eq (gethash (car x) (linklet-info-variables *info*) :none) :none)
+	      (find (char (rname (car x)) (1- (length (rname (car x))))) "<>=")
+	      (wide-alias (rname (car x))))
+	 (let ((vars (loop repeat 3 collect (fresh-lexical "n"))) (host (core (wide-alias (rname (car x))))))
+	   (cons (list (core "lambda") vars
+		       (list (core "if") (list host (first vars) (second vars))
+			     (list host (second vars) (third vars))
+			     (quoted qs:false)))
+		 (mapcar (lambda (y) (lower-expr y env)) (cdr x)))))
 	;; fx+, fl<, ... of two arguments: the host's, which cp0 open-codes
 	((and (symbolp (car x)) (not (assoc (car x) env)) (= (length x) 3)
 	      (eq (gethash (car x) (linklet-info-variables *info*) :none) :none)

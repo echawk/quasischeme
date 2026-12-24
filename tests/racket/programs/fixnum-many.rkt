@@ -1,0 +1,17 @@
+#lang racket/base
+;; fixnum and flonum operations of any number of arguments
+(require racket/fixnum racket/flonum racket/unsafe/ops)
+(define-syntax-rule (show e ...) (begin (writeln e) ...))
+(define trace '())
+(define (n x) (set! trace (cons x trace)) x)
+(show (fx+ (n 1) (n 2) (n 3)) (fx+ 1 2 3 4) (fx- 10 1 2 3) (fx* 2 3 4) (reverse trace))
+(show (fxand 15 7 5) (fxior 1 2 4 8) (fxxor 1 3 7 15))
+(show (fl+ 1.0 2.0 3.0) (fl- 10.0 1.0 2.0) (fl* 1.5 2.0 2.0 2.0) (fl/ 8.0 2.0 2.0))
+(show (unsafe-fx+ 1 2 3) (unsafe-fxior 1 2 4) (unsafe-fl* 2.0 2.0 2.0))
+(set! trace '())
+(show (fx< (n 1) (n 2) (n 3)) (fx<= 1 1 0) (fx> 3 2 1) (fx= 1 1 1) (fx>= 3 3 4) (fl< 1.0 2.0 3.0) (fl<= 3.0 2.0 1.0) (reverse trace))
+(set! trace '())
+(show (fx< (n 3) (n 2) (n 1)) (reverse trace))
+(show (with-handlers ([exn:fail:contract? (lambda (e) 'contract)]) (fx+ 1 2 'x)))
+(show (with-handlers ([exn:fail:contract? (lambda (e) 'contract)]) (fx+ (most-positive-fixnum) 1 -1)))
+(show (let ([fx+ list]) (fx+ 1 2 3)) (apply fx+ '(1 2 3)))
