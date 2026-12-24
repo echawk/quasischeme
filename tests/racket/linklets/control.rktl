@@ -23,6 +23,8 @@
   (with-continuation-mark key 1 (list (with-continuation-mark key 2 (continuation-mark-set->list (current-continuation-marks) key))))
   (with-continuation-mark key 1 (with-continuation-mark key 2 (continuation-mark-set->list (current-continuation-marks) key)))
   (call-with-continuation-prompt (lambda () (+ 1 (abort-current-continuation tag 10 20))) tag list)
+  ;; no handler: the thunk aborted with is called, whatever the tag
+  (call-with-continuation-prompt (lambda () (abort-current-continuation tag (lambda () 30))) tag)
   (catch (lambda () (raise 'oops)))
   (catch (lambda () (car 5)))
   (catch (lambda () (/ 1 0)))

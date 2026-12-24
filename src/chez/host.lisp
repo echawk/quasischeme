@@ -1311,6 +1311,22 @@ the parameters of src/chez/records.scm.")
   "Record-type descriptor -> its name in *RECORD-READERS*.")
 (defvar *record-writers* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
 
+;;; Without a reader's name, a record is written with its type's unique
+;;; name, #[#{point k9...-0} 1 2], and so can be read again: in Chez a
+;;; generative type's uid is a gensym.
+
+(defvar *chez-record-uids* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
+  "Generative record-type descriptor -> the gensym that is its uid in Chez.")
+(defvar *chez-record-types* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :value)
+  "uid -> record-type descriptor, of those written.")
+
+(defun chez-rtd-uid (rtd)
+  (let ((uid (or (rtd-uid rtd)
+		 (gethash rtd *chez-record-uids*)
+		 (setf (gethash rtd *chez-record-uids*) (make-symbol (symbol-name (rtd-name rtd)))))))
+    (setf (gethash uid *chez-record-types*) rtd)
+    uid))
+
 (defun record-reader-name-p (x) (and (qs:scheme-symbol-p x) (not (eq x qs:false))))
 
 (defprim "chez:record-reader" (x &optional (y nil y-p))
@@ -1337,7 +1353,8 @@ the parameters of src/chez/records.scm.")
 	(t (r6rs-assertion-violation "record-reader" "invalid arguments" (list x y)))))
 
 (defun read-record-literal (elements)
-  (let ((rtd (and (consp elements) (gethash (car elements) *record-readers*))))
+  (let ((rtd (and (consp elements) (or (gethash (car elements) *record-readers*)
+				       (gethash (car elements) *chez-record-types*)))))
     (unless rtd
       (qs:scheme-error "#[...]: no record type is named ~S" (if (consp elements) (car elements) elements)))
     ;; the record is made before its labels are resolved, so a field can't
@@ -1363,11 +1380,13 @@ unspecified value too: #<void>."
     (let* ((rtd (record-rtd obj))
 	   (writer (loop for r = rtd then (rtd-parent r) while r
 			 thereis (gethash r *record-writers*))))
-      (if writer
-	  (funcall writer obj port (lambda (x p) (declare (ignore p)) (funcall recur x)))
-	  (progn
+      (cond
+	(writer (funcall writer obj port (lambda (x p) (declare (ignore p)) (funcall recur x))))
+	((rtd-opaque rtd) (format port "#<~A>" (qs:scheme-symbol-name (rtd-name rtd))))
+	(t
 	    (write-string "#[" port)
-	    (funcall recur (rtd-name rtd))
+	    ;; the name as a symbol alone, a gensym's syntax with it
+	    (funcall qs:*scheme-write* (or (gethash rtd *record-reader-names*) (chez-rtd-uid rtd)) port)
 	    (loop for x across (record-values obj)
 		  do (write-char #\Space port) (funcall recur x))
 	    (write-string "]" port)))

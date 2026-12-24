@@ -107,10 +107,8 @@
   (bool (qsx::find-prompt tag)))
 
 (defun default-prompt-handler (tag)
-  (if (eq tag *default-prompt-tag*)
-      ;; the default tag's: call the thunk aborted with, under the prompt again
-      (lambda (thunk) (call-with-continuation-prompt thunk tag nil))
-      #'values))
+  ;; any tag's: call the thunk aborted with, under the prompt again
+  (lambda (thunk) (call-with-continuation-prompt thunk tag nil)))
 
 (defvar *prompt-marks* '()
   "(tag . marks) for each prompt the current continuation has, innermost

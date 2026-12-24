@@ -756,13 +756,17 @@
 
 ; #:name -- a Lisp keyword, for calling Lisp functions with keyword
 ; arguments (docs/interop.md).  Neither R6RS nor R7RS gives #: a meaning.
+; Chez Scheme does: #:name is a gensym, as #{name} is.
 (define-sharp-macro #\:
   (lambda (c port)
     (read-char port)                   ;consume the :
     (let ((p (peek-char port)))
       (if (or (eof-object? p) (terminating? p))
           (reading-error port "missing keyword name after #:")
-          (qs:intern-lisp-keyword (car (sub-read-token (read-char port) port)))))))
+          (let ((name (car (sub-read-token (read-char port) port))))
+            (if (qs:true? (qs:chez-reader-p))
+                (qs:make-gensym-from-name name)
+                (qs:intern-lisp-keyword name)))))))
 
 ;; SRFI 107: #<tag ...>...</tag> (src/quasi.lisp)
 (define-sharp-macro #\<

@@ -443,6 +443,25 @@ check "guile: arithmetic with GOOPS" "(4 4.5 2305843009213693953 wrong-type-arg 
 
 check "guile: load-extension of a missing file" "misc-error" $PS --guile -c '(display (catch #t (lambda () (load-extension "no-such-library" "init")) (lambda (key . rest) key)))'
 
+# #:name is a gensym in Chez, not a Lisp keyword
+check "chez: #:name" "(#t #t #f)" $PS --chez --script /dev/stdin <<'EOF'
+(write (list (gensym? '#:name) (string=? (symbol->string '#:name) "name") (eq? '#:name 'name)))
+EOF
+
+# a record is written with its type's unique name, and read back
+check "chez: records written and read" "(1 #t #t)
+#[pt 1 (2)]
+#<po>" $PS --chez --script /dev/stdin <<'EOF'
+(define-record-type pt (fields x y))
+(define p (make-pt 1 '(2)))
+(define s (with-output-to-string (lambda () (write p))))
+(write (list (pt-x (read (open-input-string s))) (gensym? (record-type-uid (record-rtd p)))
+             (string=? (substring s 0 7) "#[#{pt "))) (newline)
+(record-reader 'pt (record-rtd p)) (write p) (newline)
+(define-record-type po (opaque #t) (fields x))
+(write (make-po 1))
+EOF
+
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 
