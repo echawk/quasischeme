@@ -490,6 +490,8 @@ check "a quoted unspecified value in a cached library" "2 1" sh -c "QUASISCHEME_
 if [ $guile = yes ]; then
 # a process that spawn starts has our environment, unless it's given one
 check "guile: spawn's environment" "here--" env CLI_TEST_VAR=here $PS --guile -c '(define (run . more) (waitpid (apply spawn "/bin/sh" (quote ("sh" "-c" "printf %s- $CLI_TEST_VAR")) more))) (run) (run #:environment (list))'
+check "guile: the standard ports are files" "(0 1 2 #t)" $PS --guile -c '(write (list (fileno (current-input-port)) (fileno (current-output-port)) (fileno (current-error-port)) (file-port? (current-output-port))))'
+
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 fi
