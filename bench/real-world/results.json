@@ -365,97 +365,39 @@
    }
   }
  },
- "pie": {
-  "commit": "2c89553a693ac6688b16d722f416914f2e9aa4c3",
-  "own": "racket",
-  "record": {
-   "qs": {
-    "error": "",
-    "first": {
-     "status": "time limit",
-     "total": 600000.0
-    },
-    "same_output": true
-   },
-   "racket": {
-    "best": {
-     "load": 541.4,
-     "memory_mb": 184,
-     "run": 160.7,
-     "total": 888.9
-    },
-    "first": {
-     "load": 42125.3,
-     "memory_mb": 442,
-     "run": 120.6,
-     "status": "ok",
-     "total": 42531.3
-    }
-   }
-  }
- },
- "racket-chess": {
-  "commit": "115ca7fecca9eaf31f9b2f4ef59935372c9920c8",
-  "own": "racket",
-  "record": {
-   "qs": {
-    "error": "",
-    "first": {
-     "status": "time limit",
-     "total": 300000.0
-    },
-    "same_output": false
-   },
-   "racket": {
-    "best": {
-     "load": 718.9,
-     "memory_mb": 4350,
-     "run": 2921.9,
-     "total": 3907.8
-    },
-    "first": {
-     "load": 6376.6,
-     "memory_mb": 4380,
-     "run": 2768.7,
-     "status": "ok",
-     "total": 9345.7
-    }
-   }
-  }
- },
  "racket-nes": {
   "commit": "b4ce88a255235540cd4053272138f547527caa24",
   "own": "racket",
   "record": {
    "qs": {
     "best": {
-     "load": 816.3,
-     "memory_mb": 254,
-     "run": 2146.8,
-     "total": 3007.0
+     "load": 869.1,
+     "memory_mb": 242,
+     "run": 1938.2,
+     "total": 3134.4
     },
     "first": {
-     "load": 14640.5,
-     "memory_mb": 735,
-     "run": 2116.9,
+     "load": 24793.5,
+     "memory_mb": 949,
+     "run": 2023.9,
      "status": "ok",
-     "total": 22055.5
+     "total": 27118.2
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 113.7,
-     "memory_mb": 97,
-     "run": 307.1,
-     "total": 572.2
+     "load": 106.7,
+     "memory_mb": 98,
+     "run": 323.7,
+     "total": 582.7
     },
     "first": {
-     "load": 3783.1,
-     "memory_mb": 187,
-     "run": 380.4,
+     "load": 4305.1,
+     "memory_mb": 186,
+     "run": 397.9,
      "status": "ok",
-     "total": 4412.0
+     "total": 4964.7
     }
    }
   }
@@ -484,6 +426,35 @@
      "memory_mb": 275,
      "status": "ok",
      "total": 6774.5
+    },
+    "same_output": true
+   }
+  }
+ },
+ "schemacs": {
+  "commit": "35df3a21898458003fdb75f8fbb3b8c5513b0fe4",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "memory_mb": 80,
+     "total": 55683.1
+    },
+    "first": {
+     "memory_mb": 146,
+     "status": "ok",
+     "total": 166132.2
+    }
+   },
+   "qs": {
+    "best": {
+     "memory_mb": 265,
+     "total": 35130.2
+    },
+    "first": {
+     "memory_mb": 700,
+     "status": "ok",
+     "total": 227494.7
     },
     "same_output": true
    }
@@ -529,24 +500,24 @@
    "chez": {
     "best": {
      "memory_mb": 137,
-     "total": 1253.9
+     "total": 1278.9
     },
     "first": {
      "memory_mb": 137,
      "status": "ok",
-     "total": 1383.5
+     "total": 1751.6
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 943,
-     "total": 6118.1
+     "memory_mb": 186,
+     "total": 619.3
     },
     "error": "src/sicp/chapter-3.ss:2828:1: assertion failed\nleft: (stream-ref (accelerated-sequence euler-transform pi-stream) 10)\n=> +nan.0\n\nright: +nan.0\n=> +nan.0\n\ntest result: FAIL. 1107 passed; 1 failed; 0 filtered out",
     "first": {
-     "memory_mb": 2707,
+     "memory_mb": 2688,
      "status": "exit 1",
-     "total": 29041.4
+     "total": 33867.0
     },
     "same_output": false
    }
@@ -579,6 +550,43 @@
      "total": 24108.4
     },
     "same_output": false
+   }
+  }
+ },
+ "tex2page": {
+  "commit": "ab34a9d8e5e11a291122b4fd113c887167725b27",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 1881.6,
+     "memory_mb": 392,
+     "run": 3297.7,
+     "total": 5319.5
+    },
+    "first": {
+     "load": 29784.5,
+     "memory_mb": 1069,
+     "run": 23658.9,
+     "status": "ok",
+     "total": 54776.2
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 272.0,
+     "memory_mb": 136,
+     "run": 1327.1,
+     "total": 1839.6
+    },
+    "first": {
+     "load": 1775.9,
+     "memory_mb": 169,
+     "run": 1365.2,
+     "status": "ok",
+     "total": 3475.2
+    }
    }
   }
  }

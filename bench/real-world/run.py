@@ -101,6 +101,8 @@ def once(p, system, copy, cache, limit):
     out, err = cache / "out.txt", cache / "err.txt"
     cache.mkdir(parents=True, exist_ok=True)
     env = environment(system, cache)
+    for made in p.get("clean", []):  # what an earlier run left behind
+        shutil.rmtree(copy / p.get("dir", ".") / made, ignore_errors=True)
     start = time.monotonic()
     with open(out, "wb") as o, open(err, "wb") as e:
         proc = subprocess.Popen(["sh", "-c", "exec " + command], cwd=copy / p.get("dir", "."), env=env,

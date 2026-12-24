@@ -2,6 +2,7 @@
 # ("prepare", in the copy; $DRIVERS is drivers/) and one command per system.
 # "own" is the system it was written for; "changed" its last commit's year;
 # "ignore" are [pattern, replacement] pairs for output that may differ;
+# "clean" names directories removed before each run;
 # "note" is what the table says of a program that doesn't quite work.
 
 [[program]]
@@ -145,7 +146,7 @@ own = "racket"
 changed = 2021
 kind = "game"
 about = "RacketChess: counting positions 5 deep, and its search tests"
-ignore = [["^cpu time.*", ""], ["^.*(second|nps|time).*$", ""]]
+ignore = [["^cpu time.*", ""], ["^.*(second|nps|time).*$", ""], ["(Best move .[0-9]+.) .[0-9.]+.", "\\1"]]
 run.racket = "{racket} -y {drivers}/tests.rkt src/perft.rkt:main src/search-test.rkt:test"
 run.qs = "{qs} --racket {drivers}/tests.rkt src/perft.rkt:main src/search-test.rkt:test"
 
@@ -192,6 +193,7 @@ changed = 2026
 kind = "document converter"
 about = "TeX2page, turning a plain TeX book of 200 sections into a web page"
 prepare = "python3 -I $DRIVERS/book.py book.tex 200"
+clean = ["docs"]
 ignore = [["Last modified.*", ""], ["TeX2page [-0-9]+", ""]]
 run.racket = "{racket} -y {drivers}/main.rkt tex2page.rkt book.tex -- docs/book.html"
 run.qs = "{qs} --racket {drivers}/main.rkt tex2page.rkt book.tex -- docs/book.html"
@@ -264,10 +266,12 @@ own = "racket"
 changed = 2026
 kind = "solver-aided language"
 about = "Rosette with Z3: the tests of its queries, merging and lists"
+# not solve+ and synthax: Ubuntu's Z3 answers with a symbol (bvsdiv_i) that
+# Rosette, on Racket too, does not know
 prepare = "mkdir -p bin && ln -s $(command -v z3) bin/z3"
 ignore = [["(cpu|real|gc) time: [0-9]+", ""]]
-run.racket = "{racket} -y {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/solve+.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test test/query/synthax.rkt:test"
-run.qs = "{qs} --racket {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/solve+.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test test/query/synthax.rkt:test"
+run.racket = "{racket} -y {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test"
+run.qs = "{qs} --racket {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test"
 
 [[program]]
 name = "redex"
@@ -293,3 +297,14 @@ about = "Haunt: a blog of 240 posts in SXML, HTML and Texinfo, with its feeds"
 prepare = "sed 's/@[A-Z_]*@/none/' haunt/config.scm.in > haunt/config.scm"
 run.guile = "{guile} -L . {drivers}/haunt.scm"
 run.qs = "{qs} --guile -L . {drivers}/haunt.scm"
+
+[[program]]
+name = "schemacs"
+repo = "xpusostomos/schemacs"
+commit = "35df3a21898458003fdb75f8fbb3b8c5513b0fe4"
+own = "guile"
+changed = 2026
+kind = "text editor"
+about = "Schemacs, Emacs written again in Scheme: the 47 test files that need no library but its own"
+run.guile = "{drivers}/each.sh {drivers}/schemacs-tests.txt {guile} -L ."
+run.qs = "{drivers}/each.sh {drivers}/schemacs-tests.txt {qs} --guile -L ."
