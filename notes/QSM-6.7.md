@@ -20,21 +20,34 @@ most of what it cost to compile, and few programs use them.
 - `QUASISCHEME_LAZY_RESUMPTION=0` turns both off; `difftest.py` has a
   configuration for it.
 
+Two more costs showed in profiles of compiling, in every mode:
+
+- What a generated form tells the macros inside it was said with `macrolet`,
+  whose functions SBCL compiles, each time. It's `symbol-macrolet` now, and
+  `%resume` puts its variables in itself. A third of the time a small form
+  took.
+- An SBCL built with core compression compresses each function's debug
+  information as it compiles. Code compiled into memory keeps it plain
+  (`src/sbcl-compiler.lisp`): a tenth.
+
 ## Times
 
-Seconds:
+Seconds, on an x86-64 machine:
 
 | | before | after | `--continuations=escape` |
 |---|---:|---:|---:|
-| Minlog's load (`bench/real-world`) | 65.9 | 25.8 | 11.4 |
-| r7rs-benchmarks' `compiler`, as top-level definitions | 11.1 | 5.9 | 2.7 |
-| `slatex`, the same | 0.96 | 0.82 | 0.59 |
-| `scheme`, the same | 0.56 | 0.47 | 0.18 |
+| Minlog's load (`bench/real-world`) | 65.9 | 22.7 | 10.6 |
+| Nanopass, its tests | 58.2 | 34.9 | |
+| miniKanren, its tests | 16.4 | 10.2 | |
+
+r7rs-benchmarks' `compiler`, `slatex` and `scheme` as scripts of top-level
+definitions went from 11.1, 0.96 and 0.56 to 5.9, 0.82 and 0.47 with the first
+two changes alone (2.7, 0.59 and 0.18 in escape mode).
 
 `ctak`, `fibc` and a generator made with `call/cc` run as fast as before; the
 copy the generator needs took 3 ms to compile.
 
-The ticket asked for Minlog within 1.5 times escape mode's; it's at 2.3. What
+The ticket asked for Minlog within 1.5 times escape mode's; it's at 2.1. What
 is left isn't resumption code. The calls that may be captured cost about a
 third of a millisecond each to compile, 32,000 of them. But 60% of the time
 that goes into Minlog's procedures goes into 1,217 that are never called, in

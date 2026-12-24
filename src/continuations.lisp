@@ -162,7 +162,7 @@ made it has returned (and *EVALUATOR-MODE* is :COMPILE again)."
        #+sbcl (and (typep env 'sb-kernel:lexenv) (not (typep env 'sb-eval::eval-lexenv)))
        #-sbcl env)))
 
-(defmacro %in-machine () nil)
+(define-symbol-macro %in-machine nil)
 
 (defmacro with-pushed-frame ((frame) &body body &environment env)
   "Run BODY with FRAME (a vector, already allocated) pushed on *FSTACK*.
@@ -1290,7 +1290,7 @@ SRFI 226's sample implementation tells tail calls so."
   "Make CALL with FRAME, a (vector machine '() site n live ...) form,
 pushed: both on the stack.  Or, for a stack site (see \"Stack sites\"),
 make CALL and mark where FRAME's values are."
-  (if (and (stack-sites-here-p env) (macroexpand-1 '(%in-machine) env)
+  (if (and (stack-sites-here-p env) (macroexpand-1 '%in-machine env)
 	   (consp frame) (eq (car frame) 'vector) (>= (length frame) 5)
 	   (typep (fourth frame) 'fixnum) (typep (fifth frame) 'fixnum)
 	   ;; a mark takes the machine, its cache and the live variables
@@ -1320,7 +1320,7 @@ make CALL and mark where FRAME's values are."
 labels), entered at the start if ENTRY is 0, else at the label
 DISPATCH, '((site . label) ...), gives for site ENTRY, where statements
 restore the site's live variables and continue after it."
-  (let* ((lazy (eq (macroexpand-1 '(%lazy-entry) env) entry))
+  (let* ((lazy (eq (macroexpand-1 '%lazy-entry env) entry))
 	 (statements (if lazy (without-resumptions statements (second dispatch)) statements))
 	 (body `(block %machine
 		  (tagbody
@@ -1332,7 +1332,7 @@ restore the site's live variables and continue after it."
 				 (if (and (consp s) (eq (car s) 'quote)) (second s) s))
 			       statements)))))
     (if (stack-sites-here-p env)
-	`(macrolet ((%in-machine () t))
+	`(symbol-macrolet ((%in-machine t))
 	   ,body)
 	body)))
 
@@ -1363,15 +1363,14 @@ compiled, and before that NIL.  In SOURCE, PROCEDURES are to be called
 through variables (CALL-THROUGH-VARIABLES)."
   (function nil) source (procedures '()))
 
-(defmacro %lazy-entry ()
-  "The entry parameter of the machine around it that has no entries for
-its sites, if one does (%LAZILY)."
-  nil)
-
-(defmacro %lazy-declarations ()
-  "The declarations around a top-level form (NOTE-DECLARATIONS), for the
-machines in it compiled later."
-  nil)
+;;; What the forms around one say to its macros, as local symbol macros:
+;;; SBCL compiles a MACROLET's functions, a third of the time a small form
+;;; took.  %LAZY-ENTRY is the entry parameter of the machine around it that
+;;; has no entries for its sites, if one does (%LAZILY); %LAZY-DECLARATIONS
+;;; quotes the declarations around the top-level form (NOTE-DECLARATIONS),
+;;; for the machines in it compiled later.
+(define-symbol-macro %lazy-entry nil)
+(define-symbol-macro %lazy-declarations nil)
 
 (defun without-resumptions (statements dispatch)
   "A machine's STATEMENTS without those that resume the sites of DISPATCH:
@@ -1404,13 +1403,13 @@ itself: the source would have to be kept in the file."
 		      :procedures procedures
 		      :source `(lambda (,entry ,resumption ,@variables)
 				 (declare (ignorable ,@variables) (function ,@(mapcar #'cdr procedures))
-					  ,@(macroexpand-1 '(%lazy-declarations) env))
+					  ,@(second (macroexpand-1 '%lazy-declarations env)))
 				 (labels ((,name (,entry ,resumption ,@parameters)
 					    (declare (ignorable ,@parameters))
 					    ,body))
 				   (,name ,entry ,resumption ,@(mapcar (constantly nil) parameters)))))))
 	  `(if (eql ,entry 0)
-	       (macrolet ((%lazy-entry () ',entry)) ,body)
+	       (symbol-macrolet ((%lazy-entry ,entry)) ,body)
 	       (funcall (the function (or (lazy-machine-function ',lazy) (force-machine ',lazy)))
 			,entry ,resumption ,@free))))))
 
@@ -1557,8 +1556,11 @@ of its N live variables."
   (let ((values (loop repeat (1+ n) collect (gensym "V"))))
     `(multiple-value-bind ,values (resumed-values ,resumption)
        (declare (ignorable ,@values))
-       (macrolet ((%resumed (i) (nth i ',values)))
-	 ,@assignments))))
+       ,@(labels ((walk (x)
+		    (cond ((or (atom x) (eq (car x) 'quote)) x)
+			  ((eq (car x) '%resumed) (nth (second x) values))
+			  (t (cons (walk (car x)) (walk (cdr x)))))))
+	   (mapcar #'walk assignments)))))
 
 ;;; ------------------------------------------------------------------
 ;;; Which calls may capture

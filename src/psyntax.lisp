@@ -1243,7 +1243,7 @@ later (%LAZILY) find them."
 	   `(locally (declare ,@declarations)
 	      ,@(mapcar (lambda (x) (note-declarations x (append outer declarations))) body))))
 	((and outer *full-continuations*)
-	 `(macrolet ((%lazy-declarations () ',outer)) ,lisp))
+	 `(symbol-macrolet ((%lazy-declarations ',outer)) ,lisp))
 	(t lisp)))
 
 (defun name-marked-lambdas (lisp)
