@@ -194,6 +194,7 @@ exe_check "--compile r3rs" "(2432902008176640000 abc)
 Error: not a pair 5" 70 p5.scm --r3rs
 exe_check "--compile chez" '(a b c --help) 3' 5 pc.ss --chez
 if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then
+  check "guile: arithmetic" "$(cat ../../tests/guile-numbers/arithmetic.out)" $PS --guile ../../tests/guile-numbers/arithmetic.scm
   exe_check "--compile guile" '(a b c --help)' 6 pg.scm --guile
   mkdir -p "$relocated/src/guile/modules/relocation" || exit 1
   printf '%s\n' '(define-module (relocation fixture) #:export (relocation-value))' \

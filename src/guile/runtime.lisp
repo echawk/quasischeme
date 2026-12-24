@@ -1244,6 +1244,8 @@ fails over and over (boot-9 half loaded)."
     (ssym (format nil "~A~D" prefix (incf *guile-gensym-counter*)))))
 
 (defguile "noop" (&rest args) (if args (first args) qs:false))
+;; not a complex number's magnitude, which the host's is
+(defguile "abs" (x) (if (realp x) (abs x) (wrong-type "abs" 1 x)))
 (defguile "1+" (x) (qs:scheme+ x 1))
 (defguile "1-" (x) (qs:scheme- x 1))
 (defguile "-" (x &rest more)

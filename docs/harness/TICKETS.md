@@ -80,6 +80,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.43 | Vectors of flonums, unboxed | — | todo | From QSM-0.41; design first |
 | QSM-0.44 | String operations | — | done | From QSM-0.41 |
 | QSM-0.45 | Port operations | — | done | From QSM-0.41 |
+| QSM-0.46 | Guile mode's arithmetic through the optimizer | QSM-0.42 | done | Its own `-` and comparisons hid the types |
 | GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.31 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)

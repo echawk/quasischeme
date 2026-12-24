@@ -568,6 +568,16 @@ expressions are made twice (T: some)."
 		     (define (f v) (let ((a (* 2.0 (call/cc (lambda (c) (set! k c) (vector-ref v 0)))))) (+ a (* a 1.0))))
 		     (let ((r (f (vector 1.5)))) (set! count (+ count 1)) (if (< count 3) (k (list-ref '(2 1/4) (- count 1))) r))"
 		    "1.0")
+(flonum-expressions "bound by one let" t
+		    "(define (step v c) (let ((a (* (vector-ref v 0) 1.5)) (n (vector-length v)) (b (* (vector-ref v 1) c)))
+				      (vector n (+ a b) (- (* a a) b))))
+		     (list (step (vector 1.0 2.0) 0.5) (step (vector 2 3) 4) (step (vector 1.0 2) 1/2))"
+		    "(#(2 2.5 1.25) #(2 15.0 -3.0) #(2 2.5 1.25))")
+;; none left to make: the loop has a version for flonums
+(flonum-expressions "in a loop's own version" 0
+		    "(define (f x c) (let loop ((z x) (n 10)) (let ((a (* z z)) (b (* z c))) (if (or (= n 0) (> (+ a b) 16.0)) (list z n) (loop (+ (- a b) c) (- n 1))))))
+		     (list (f 0.5 0.25) (f 1 2) (f 3.0 3) (f 2 5.0))"
+		    "((0.2500009143429191 0) (1 0) (3.0 10) (11.0 8))")
 (flonum-expressions "of integers only: none" 0
 		    "(define (f v i) (+ (* 3 (vector-ref v i)) (vector-ref v 0))) (f (vector 1 2 3) 2)" "10")
 ;; known to return a flonum, or not always

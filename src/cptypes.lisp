@@ -167,7 +167,7 @@ argument type is within, else DEFAULT."
   (def "list" (ts) (if ts +pair+ +null+))
   (def ("not" "eq?" "eqv?" "equal?" "null?" "pair?" "number?" "integer?" "rational?" "real?"
 	"complex?" "exact?" "inexact?" "exact-integer?" "char?" "boolean?" "symbol?" "string?"
-	"vector?" "procedure?" "fixnum?" "flonum?" "%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "zero?" "positive?" "negative?" "odd?" "even?"
+	"vector?" "procedure?" "fixnum?" "flonum?" "%guile-null?" "%guile-not" "%guile-symbol?" "%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "zero?" "positive?" "negative?" "odd?" "even?"
 	"=" "<" ">" "<=" ">=" "fx=?" "fx<?" "fx>?" "fx<=?" "fx>=?" "fl=?" "fl<?" "fl>?" "fl<=?" "fl>=?"
 	"char=?" "char<?" "char>?" "char<=?" "char>=?" "list?" "vector?" "string=?")
       (ts) +bool+)
@@ -185,6 +185,38 @@ argument type is within, else DEFAULT."
 (defun primitive-result-type (name ts)
   (let ((f (gethash name *result-types*)))
     (if f (funcall f ts) +all+)))
+
+;;; A mode's own version of a primitive, which differs from it only in what
+;;; no type here tells apart (Guile's (< x y) reports a wrong type as
+;;; Guile does), goes by the primitive's name in this file.
+
+(defvar *typed-names* (make-hash-table :test 'equal)
+  "A mode's primitive's name -> the name of the primitive it's typed as.")
+
+(defun typed-name (e)
+  "PRIMITIVE-CALL-NAME of E, or the name that primitive is typed as."
+  (let ((name (primitive-call-name e)))
+    (and name (gethash name *typed-names* name))))
+
+(defun type-primitive-as (name standard)
+  "Take calls of primitive NAME, a mode's own, as STANDARD's in this file."
+  (setf (gethash name *typed-names*) standard))
+
+(defun standard-operator (op types)
+  "OP, a call's operator, or the standard primitive it's typed as, if on
+arguments of TYPES the two do the same: arithmetic on reals, but a
+subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
+  (let ((name (and (symbolp op) (typed-name (list op)))))
+    (if (and name (gethash (qs:scheme-symbol-name op) *typed-names*)
+	     (member name '("-" "/" "abs" "<" ">" "<=" ">=" "=") :test #'string=)
+	     (every (lambda (type) (and (/= type 0) (subtype-p type +real+))) types)
+	     (or (not (member name '("-" "/") :test #'string=))
+		 (every (lambda (type) (subtype-p type +flo+)) types)
+		 (and (string= name "-")
+		      (or (subtype-p (first types) +flo+)
+			  (every (lambda (type) (subtype-p type +int+)) types)))))
+	(sym name)
+	op)))
 
 ;;; What a call that returned says of its arguments: (name . bits), each
 ;;; argument (the first, with :FIRST) of BITS.
@@ -213,6 +245,7 @@ argument type is within, else DEFAULT."
 (defvar *typed-versions* (qs::make-shared-hash-table :test 'eq :weakness :key)
   "The variables of flonum and fixnum versions of procedures (ADD-TYPED-VERSIONS).")
 (defvar *known-lambdas*) ; a known procedure's lambda -> its variable
+(defvar *emit-count*)	; how many types were told to the host
 (defvar *bounds* '())	; ((var . :upper or :lower) ...): var is below or above a fixnum
 
 (defun base-type (v)
@@ -242,10 +275,13 @@ argument type is within, else DEFAULT."
   "Facts that hold where test E is true, and where it is false."
   (cond ((typed-variable-p e)
 	 (values (list (cons e (logandc2 +all+ +false+))) (list (cons e +false+))))
-	((and (consp e) (equal (primitive-call-name e) "not") (= (length e) 2))
+	((and (consp e) (equal (typed-name e) "not") (= (length e) 2))
 	 (multiple-value-bind (yes no) (test-facts (cadr e)) (values no yes)))
-	((and (consp e) (= (length e) 2) (typed-variable-p (cadr e)) (primitive-call-name e))
-	 (let ((entry (assoc (primitive-call-name e) *predicate-types* :test #'string=)))
+	;; Guile's test: X, but #nil is false as well
+	((and (consp e) (equal (typed-name e) "%guile-true") (= (length e) 2))
+	 (values (test-facts (cadr e)) nil))
+	((and (consp e) (= (length e) 2) (typed-variable-p (cadr e)) (typed-name e))
+	 (let ((entry (assoc (typed-name e) *predicate-types* :test #'string=)))
 	   (if entry
 	       (values (list (cons (cadr e) (second entry)))
 		       (and (third entry) (list (cons (cadr e) (logandc2 +all+ (second entry))))))
@@ -259,8 +295,8 @@ argument type is within, else DEFAULT."
 variable of that type, or a call of a primitive that returns one."
   (cond ((typed-variable-p e) (subtype-p (var-type e) +fix+))
 	((constant-p e) (typep (nth-value 1 (constant-p e)) 'fixnum))
-	((and (consp e) (primitive-call-name e))
-	 (= (primitive-result-type (primitive-call-name e) (mapcar (constantly +all+) (cdr e))) +fix+))))
+	((and (consp e) (typed-name e))
+	 (= (primitive-result-type (typed-name e) (mapcar (constantly +all+) (cdr e))) +fix+))))
 
 (defun small-constant-p (e)
   "Whether E is an integer constant so far from the ends of the fixnums
@@ -272,7 +308,7 @@ that two such, or one and what's beyond the other by less, add to one."
 In (< i n), n a fixnum, i is below a fixnum, :UPPER, and in (< i 10)
 below or at a small constant, :UPPER-CONSTANT; :LOWER and
 :LOWER-CONSTANT likewise."
-  (let ((name (and (consp e) (primitive-call-name e))))
+  (let ((name (and (consp e) (typed-name e))))
     (flet ((ordered (x y strict)
 	     ;; X < Y holds, or X <= Y
 	     (append (and (typed-variable-p x)
@@ -479,7 +515,7 @@ atom, in its place."
 	    (incf *emit-count*)
 	    (list (sym "%cp-flonum-result") x))
 	   ;; what a type already wraps
-	   ((and (equal (primitive-call-name x) "%cp-assume-flonum")
+	   ((and (equal (typed-name x) "%cp-assume-flonum")
 		 (not (atom (cadr x))) (not (eq (cadr x) (mark-flonum-results (cadr x)))))
 	    (mark-flonum-results (cadr x)))
 	   (t x)))
@@ -539,8 +575,10 @@ on ARGS, a variable or a constant, decides it; else NIL."
        (let* ((types-and-args (mapcar (lambda (a) (multiple-value-list (ty a))) args))
 	      (types (mapcar #'first types-and-args))
 	      (args2 (mapcar #'second types-and-args))
-	      (name (and (cp-primitive-p op) (qs:scheme-symbol-name op)))
-	      (op2 (if (symbolp op) op (nth-value 1 (ty op)))))
+	      (name (typed-name (list op)))
+	      (op2 (cond ((not (symbolp op)) (nth-value 1 (ty op)))
+			 (*emitting* (standard-operator op types))
+			 (t op))))
 	 (when (and (symbolp op) (gethash op *known*))
 	   ;; a known procedure's call: its parameters get these types
 	   (loop for p in (cadr (gethash op *known*)) for type in types
@@ -576,8 +614,6 @@ on ARGS, a variable or a constant, decides it; else NIL."
   '("car" "cdr" "+" "-" "*" "=" "<" ">" "<=" ">=" "zero?" "positive?" "negative?"
     "quotient" "remainder" "modulo" "abs" "max" "min")
   "Primitives whose arguments are worth wrapping in what a test narrowed.")
-
-(defvar *emit-count*)
 
 (defun emit-argument-types (name args types)
   (if (member name *typed-operations* :test #'string=)
@@ -615,7 +651,7 @@ self-call an assignment)."
   (loop for p in (cadr lambda) for a in args
 	collect (let ((type (and (not (constant-p a)) (nth-value 1 (gethash p *ptypes*))
 				 (emitted-type (gethash p *ptypes*)))))
-		  (if (and type (not (equal (primitive-call-name a)
+		  (if (and type (not (equal (typed-name a)
 					    (concatenate 'string "%cp-assume-" type))))
 		      (progn (incf *emit-count*)
 			     (list (sym (concatenate 'string "%cp-assume-" type)) a))
@@ -939,6 +975,21 @@ types to a fixed point; FORM's known-procedure candidates returned."
     (setq *flonum-versions* (not (equal (uiop:getenv "QUASISCHEME_FLONUM_VERSIONS") "0"))))
   (and *flonum-versions* (primitive-symbol-p (sym "%cp-flonum?"))))
 
+(defparameter *flonum-expression-limit* 40
+  "The most operations of an expression made twice.")
+
+(defvar *flonum-expressions* :unset
+  "Whether to make them: QUASISCHEME_FLONUM_EXPRESSIONS=0 says not.")
+
+(defvar *flonum-expression-count* 0 "How many were made twice, for the tests.")
+
+#+sbcl (pushnew (lambda () (setq *flonum-expressions* :unset)) sb-ext:*init-hooks*)
+
+(defun flonum-expressions-p ()
+  (when (eq *flonum-expressions* :unset)
+    (setq *flonum-expressions* (not (equal (uiop:getenv "QUASISCHEME_FLONUM_EXPRESSIONS") "0"))))
+  (and *flonum-expressions* (primitive-symbol-p (sym "%cp-flonum?"))))
+
 (defparameter *flonum-arithmetic* '("+" "-" "*" "/" "<" ">" "<=" ">=" "=" "max" "min"))
 
 (defun flonum-operand-p (e)
@@ -951,7 +1002,7 @@ types to a fixed point; FORM's known-procedure candidates returned."
   (labels ((walk (e)
 	     (cond ((atom e) nil)
 		   ((quote-p e) nil)
-		   ((and (member (primitive-call-name e) *flonum-arithmetic* :test #'equal)
+		   ((and (member (typed-name e) *flonum-arithmetic* :test #'equal)
 			 (member p (cdr e))
 			 (some #'flonum-operand-p (cdr e)))
 		    t)
@@ -975,7 +1026,10 @@ types to a fixed point; FORM's known-procedure candidates returned."
 version (see above), each with the parameters its calls test; only a
 letrec's, beside which the version goes."
   (let ((candidates '())
-	(letrec-bound (letrec-bound-variables form)))
+	(letrec-bound (letrec-bound-variables form))
+	(likely (if (flonum-expressions-p)
+		    (nth-value 2 (find-flonum-expressions form))
+		    (make-hash-table))))
     (maphash (lambda (v l)
 	       (when (and (<= (tree-size l) *flonum-version-size-limit*)
 			  (gethash v letrec-bound))
@@ -984,7 +1038,7 @@ letrec's, beside which the version goes."
 				  (let ((type (gethash p *ptypes* 0)))
 				    (and (not (assigned-p p))
 					 (logtest type +flo+) (not (subtype-p type +flo+))
-					 (flonum-evidence-p p (cddr l)))))
+					 (or (gethash p likely) (flonum-evidence-p p (cddr l))))))
 				(cadr l))))
 		   (when params (push (list v l params) candidates)))))
 	     *known*)
@@ -1020,33 +1074,18 @@ letrec's, beside which the version goes."
 ;;;     (let ((ff (if fg 0.0 (- (* wr a) (* wi b)))))
 ;;;       ... (if (if (flonum? c) (not fg) #f) (+ c ff) (+ c (if fg fg ff)))))
 
-(defparameter *flonum-expression-limit* 40
-  "The most operations of an expression made twice.")
-
-(defvar *flonum-expressions* :unset
-  "Whether to make them: QUASISCHEME_FLONUM_EXPRESSIONS=0 says not.")
-
-(defvar *flonum-expression-count* 0 "How many were made twice, for the tests.")
-
-#+sbcl (pushnew (lambda () (setq *flonum-expressions* :unset)) sb-ext:*init-hooks*)
-
-(defun flonum-expressions-p ()
-  (when (eq *flonum-expressions* :unset)
-    (setq *flonum-expressions* (not (equal (uiop:getenv "QUASISCHEME_FLONUM_EXPRESSIONS") "0"))))
-  (and *flonum-expressions* (primitive-symbol-p (sym "%cp-flonum?"))))
-
 (defun arithmetic-node-p (e)
   "Whether E is a call of +, -, * or / on one argument or more, or of abs or square."
   (and (consp e) (cdr e) (proper-list-p e)
-       (or (member (primitive-call-name e) '("+" "-" "*" "/") :test #'equal)
-	   (and (null (cddr e)) (member (primitive-call-name e) '("abs" "square") :test #'equal)))))
+       (or (member (typed-name e) '("+" "-" "*" "/") :test #'equal)
+	   (and (null (cddr e)) (member (typed-name e) '("abs" "square") :test #'equal)))))
 
 (defun comparison-node-p (e)
   (and (consp e) (proper-list-p e)
        (or (and (= (length e) 3)
-		(member (primitive-call-name e) '("<" ">" "<=" ">=" "=") :test #'equal))
+		(member (typed-name e) '("<" ">" "<=" ">=" "=") :test #'equal))
 	   (and (= (length e) 2)
-		(member (primitive-call-name e) '("zero?" "positive?" "negative?") :test #'equal)))))
+		(member (typed-name e) '("zero?" "positive?" "negative?") :test #'equal)))))
 
 (defun expression-operands (e)
   "The operands of arithmetic expression E, in order, and how many
@@ -1068,7 +1107,7 @@ after an operation is done, which might have been an error first."
   "Whether E has no effect, though it may be an error."
   (cond ((atom e) t)
 	((quote-p e) t)
-	(t (let ((name (primitive-call-name e)))
+	(t (let ((name (typed-name e)))
 	     (and (or (primitive-in-p name :pure) (primitive-in-p name :fold)
 		      (member name '("vector-ref" "car" "cdr" "cadr" "cddr" "caddr" "vector-length" "string-ref"
 				     "string-length" "sqrt" "sin" "cos" "tan" "atan" "exp" "log" "abs"
@@ -1081,23 +1120,26 @@ after an operation is done, which might have been an error first."
   (cond ((typed-variable-p x) (base-type x))
 	((constant-p x) (datum-type (constant-value x)))
 	((atom x) +all+)
-	(t (let ((name (primitive-call-name x)))
+	(t (let ((name (typed-name x)))
 	     (if name
 		 (primitive-result-type name (mapcar #'operand-type (cdr x)))
 		 +all+)))))
 
 (defun flonum-type-p (type) (and (/= type 0) (subtype-p type +flo+)))
 
-(defun single-let-p (e)
-  "Whether E is ((lambda (v) body ...) init), with V never assigned."
-  (and (consp e) (cp-lambda-p (car e)) (proper-list-p e) (= (length e) 2)
-       (let ((formals (cadr (car e))))
-	 (and (consp formals) (null (cdr formals)) (typed-variable-p (car formals))))))
+(defun let-p (e)
+  "Whether E is ((lambda (v ...) body ...) init ...)."
+  (and (consp e) (cp-lambda-p (car e)) (proper-list-p e) (proper-list-p (cadr (car e)))
+       (= (length (cadr (car e))) (length (cdr e)))))
 
-(defun add-flonum-expressions (form)
-  "FORM with its likely flonum expressions made twice, or FORM itself if
-there are none.  *PTYPES* and *VTYPES* are FORM's."
+(defun find-flonum-expressions (form &optional weakly)
+  "Three tables: FORM's likely flonum expressions, each with its operands;
+the variables to keep in two halves, each with the halves' names; and what
+is likely a flonum.  WEAKLY: two operations on unknown operands are
+enough, in a form that has a flonum in it.  *PTYPES* and *VTYPES* are
+FORM's."
   (let ((expressions '())
+	(operands-of (make-hash-table :test 'eq))
 	(lets '())				; (variable . init)
 	(uses (make-hash-table :test 'eq))	; let variable -> number of occurrences
 	(likely (make-hash-table :test 'equal))
@@ -1112,26 +1154,29 @@ there are none.  *PTYPES* and *VTYPES* are FORM's."
 		      (multiple-value-bind (operands operations) (expression-operands e)
 			(cond ((<= 1 operations *flonum-expression-limit*)
 			       (push (cons e operands) expressions)
+			       (setf (gethash e operands-of) operands)
 			       (mapc #'find-in operands))
 			      (t (mapc #'find-in (cdr e))))))
-		     (t (when (and (member (primitive-call-name e) '("sqrt" "sin" "cos" "tan" "atan" "exp" "log")
+		     (t (when (and (member (typed-name e) '("sqrt" "sin" "cos" "tan" "atan" "exp" "log")
 					   :test #'equal)
 				   (consp (cdr e)))
 			  (setf (gethash (cadr e) likely) t))
-			(when (single-let-p e)
-			  (push (cons (car (cadr (car e))) (cadr e)) lets)
-			  (setf (gethash (caar lets) uses) -1)) ; its binding is one
+			(when (let-p e)
+			  (loop for v in (cadr (car e)) for init in (cdr e)
+				when (typed-variable-p v)
+				  do (push (cons v init) lets)
+				     (setf (gethash v uses) -1))) ; its binding is one
 			(loop for x on e while (consp x) do (find-in (car x))))))
 	     (evidence-p (x)
 	       (or (gethash x likely)
 		   (flonum-type-p (operand-type x))
-		   (member (primitive-call-name x)
+		   (member (typed-name x)
 			   '("sqrt" "sin" "cos" "tan" "atan" "exp" "log" "inexact" "exact->inexact")
 			   :test #'equal)))
 	     (sum-of-products-p (e)
 	       ;; as of coordinates and matrices
-	       (and (member (primitive-call-name e) '("+" "-") :test #'equal)
-		    (<= 2 (count-if (lambda (x) (and (arithmetic-node-p x) (equal (primitive-call-name x) "*")
+	       (and (member (typed-name e) '("+" "-") :test #'equal)
+		    (<= 2 (count-if (lambda (x) (and (arithmetic-node-p x) (equal (typed-name x) "*")
 						     (notany #'constant-p (cdr x))))
 				    (cdr e)))))
 	     (any-operands-p (operands)
@@ -1158,16 +1203,16 @@ there are none.  *PTYPES* and *VTYPES* are FORM's."
 		     for (e . operands) = x
 		     when (and (not (gethash e chosen))
 			       (or (gethash e likely) (sum-of-products-p e) (some #'evidence-p operands)
-				   (and constants (> (nth-value 1 (expression-operands e)) 1)
+				   (and weakly constants (> (nth-value 1 (expression-operands e)) 1)
 					(any-operands-p operands))))
 		       do (setf (gethash e chosen) operands changed t)
 			  (mapc #'mark operands))
 	       (loop for (v . init) in lets
 		     do (cond ((gethash v likely)
-			       (let ((x (assoc init expressions :test #'eq)))
-				 (when (and x (not (gethash init chosen)))
-				   (setf (gethash init chosen) (cdr x) changed t)
-				   (mapc #'mark (cdr x)))))
+			       (let ((operands (gethash init operands-of)))
+				 (when (and operands (not (gethash init chosen)))
+				   (setf (gethash init chosen) operands changed t)
+				   (mapc #'mark operands))))
 			      ((and (gethash init chosen) (arithmetic-node-p init) (mark v))
 			       (setq changed t)))))
       (maphash (lambda (e operands) (unless (worth-it-p operands) (remhash e chosen))) chosen)
@@ -1180,6 +1225,12 @@ there are none.  *PTYPES* and *VTYPES* are FORM's."
       (loop for (v . init) in lets
 	    when (and (eql (gethash v uses) 0) (gethash init chosen) (arithmetic-node-p init))
 	      do (setf (gethash v splits) (list (make-lexical "fg") (make-lexical "ff")))))
+    (values chosen splits likely)))
+
+(defun add-flonum-expressions (form)
+  "FORM with its likely flonum expressions made twice, or FORM itself if
+there are none.  *PTYPES* and *VTYPES* are FORM's."
+  (multiple-value-bind (chosen splits) (find-flonum-expressions form t)
     (labels ((all-of (tests)
 	       (if (cdr tests)
 		   (list (sym "if") (car tests) (all-of (cdr tests)) (cp-quote qs:false))
@@ -1230,15 +1281,26 @@ there are none.  *PTYPES* and *VTYPES* are FORM's."
 		     ((gethash e chosen)
 		      (split e (gethash e chosen)
 			     (lambda (test flonums any) `(,(sym "if") ,test ,flonums ,any))))
-		     ((and (single-let-p e) (gethash (car (cadr (car e))) splits))
-		      (destructuring-bind (generic flonum) (gethash (car (cadr (car e))) splits)
-			(split (cadr e) (gethash (cadr e) chosen)
-			       (lambda (test flonums any)
-				 `((,(sym "lambda") (,generic)
-				    ((,(sym "lambda") (,flonum) ,@(rewrite-rest (cddr (car e))))
-				     (,(sym "if") ,generic ,(cp-quote 0d0) ,flonums)))
-				   (,(sym "if") ,test ,(cp-quote qs:false) ,any))))))
+		     ((and (let-p e) (some (lambda (v) (gethash v splits)) (cadr (car e))))
+		      ;; one binding at a time, in order: every variable is
+		      ;; bound once, so no init sees another's
+		      (car (split-let (cadr (car e)) (cdr e) (cddr (car e)))))
 		     (t (rewrite-rest e))))
+	     (split-let (vars inits body)
+	       ;; the forms of a let's body
+	       (if (null vars)
+		   (rewrite-rest body)
+		   (flet ((others () (split-let (cdr vars) (cdr inits) body)))
+		     (list
+		      (if (gethash (car vars) splits)
+			  (destructuring-bind (generic flonum) (gethash (car vars) splits)
+			    (split (car inits) (gethash (car inits) chosen)
+				   (lambda (test flonums any)
+				     `((,(sym "lambda") (,generic)
+					((,(sym "lambda") (,flonum) ,@(others))
+					 (,(sym "if") ,generic ,(cp-quote 0d0) ,flonums)))
+				       (,(sym "if") ,test ,(cp-quote qs:false) ,any)))))
+			  `((,(sym "lambda") (,(car vars)) ,@(others)) ,(rewrite (car inits))))))))
 	     (rewrite-rest (l)
 	       (if (consp l)
 		   (let ((a (rewrite (car l))) (d (rewrite-rest (cdr l))))
@@ -1273,7 +1335,7 @@ there are none.  *PTYPES* and *VTYPES* are FORM's."
 
 (defun step-of (e)
   "CONSTANT-STEP of the expression E."
-  (let ((name (and (consp e) (primitive-call-name e))))
+  (let ((name (and (consp e) (typed-name e))))
     (if name (constant-step name (cdr e)) nil)))
 
 (defun self-calls (v l)

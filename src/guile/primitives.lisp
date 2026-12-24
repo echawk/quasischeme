@@ -342,7 +342,7 @@ square, else the nearest double, however big or small X is."
 	      (complex (/ (+ (* xr r) xi) d) (/ (- (* xi r) xr) d)))))))
 
 (defguile "/" (x &rest ys)
-  (when (if ys (some #'exact-zero-p ys) (exact-zero-p x))
+  (when (if ys (and (numberp x) (some #'exact-zero-p ys)) (exact-zero-p x))
     (numerical-overflow "divide"))
   (cond ((not (or (complexp x) (some #'complexp ys)))
 	 (cond ((and ys (null (cdr ys))) (host-call "/" x (car ys)))
