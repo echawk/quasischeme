@@ -36,8 +36,11 @@
   (setf (uiop:getenv "QUASISCHEME_WARN_INTERPRETED") "1"))
 
 ;; What the image holds is compiled in it: a procedure left to be compiled
-;; when it's first called would be, in every process started from it.
-(setf (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0")
+;; when it's first called would be, in every process started from it, and
+;; so would the chunks of a long one (a second and a half before the first
+;; definition of a script).
+(setf (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0"
+      (uiop:getenv "QUASISCHEME_LAZY_RESUMPTION") "0")
 
 (let* ((here (make-pathname :name nil :type nil
 			    :defaults (or *load-truename* *load-pathname*)))

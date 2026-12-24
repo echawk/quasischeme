@@ -1,0 +1,7 @@
+#<path:/usr/lib/>
+#<path:/usr/>
+#<path:/usr/lib/y/z/>
+#<path:/usr/lib/none/>
+"current-directory: contract violation\n  expected: path-string?\n  given: 5"
+"current-directory: contract violation\n  expected: path-string?\n  given: \"\""
+#<path:/usr/lib/foo>
