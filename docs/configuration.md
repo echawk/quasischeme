@@ -59,6 +59,7 @@ source and replaces the cache file after a successful build.
 | `QUASISCHEME_FIXNUM_VOPS` | `0` | on | turn off only its addition and subtraction on tagged fixnums |
 | `QUASISCHEME_FRAME_POINTER` | `0` | on | turn off only its frame pointers computed after a local call |
 | `QUASISCHEME_SELF_CALLS` | `0` | on | turn off deep self-recursion without the return-address stack (docs/optimizations.md) |
+| `QUASISCHEME_LAZY_RESUMPTION` | `0` | on | compile a procedure's code for resuming its frames with the procedure, not when one is first resumed |
 | `QUASISCHEME_SITE_CLOSURES` | `1` | off | a capture site's body as a closure, as before October 2026 |
 | `QUASISCHEME_CLOSED_WORLD` | `0` | on | in `--compile` executables, don't bind a script's never-assigned procedures as one `letrec` |
 

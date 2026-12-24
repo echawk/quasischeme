@@ -187,4 +187,37 @@
 	     (incf pass)
 	     (when *verbose* (format t "ok   ~A~%" (car tc))))
 	    (t (format t "FAIL ~A~%  expected ~A~%  got      ~A~%" (car tc) (cdr tc) got)))))
-  (format t "~&Continuations: ~D of ~D tests passed.~%" pass (length *tests*)))
+  ;; A procedure's code for resuming its frames is compiled when one is
+  ;; first resumed, and once (*LAZY-RESUMPTION*, src/continuations.lisp):
+  ;; in a closure, one that calls a procedure around it, and one that binds
+  ;; a variable something else assigns.
+  (let ((count 0) (checks 0))
+    (flet ((machines (form)
+	     ;; the lazy machines whose copies FORM's evaluation compiles
+	     (let ((before count)) (r7rs:eval form) (- count before)))
+	   (check (what expected got)
+	     (incf checks)
+	     (if (equal expected got)
+		 (incf pass)
+		 (format t "FAIL ~A~%  expected ~A~%  got      ~A~%" what expected got))))
+      (let ((original #'qsx::force-machine) (lazy qsx::*lazy-resumption*))
+	(setf (symbol-function 'qsx::force-machine)
+	      (lambda (m) (incf count) (funcall original m)))
+	(unwind-protect
+	     (progn
+	       (setq qsx::*lazy-resumption* t)
+	       (r7rs:eval "(define lazy-k #f)")
+	       (r7rs:eval "(define (lazy-grab x) (call/cc (lambda (c) (set! lazy-k c) x)))")
+	       (r7rs:eval "(define (lazy-make a) (define (twice x) (let ((y (lazy-grab x))) (+ y y))) (lambda (b) (let ((r (twice b))) (list a b r (twice (+ r 1))))))")
+	       (r7rs:eval "(define lazy-n 0)")
+	       (check "a call that captures compiles no copy" 0 (machines "(define lazy-r ((lazy-make 'a) 1))"))
+	       ;; the form's own machine, and the closure's (twice is in line)
+	       (check "a resumption compiles those of its frames" 2
+		      (machines "(let ((r ((lazy-make 'a) 2))) (set! lazy-r (cons r lazy-r)) (if (< lazy-n 2) (begin (set! lazy-n (+ lazy-n 1)) (lazy-k (* 10 lazy-n)))))"))
+	       (check "the values" "((a 2 4 40) (a 2 4 20) (a 2 4 10) a 1 2 6)"
+		      (r7rs:write-to-string (r7rs:eval "lazy-r")))
+	       (check "again: the new form's own, not the closure's" 1
+		      (machines "(begin (set! lazy-n 0) (let ((r ((lazy-make 'a) 2))) (set! lazy-r r) (if (< lazy-n 1) (begin (set! lazy-n 1) (lazy-k 5)))))")))
+	  (setf (symbol-function 'qsx::force-machine) original
+		qsx::*lazy-resumption* lazy))))
+    (format t "~&Continuations: ~D of ~D tests passed.~%" pass (+ checks (length *tests*)))))

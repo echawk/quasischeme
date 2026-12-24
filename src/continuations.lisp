@@ -1320,18 +1320,133 @@ make CALL and mark where FRAME's values are."
 labels), entered at the start if ENTRY is 0, else at the label
 DISPATCH, '((site . label) ...), gives for site ENTRY, where statements
 restore the site's live variables and continue after it."
-  (let ((body `(block %machine
-		 (tagbody
-		    (case ,entry
-		      ,@(loop for (site . label) in (second dispatch)
-			      collect `(,site (go ,label))))
-		    ,@(mapcar (lambda (s)
-				(if (and (consp s) (eq (car s) 'quote)) (second s) s))
-			      statements)))))
+  (let* ((lazy (eq (macroexpand-1 '(%lazy-entry) env) entry))
+	 (statements (if lazy (without-resumptions statements (second dispatch)) statements))
+	 (body `(block %machine
+		  (tagbody
+		     ,@(unless lazy
+			 `((case ,entry
+			     ,@(loop for (site . label) in (second dispatch)
+				     collect `(,site (go ,label))))))
+		     ,@(mapcar (lambda (s)
+				 (if (and (consp s) (eq (car s) 'quote)) (second s) s))
+			       statements)))))
     (if (stack-sites-here-p env)
 	`(macrolet ((%in-machine () t))
 	   ,body)
 	body)))
+
+;;; Resuming, compiled when it first happens (docs/continuations.md).  A
+;;; machine's entries for its sites, each of which restores the site's
+;;; live variables and jumps into the middle of the machine, are what
+;;; makes it slow to compile: every variable has as many definitions as
+;;; sites, all of which meet after each.  Most programs never resume most
+;;; of their machines.  So a machine is compiled without them, and entered
+;;; anywhere but its start, goes on in a whole copy of itself, which is
+;;; compiled then.  The frames that copy's calls push are its own.
+
+(defvar *lazy-resumption* :unknown
+  "Whether to compile a machine's entries for its sites when one of its
+frames is first resumed, rather than with the machine:
+QUASISCHEME_LAZY_RESUMPTION=0 says not.  Read once per process.")
+
+#+sbcl (pushnew (lambda () (setq *lazy-resumption* :unknown)) sb-ext:*init-hooks*)
+
+(defun lazy-resumption-p ()
+  (when (eq *lazy-resumption* :unknown)
+    (setq *lazy-resumption* (not (equal (uiop:getenv "QUASISCHEME_LAZY_RESUMPTION") "0"))))
+  *lazy-resumption*)
+
+(defstruct lazy-machine
+  "A machine's whole copy: FUNCTION, once SOURCE, a lambda expression, is
+compiled, and before that NIL.  In SOURCE, PROCEDURES are to be called
+through variables (CALL-THROUGH-VARIABLES)."
+  (function nil) source (procedures '()))
+
+(defmacro %lazy-entry ()
+  "The entry parameter of the machine around it that has no entries for
+its sites, if one does (%LAZILY)."
+  nil)
+
+(defmacro %lazy-declarations ()
+  "The declarations around a top-level form (NOTE-DECLARATIONS), for the
+machines in it compiled later."
+  nil)
+
+(defun without-resumptions (statements dispatch)
+  "A machine's STATEMENTS without those that resume the sites of DISPATCH:
+a label, a %resume and a %go for each."
+  (let ((labels (mapcar #'cdr dispatch)) (out '()))
+    (loop while statements
+	  do (let ((s (pop statements)))
+	       (if (and (consp s) (eq (car s) 'quote) (member (second s) labels :test #'eq))
+		   (setq statements (cddr statements))
+		   (push s out))))
+    (nreverse out)))
+
+(defmacro %lazily (entry resumption machine &rest free-and-body &environment env)
+  "The body of a machine, the last of FREE-AND-BODY, whose other forms are
+the variables it closes over, or #'NAME for a procedure bound around it.
+MACHINE is '(name parameter ...).  In a file being compiled, the body
+itself: the source would have to be kept in the file."
+  (let ((free (butlast free-and-body))
+	(body (car (last free-and-body)))
+	(name (car (second machine)))
+	(parameters (cdr (second machine))))
+    (if (or (not (lazy-resumption-p)) *compile-file-truename*
+	    (notevery #'symbolp (list entry resumption))
+	    (notevery (lambda (x) (or (symbolp x) (function-name-form-p x))) free))
+	body
+	(let* ((procedures (loop for x in free
+				 when (consp x) collect (cons (second x) (gensym (string (second x))))))
+	       (variables (mapcar (lambda (x) (if (consp x) (cdr (assoc (second x) procedures)) x)) free))
+	       (lazy (make-lazy-machine
+		      :procedures procedures
+		      :source `(lambda (,entry ,resumption ,@variables)
+				 (declare (ignorable ,@variables) (function ,@(mapcar #'cdr procedures))
+					  ,@(macroexpand-1 '(%lazy-declarations) env))
+				 (labels ((,name (,entry ,resumption ,@parameters)
+					    (declare (ignorable ,@parameters))
+					    ,body))
+				   (,name ,entry ,resumption ,@(mapcar (constantly nil) parameters)))))))
+	  `(if (eql ,entry 0)
+	       (macrolet ((%lazy-entry () ',entry)) ,body)
+	       (funcall (the function (or (lazy-machine-function ',lazy) (force-machine ',lazy)))
+			,entry ,resumption ,@free))))))
+
+(defun function-name-form-p (x)
+  "Whether X is #'NAME."
+  (and (consp x) (eq (car x) 'function) (consp (cdr x)) (symbolp (second x)) (null (cddr x))))
+
+(defun call-through-variables (form procedures)
+  "FORM, generated Lisp code, with the functions in PROCEDURES, an alist
+of names and variables, taken from the variables: #'NAME and (NAME ...).
+The names are unique ones, bound nowhere in FORM."
+  (labels ((walk (x)
+	     (cond ((atom x) x)
+		   ((eq (car x) 'quote) x)
+		   ((function-name-form-p x) (or (cdr (assoc (second x) procedures :test #'eq)) x))
+		   (t (let ((variable (and (symbolp (car x)) (cdr (assoc (car x) procedures :test #'eq)))))
+			(if variable
+			    (list* 'funcall variable (walk-list (cdr x)))
+			    (walk-list x))))))
+	   (walk-list (x)
+	     ;; X's elements, each a form; not X as a call
+	     (if (atom x)
+		 x
+		 (let ((a (walk (car x))) (d (walk-list (cdr x))))
+		   (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d))))))
+    (if procedures (walk form) form)))
+
+(declaim (notinline force-machine))
+(defun force-machine (lazy)
+  "LAZY's function, compiled.  Two threads may both compile it: either's
+will do."
+  (or (lazy-machine-function lazy)
+      (setf (lazy-machine-function lazy)
+	    (call-with-full-policy (lambda ()
+	       (compile-lifted (call-through-variables (lazy-machine-source lazy)
+						       (lazy-machine-procedures lazy))))))))
 
 (defmacro %return (x) `(return-from %machine ,x))
 
@@ -3577,7 +3692,110 @@ a procedure, of 350,000 conses, code past arm64's branch reach."
 what it was, is transformed again with its definitions hoisted
 (TRANSFORM-TOP-LEVEL).")
 
+;;; Which machines can be compiled without the entries for their sites
+;;; (%LAZILY): those closed, or closed over variables that keep the value
+;;; they have when one is resumed.  A variable assigned only among the
+;;; statements of the machine that binds it does (it's bound once, by the
+;;; statement that computes it, or is boxed: BOX-ASSIGNED).  A procedure
+;;; bound around the machine is passed to the copy as a closure.
+
+(defun lazify-machines (form)
+  "Transformed FORM with the body of each machine that can be resumed in a
+copy of its own a %LAZILY."
+  (let ((scope (make-hash-table :test 'eq))	; variable -> the procedure that binds it
+	(assigned (make-hash-table :test 'eq))) ; those assigned in another procedure
+    (labels ((note (e owner)
+	       (cond ((atom e))
+		     ((quote-form-p e))
+		     ((lambda-form-p e)
+		      (dolist (v (formal-variables (cadr e))) (setf (gethash v scope) e))
+		      (note (caddr e) e))
+		     ((lambda-form-p (car e))
+		      (dolist (v (formal-variables (cadr (car e)))) (setf (gethash v scope) owner))
+		      (note (caddr (car e)) owner)
+		      (dolist (x (cdr e)) (note x owner)))
+		     ((keyword-p (car e) "LETREC")
+		      (dolist (b (cadr e))
+			(setf (gethash (car b) scope) :procedure)
+			(note (cadr b) owner))
+		      (note (caddr e) owner))
+		     (t (when (and (keyword-p (car e) "SET!") (symbolp (cadr e))
+				   (not (eq (gethash (cadr e) scope) owner)))
+			  (setf (gethash (cadr e) assigned) t))
+			(loop for x on e do (note (car x) owner) while (consp (cdr x))))))
+	     (free (e bound)
+	       ;; the variables of SCOPE free in E, but BOUND's.  By scope:
+	       ;; copied code may bind a variable that's free elsewhere in E
+	       (let ((depth (make-hash-table :test 'eq)) (found (make-hash-table :test 'eq)) (out '()))
+		 (labels ((in (vs thunk)
+			    (dolist (v vs) (incf (gethash v depth 0)))
+			    (funcall thunk)
+			    (dolist (v vs) (decf (gethash v depth))))
+			  (walk (x)
+			    (cond ((null x))
+				  ((symbolp x)
+				   (when (and (gethash x scope) (zerop (gethash x depth 0))
+					      (not (gethash x found)))
+				     (setf (gethash x found) t)
+				     (push x out)))
+				  ((atom x))
+				  ((quote-form-p x))
+				  ((lambda-form-p x)
+				   (in (formal-variables (cadr x)) (lambda () (mapc #'walk (cddr x)))))
+				  ((keyword-p (car x) "LETREC")
+				   (in (mapcar #'car (cadr x))
+				     (lambda ()
+				       (dolist (b (cadr x)) (walk (cadr b)))
+				       (mapc #'walk (cddr x)))))
+				  (t (loop for y on x
+					   do (walk (car y))
+					      (unless (listp (cdr y)) (walk (cdr y))))))))
+		   (in bound (lambda () (walk e))))
+		 out))
+	     (machine (name l)
+	       ;; L, machine NAME's lambda, rewritten inside already
+	       (destructuring-bind (entry resumption &rest parameters) (cadr l)
+		 (let ((free (free (caddr l) (cons name (cadr l)))))
+		   (if (or (not (has-resumptions-p (caddr l)))
+			   (some (lambda (v) (gethash v assigned)) free))
+		       l
+		       `(,(car l) ,(cadr l)
+			 (%lazily ,entry ,resumption (,(sym "quote") (,name ,@parameters)) ,@free ,(caddr l)))))))
+	     (has-resumptions-p (body)
+	       ;; BODY: a let of the locals around a letrec, or not, around a %machine
+	       (loop (cond ((atom body) (return nil))
+			   ((eq (car body) '%machine) (return (second (third body))))
+			   ((lambda-form-p (car body)) (setq body (caddr (car body))))
+			   ((keyword-p (car body) "LETREC") (setq body (caddr body)))
+			   (t (return nil)))))
+	     (rewrite (e)
+	       (cond ((atom e) e)
+		     ((quote-form-p e) e)
+		     ((keyword-p (car e) "LETREC")
+		      `(,(car e)
+			,(mapcar (lambda (b)
+				   (let ((value (rewrite (cadr b))))
+				     (list (car b)
+					   (if (and (machine-name-p (car b)) (lambda-form-p value))
+					       (machine (car b) value)
+					       value))))
+				 (cadr e))
+			,(rewrite (caddr e))))
+		     (t (let ((a (rewrite (car e))) (d (if (consp (cdr e)) (rewrite-list (cdr e)) (cdr e))))
+			  (if (and (eq a (car e)) (eq d (cdr e))) e (cons a d))))))
+	     (rewrite-list (l)
+	       (let ((a (rewrite (car l))) (d (if (consp (cdr l)) (rewrite-list (cdr l)) (cdr l))))
+		 (if (and (eq a (car l)) (eq d (cdr l))) l (cons a d)))))
+      (note form :top-level)
+      (rewrite form))))
+
 (defun transform-top-level (form)
+  "Top-level FORM transformed (TRANSFORM-TOP-LEVEL-1), its machines'
+entries for their sites left for later (LAZIFY-MACHINES)."
+  (let ((transformed (transform-top-level-1 form)))
+    (if (lazy-resumption-p) (lazify-machines transformed) transformed)))
+
+(defun transform-top-level-1 (form)
   "Top-level FORM opened (OPEN-TOP-LEVEL) and transformed for full
 continuations.  A body of definitions and expressions kept one form has
 all its variables saved at each call that may capture, so what it makes
