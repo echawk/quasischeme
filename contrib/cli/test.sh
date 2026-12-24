@@ -488,6 +488,8 @@ echo '(import (rnrs) (uns one)) (display (length (f 1)))' > $tmp/cached/one.sps
 check "a quoted unspecified value in a cached library" "2 1" sh -c "QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/cached/cache; export QUASISCHEME_LIBRARY_CACHE_DIRECTORY; printf '%s ' \$($PS --chez --libdirs $tmp/cached --program $tmp/cached/one.sps); find $tmp/cached/cache -name '*.fasl' | wc -l | tr -d ' '"
 
 if [ $guile = yes ]; then
+# a process that spawn starts has our environment, unless it's given one
+check "guile: spawn's environment" "here--" env CLI_TEST_VAR=here $PS --guile -c '(define (run . more) (waitpid (apply spawn "/bin/sh" (quote ("sh" "-c" "printf %s- $CLI_TEST_VAR")) more))) (run) (run #:environment (list))'
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 fi

@@ -2167,7 +2167,7 @@ true (the predicate's value) if it matches."
   *unspecified*)
 
 ;;; spawn: Guile 3.0.9's posix_spawn interface.  ARGS includes argv[0].
-(defguile "spawn" (program args &key (environment nil) (input nil) (output nil) (error nil)
+(defguile "spawn" (program args &key (environment nil environment-p) (input nil) (output nil) (error nil)
 			   (search-path? qs:true))
   (flet ((fd-of (port default who)
 	   (cond ((null port) (port-fd-or default (if (eq default *standard-input*) sb-posix:o-rdonly sb-posix:o-wronly)))
@@ -2179,7 +2179,7 @@ true (the predicate's value) if it matches."
 			      (fd-of output *standard-output* 4)
 			      (fd-of error *error-output* 5)
 			      :argv0 (first args)
-			      :environment (if (listp environment) environment (sb-ext:posix-environ))
+			      :environment (if (and environment-p (listp environment)) environment (sb-ext:posix-environ))
 			      :search (truthy search-path?))))
       (when (minusp pid)
 	(guile-error (ssym "system-error") "spawn" "~A" (list "No such file or directory") (list 2)))
