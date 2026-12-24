@@ -514,6 +514,74 @@ COPIES are made (T: some)."
 	      (let* ((a (r 11)) (b (r 12))) (list a b))"
 	     "((7 8 (2 1 19 11 2 1 . 11)) (7 8 (2 1 19 11 2 1 . 12)))")
 
+;;; flonum expressions (src/cptypes.lisp), and procedures known to return
+;;; flonums
+(defun flonum-expressions (name made program expected)
+  "Check PROGRAM's value, with the pass and without, and that with it MADE
+expressions are made twice (T: some)."
+  (let ((text (format nil "(let ((value (let () ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+		      program)))
+    (dolist (on '(t nil))
+      (setf qsx::*flonum-expressions* on qsx::*flonum-expression-count* 0)
+      (let ((got (handler-case (r7rs:eval text) (error () "an error"))))
+	(check (format nil "flonum expressions, ~A, ~:[without~;with~] the pass: ~A" name on got) (equal got expected))
+	(check (format nil "flonum expressions, ~A: ~D made" name qsx::*flonum-expression-count*)
+	       (cond ((not on) (zerop qsx::*flonum-expression-count*))
+		     ((eq made t) (plusp qsx::*flonum-expression-count*))
+		     (t (= made qsx::*flonum-expression-count*))))))
+    (setf qsx::*flonum-expressions* :unset)))
+
+(defparameter *rotate*
+  "(define (rotate! v j k wr wi)
+     (let* ((a (- (* wr (vector-ref v j)) (* wi (vector-ref v k))))
+	    (b (+ (* wr (vector-ref v k)) (* wi (vector-ref v j)) (* 0.0 1))))
+       (vector-set! v j (- (vector-ref v j) a))
+       (vector-set! v k (+ (vector-ref v k) b))
+       v))")
+(flonum-expressions "on flonums" t (format nil "~A (rotate! (vector 1.5 2.5) 0 1 0.5 -2.0)" *rotate*) "#(-4.25 0.75)")
+(flonum-expressions "on integers" t (format nil "~A (rotate! (vector 1 2) 0 1 3 4)" *rotate*) "#(6 12.0)")
+(flonum-expressions "on ratios and complex numbers" t
+		    (format nil "~A (list (rotate! (vector 1/2 2.5) 0 1 3/2 4) (rotate! (vector 1.0 2+i) 0 1 1.0 2.0))" *rotate*)
+		    "(#(9.75 8.25) #(4.0+2.0i 6.0+2.0i))")
+(flonum-expressions "on what isn't a number" t (format nil "~A (rotate! (vector 1.0 'x) 0 1 1.0 2.0)" *rotate*) "an error")
+(flonum-expressions "with infinities, NaN and -0.0" t
+		    "(define (f v i) (let* ((a (* 1.0 (vector-ref v i))) (b (- (* a a) a))) (list (* b 1.0) (/ 1.0 (- a)) (< a 0.5))))
+		     (define v (vector 0.0 -0.0 +inf.0 +nan.0 1 1/2))
+		     (map (lambda (i) (f v i)) '(0 1 3 4 5))"
+		    "((0.0 -inf.0 #t) (0.0 +inf.0 #t) (+nan.0 +nan.0 #f) (0.0 -1.0 #f) (-0.25 -2.0 #f))")
+(flonum-expressions "whose value escapes" t
+		    "(define (f x y) (let ((a (+ (* x 2.0) y))) (list a (lambda () (* a 2.0)) (- a 1.0))))
+		     (let ((r (f (car (list 1)) 2.0)) (s (f 1.5 (car (list 2.5))))) (list (car r) ((cadr r)) (caddr r) (car s) ((cadr s)) (caddr s)))"
+		    "(4.0 8.0 3.0 5.5 11.0 4.5)")
+(flonum-expressions "whose value a closure keeps" t
+		    "(define (f x y) (let ((a (+ (* x 2.0) y))) (cons (lambda () (* a 2.0)) (lambda (z) (- a z)))))
+		     (let ((r (f 1 2)) (s (f 1.5 2.5))) (list ((car r)) ((cdr r) 1) ((car s)) ((cdr s) 0.5) ((cdr s) 1/2)))"
+		    "(8.0 3.0 11.0 5.0 5.0)")
+(flonum-expressions "whose operands have effects, in order" t
+		    "(define out '())
+		     (define (note x) (set! out (cons x out)) x)
+		     (define (f v) (let ((a (+ (* 2.0 (vector-ref v (note 0))) (note 1.5)))) (let ((b (* a (note 3.0)))) (- b 1.0))))
+		     (let* ((x (f (vector 1.0))) (y (f (vector 1)))) (list x y (reverse out)))"
+		    "(9.5 9.5 (0 1.5 3.0 0 1.5 3.0))")
+(flonum-expressions "with a continuation taken in an operand" t
+		    "(define k #f) (define count 0)
+		     (define (f v) (let ((a (* 2.0 (call/cc (lambda (c) (set! k c) (vector-ref v 0)))))) (+ a (* a 1.0))))
+		     (let ((r (f (vector 1.5)))) (set! count (+ count 1)) (if (< count 3) (k (list-ref '(2 1/4) (- count 1))) r))"
+		    "1.0")
+(flonum-expressions "of integers only: none" 0
+		    "(define (f v i) (+ (* 3 (vector-ref v i)) (vector-ref v 0))) (f (vector 1 2 3) 2)" "10")
+;; known to return a flonum, or not always
+(dolist (test '(("(define (fib n) (if (< n 2.0) n (+ (fib (- n 1.0)) (fib (- n 2.0))))) (list (fib 20.0) (fib 1.0) (fib 0.0))"
+		 "(6765.0 1.0 0.0)")
+		("(define (f n x) (if (= n 0) (if (< x 0.0) 'negative x) (f (- n 1) (- x 1.0)))) (list (f 3 1.0) (f 3 4.0))"
+		 "(negative 1.0)")
+		("(define (g x) (if (> x 10.0) x (g (* x 2.0)))) (define (h x) (if (> x 0.0) (g x) 'no)) (list (h 1.0) (h -1.0))"
+		 "(16.0 no)")))
+  (check (format nil "flonum results: ~A" (first test))
+	 (equal (r7rs:eval (format nil "(let ((value (let () ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+				   (first test)))
+		(second test))))
+
 ;;; the clock: SBCL's own moves every 4 ms on Linux
 (check "current-jiffy tells a tenth of a millisecond"
        (eq qs:true

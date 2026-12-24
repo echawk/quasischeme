@@ -130,6 +130,7 @@ argument type is within, else DEFAULT."
   (def "square" (ts) (arith-type (append ts ts)))
   (def "%cp-assume-fixnum" (ts) +fix+)
   (def "%cp-assume-flonum" (ts) +flo+)
+  (def "%cp-flonum-result" (ts) +flo+)
   (def "/" (ts) (division-type ts))
   (def ("inexact" "exact->inexact") (ts) (unary-type ts `((,+real+ ,+flo+)) (logior +flo+ +cpx+)))
   (def ("exact" "inexact->exact") (ts) (unary-type ts `((,+real+ ,+exact+)) +num+))
@@ -140,6 +141,7 @@ argument type is within, else DEFAULT."
     (cond ((some #'zerop ts) 0)
 	  ((every (lambda (b) (subtype-p b +fix+)) ts) +fix+)
 	  ((every (lambda (b) (subtype-p b +int+)) ts) +int+)
+	  ((every (lambda (b) (subtype-p b +flo+)) ts) +flo+)
 	  ((every (lambda (b) (subtype-p b +real+)) ts) +real+)
 	  (t +num+)))
   (def "quotient" (ts)
@@ -384,9 +386,23 @@ calls in each hold for the rest."
 
 (defun ty-if (e)
   (destructuring-bind (test then &optional (else nil else-p)) (cdr e)
-    (let (test2 after-test)
+    (let (test-type test2 after-test)
       (let ((*after-facts* '()))
-	(setq test2 (nth-value 1 (ty test)) after-test *after-facts*))
+	(multiple-value-setq (test-type test2) (ty test))
+	(setq after-test *after-facts*))
+      ;; while types are being found, only the branches the test's type, so
+      ;; far, lets through: a flonum version's calls of itself, whose tests
+      ;; its parameters' types decide, don't have the general procedure's
+      ;; result type as well.  A type only grows, and a branch it comes to
+      ;; let through is gone into then.
+      (unless *emitting*
+	(cond ((zerop test-type) (return-from ty-if (values 0 e)))
+	      ((= test-type +false+)
+	       (setq *after-facts* (append after-test *after-facts*))
+	       (return-from ty-if (if else-p (with-facts (after-test) (ty else)) (values +all+ e))))
+	      ((zerop (logand test-type +false+))
+	       (setq *after-facts* (append after-test *after-facts*))
+	       (return-from ty-if (with-facts (after-test) (ty then))))))
       ;; a test emitted as a constant (a predicate its argument's type
       ;; decides): only its branch
       (when (and *emitting* (constant-p test2))
@@ -416,8 +432,76 @@ type is joined into its result type."
     (multiple-value-bind (type body) (ty-sequence (cddr e))
       (let ((v (gethash e *known-lambdas*)))
 	(when v
-	  (setf (gethash v *rtypes-next*) (logior (gethash v *rtypes-next* 0) type))))
+	  (setf (gethash v *rtypes-next*) (logior (gethash v *rtypes-next* 0) type)))
+	(when (and *emitting* (not (and v (eql (gethash v *rtypes*) +flo+))))
+	  (setq body (mapcar-last #'mark-flonum-results body))))
       (list* (car e) (cadr e) body))))
+
+;;; Flonum results.  SBCL returns a flonum in a register from a local
+;;; function if every function that might return in its place, by a tail
+;;; call, returns one too.  So where a procedure that may return
+;;; something else calls, in tail position, one whose result is always a
+;;; flonum, the call is made an operand, (%cp-flonum-result (f x)), and so
+;;; not a tail call.  That's one frame more, once: whatever F ends by
+;;; calling returns flonums too.  Only where F's result is wanted
+;;; somewhere, by a call that isn't a tail call: a loop's needn't be.
+
+(defvar *flonum-results* (make-hash-table :test 'eq)
+  "The known procedures' variables whose results are always flonums, and
+used by some call that isn't a tail call.")
+
+(defun mapcar-last (f list)
+  (append (butlast list) (list (funcall f (car (last list))))))
+
+(defun map-tail-forms (f e)
+  "E with F's value of each form in tail position in it, a call or an
+atom, in its place."
+  (cond ((or (atom e) (quote-p e)) (funcall f e))
+	((cp-lambda-p (car e))
+	 (cons (list* (car (car e)) (cadr (car e))
+		      (mapcar-last (lambda (x) (map-tail-forms f x)) (cddr (car e))))
+	       (cdr e)))
+	((or (not (symbolp (car e))) (vi (car e))) (funcall f e))
+	(t (case (cp-keyword (car e))
+	     (:if (list* (car e) (cadr e) (mapcar (lambda (x) (map-tail-forms f x)) (cddr e))))
+	     (:begin (cons (car e) (mapcar-last (lambda (x) (map-tail-forms f x)) (cdr e))))
+	     ((:letrec :letrec*)
+	      (list* (car e) (cadr e) (mapcar-last (lambda (x) (map-tail-forms f x)) (cddr e))))
+	     (t (funcall f e))))))
+
+(defun mark-flonum-results (e)
+  "E, a procedure's body or the whole form, its tail calls of
+*FLONUM-RESULTS* made operands."
+  (map-tail-forms
+   (lambda (x)
+     (cond ((atom x) x)
+	   ((and (symbolp (car x)) (gethash (car x) *flonum-results*))
+	    (incf *emit-count*)
+	    (list (sym "%cp-flonum-result") x))
+	   ;; what a type already wraps
+	   ((and (equal (primitive-call-name x) "%cp-assume-flonum")
+		 (not (atom (cadr x))) (not (eq (cadr x) (mark-flonum-results (cadr x)))))
+	    (mark-flonum-results (cadr x)))
+	   (t x)))
+   e))
+
+(defun find-flonum-results (form)
+  "Fill in *FLONUM-RESULTS* from *RTYPES*, for FORM."
+  (clrhash *flonum-results*)
+  (when (primitive-symbol-p (sym "%cp-flonum-result"))
+    (let ((tail-calls (make-hash-table :test 'eq)))
+      (labels ((note (body) (map-tail-forms (lambda (x) (when (consp x) (setf (gethash x tail-calls) t)) x) body))
+	       (walk (e f)
+		 (cond ((or (atom e) (quote-p e)))
+		       (t (when (cp-lambda-p e) (funcall f e))
+			  (when (symbolp (car e)) (funcall f e))
+			  (loop for x on e while (consp x) do (walk (car x) f))))))
+	(note form)
+	(walk form (lambda (e) (when (cp-lambda-p e) (note (car (last e))))))
+	(walk form (lambda (e)
+		     (when (and (eql (gethash (car e) *rtypes*) +flo+) (not (gethash e tail-calls)))
+		       (setf (gethash (car e) *flonum-results*) t))))))))
+
 
 (defun decided-step (args types)
   "DECIDED-PREDICATE for (%cp-fixnum-step? v 'k)."
@@ -463,7 +547,7 @@ on ARGS, a variable or a constant, decides it; else NIL."
 		 do (setf (gethash p *ptypes-next*) (logior (gethash p *ptypes-next* 0) type))))
 	 (when name
 	   (setq *after-facts* (append (call-facts name args) *after-facts*)))
-	 (let ((decided (and *emitting* name
+	 (let ((decided (and name
 			     (if (string= name "%cp-fixnum-step?")
 				 (decided-step args types)
 				 (decided-predicate name args types)))))
@@ -744,7 +828,8 @@ of an emitted type."
 ;;; ------------------------------------------------------------------
 ;;; The entry point
 
-(defparameter *cptypes-iterations* 12)
+(defparameter *cptypes-iterations* 24
+  "How many turns the types may take to settle; past that, nothing's known.")
 
 (defun infer-types (form)
   "*KNOWN*, *PTYPES* and *RTYPES* filled in for FORM, from the empty
@@ -803,6 +888,13 @@ types to a fixed point; FORM's known-procedure candidates returned."
 	    (clrhash *vi*)
 	    (analyze form)
 	    (infer-types form)))
+	(when (flonum-expressions-p)
+	  (let ((new (add-flonum-expressions form)))
+	    (unless (eq new form)
+	      (setq form new)
+	      (clrhash *vi*)
+	      (analyze form)
+	      (infer-types form))))
 	(let ((candidates (and (fixnum-versions-p) (fixnum-version-candidates form))))
 	  (when candidates
 	    (setq form (add-typed-versions form candidates :fixnum))
@@ -812,7 +904,8 @@ types to a fixed point; FORM's known-procedure candidates returned."
 	(clrhash *vtypes*)
 	(let ((*emitting* t) (*ptypes-next* (make-hash-table :test 'eq))
 	      (*rtypes-next* (make-hash-table :test 'eq)))
-	  (nth-value 1 (ty form)))))))
+	  (find-flonum-results form)
+	  (mark-flonum-results (nth-value 1 (ty form))))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Flonum versions
@@ -896,6 +989,262 @@ letrec's, beside which the version goes."
 		   (when params (push (list v l params) candidates)))))
 	     *known*)
     candidates))
+
+;;; Flonum expressions
+;;;
+;;; (- (* wr (vector-ref v j)) (* wi (vector-ref v k))) works on what may
+;;; be any numbers, so each of its results is boxed.  Where it's likely
+;;; that they're all flonums, the expression is made twice, its operands
+;;; evaluated first:
+;;;
+;;;   (let ((a (vector-ref v j)) (b (vector-ref v k)))
+;;;     (if (if (flonum? wr) ... #f)
+;;;         (- (* wr a) (* wi b))		; all on flonums: one box, the result's
+;;;         (- (* wr a) (* wi b))))		; as before
+;;;
+;;; It's likely if an operand is a flonum constant, or known to be a
+;;; flonum, or what sqrt, sin and the like return, or is an operand in
+;;; another expression where it's likely: (vector-ref v j) again, or the
+;;; same variable; and if it's the argument of sqrt or the like, or a sum
+;;; of two products or more, or of two operations in a program that has
+;;; flonums in it.  An expression grows to twice its size, with no copies
+;;; of what is around it.
+;;;
+;;; The value of (let ((t (- (* wr a) (* wi b)))) ...) is needed boxed only
+;;; if something other than another such expression uses it.  If nothing
+;;; does, T is two variables: fg, #f where the expression's operands were
+;;; all flonums and its value where they weren't, and ff, the flonum, which
+;;; the host can keep in a register:
+;;;
+;;;   (let ((fg (if (if (flonum? a) ...) #f (- (* wr a) (* wi b)))))
+;;;     (let ((ff (if fg 0.0 (- (* wr a) (* wi b)))))
+;;;       ... (if (if (flonum? c) (not fg) #f) (+ c ff) (+ c (if fg fg ff)))))
+
+(defparameter *flonum-expression-limit* 40
+  "The most operations of an expression made twice.")
+
+(defvar *flonum-expressions* :unset
+  "Whether to make them: QUASISCHEME_FLONUM_EXPRESSIONS=0 says not.")
+
+(defvar *flonum-expression-count* 0 "How many were made twice, for the tests.")
+
+#+sbcl (pushnew (lambda () (setq *flonum-expressions* :unset)) sb-ext:*init-hooks*)
+
+(defun flonum-expressions-p ()
+  (when (eq *flonum-expressions* :unset)
+    (setq *flonum-expressions* (not (equal (uiop:getenv "QUASISCHEME_FLONUM_EXPRESSIONS") "0"))))
+  (and *flonum-expressions* (primitive-symbol-p (sym "%cp-flonum?"))))
+
+(defun arithmetic-node-p (e)
+  "Whether E is a call of +, -, * or / on one argument or more, or of abs or square."
+  (and (consp e) (cdr e) (proper-list-p e)
+       (or (member (primitive-call-name e) '("+" "-" "*" "/") :test #'equal)
+	   (and (null (cddr e)) (member (primitive-call-name e) '("abs" "square") :test #'equal)))))
+
+(defun comparison-node-p (e)
+  (and (consp e) (proper-list-p e)
+       (or (and (= (length e) 3)
+		(member (primitive-call-name e) '("<" ">" "<=" ">=" "=") :test #'equal))
+	   (and (= (length e) 2)
+		(member (primitive-call-name e) '("zero?" "positive?" "negative?") :test #'equal)))))
+
+(defun expression-operands (e)
+  "The operands of arithmetic expression E, in order, and how many
+operations it is; NIL and 0 if an operand that may have an effect comes
+after an operation is done, which might have been an error first."
+  (let ((operands '()) (operations 0) (done nil))
+    (labels ((walk (x)
+	       (if (or (arithmetic-node-p x) (and (eq x e) (comparison-node-p x)))
+		   (progn (mapc #'walk (cdr x))
+			  (incf operations (max 1 (- (length x) 2)))
+			  (setq done t))
+		   (progn (when (and done (not (quiet-p x)))
+			    (return-from expression-operands (values '() 0)))
+			  (push x operands)))))
+      (walk e))
+    (values (nreverse operands) operations)))
+
+(defun quiet-p (e)
+  "Whether E has no effect, though it may be an error."
+  (cond ((atom e) t)
+	((quote-p e) t)
+	(t (let ((name (primitive-call-name e)))
+	     (and (or (primitive-in-p name :pure) (primitive-in-p name :fold)
+		      (member name '("vector-ref" "car" "cdr" "cadr" "cddr" "caddr" "vector-length" "string-ref"
+				     "string-length" "sqrt" "sin" "cos" "tan" "atan" "exp" "log" "abs"
+				     "r7rs:record-ref" "%cp-record-field" "fl+" "fl-" "fl*" "fl/")
+			      :test #'equal))
+		  (every #'quiet-p (cdr e)))))))
+
+(defun operand-type (x)
+  "What's known of operand X's type."
+  (cond ((typed-variable-p x) (base-type x))
+	((constant-p x) (datum-type (constant-value x)))
+	((atom x) +all+)
+	(t (let ((name (primitive-call-name x)))
+	     (if name
+		 (primitive-result-type name (mapcar #'operand-type (cdr x)))
+		 +all+)))))
+
+(defun flonum-type-p (type) (and (/= type 0) (subtype-p type +flo+)))
+
+(defun single-let-p (e)
+  "Whether E is ((lambda (v) body ...) init), with V never assigned."
+  (and (consp e) (cp-lambda-p (car e)) (proper-list-p e) (= (length e) 2)
+       (let ((formals (cadr (car e))))
+	 (and (consp formals) (null (cdr formals)) (typed-variable-p (car formals))))))
+
+(defun add-flonum-expressions (form)
+  "FORM with its likely flonum expressions made twice, or FORM itself if
+there are none.  *PTYPES* and *VTYPES* are FORM's."
+  (let ((expressions '())
+	(lets '())				; (variable . init)
+	(uses (make-hash-table :test 'eq))	; let variable -> number of occurrences
+	(likely (make-hash-table :test 'equal))
+	(chosen (make-hash-table :test 'eq))	; expression -> its operands
+	(splits (make-hash-table :test 'eq))	; let variable -> (generic flonum)
+	(constants nil))			; whether FORM has a flonum in it
+    (labels ((find-in (e)
+	       (cond ((symbolp e) (when (gethash e uses) (incf (gethash e uses))))
+		     ((constant-p e) (when (typep (constant-value e) 'double-float) (setq constants t)))
+		     ((or (atom e) (quote-p e)))
+		     ((or (arithmetic-node-p e) (comparison-node-p e))
+		      (multiple-value-bind (operands operations) (expression-operands e)
+			(cond ((<= 1 operations *flonum-expression-limit*)
+			       (push (cons e operands) expressions)
+			       (mapc #'find-in operands))
+			      (t (mapc #'find-in (cdr e))))))
+		     (t (when (and (member (primitive-call-name e) '("sqrt" "sin" "cos" "tan" "atan" "exp" "log")
+					   :test #'equal)
+				   (consp (cdr e)))
+			  (setf (gethash (cadr e) likely) t))
+			(when (single-let-p e)
+			  (push (cons (car (cadr (car e))) (cadr e)) lets)
+			  (setf (gethash (caar lets) uses) -1)) ; its binding is one
+			(loop for x on e while (consp x) do (find-in (car x))))))
+	     (evidence-p (x)
+	       (or (gethash x likely)
+		   (flonum-type-p (operand-type x))
+		   (member (primitive-call-name x)
+			   '("sqrt" "sin" "cos" "tan" "atan" "exp" "log" "inexact" "exact->inexact")
+			   :test #'equal)))
+	     (sum-of-products-p (e)
+	       ;; as of coordinates and matrices
+	       (and (member (primitive-call-name e) '("+" "-") :test #'equal)
+		    (<= 2 (count-if (lambda (x) (and (arithmetic-node-p x) (equal (primitive-call-name x) "*")
+						     (notany #'constant-p (cdr x))))
+				    (cdr e)))))
+	     (any-operands-p (operands)
+	       ;; nothing that says integers
+	       (every (lambda (o) (or (evidence-p o)
+				      (and (not (constant-p o)) (not (subtype-p (operand-type o) +int+)))))
+		      operands))
+	     (maybe-flonum-p (x) (logtest (operand-type x) +flo+))
+	     (tested-p (o)
+	       (let ((type (operand-type o)))
+		 (not (or (constant-p o) (flonum-type-p type) (subtype-p type +int+)))))
+	     (worth-it-p (operands)
+	       (and (every (lambda (o) (or (constant-p o) (subtype-p (operand-type o) +int+) (maybe-flonum-p o)))
+			   operands)
+		    (<= 1 (count-if #'tested-p operands) 12)))
+	     (mark (x)
+	       (when (and (not (constant-p x)) (maybe-flonum-p x) (not (gethash x likely)))
+		 (setf (gethash x likely) t))))
+      (find-in form)
+      (loop with changed = t
+	    while changed
+	    do (setq changed nil)
+	       (loop for x in expressions
+		     for (e . operands) = x
+		     when (and (not (gethash e chosen))
+			       (or (gethash e likely) (sum-of-products-p e) (some #'evidence-p operands)
+				   (and constants (> (nth-value 1 (expression-operands e)) 1)
+					(any-operands-p operands))))
+		       do (setf (gethash e chosen) operands changed t)
+			  (mapc #'mark operands))
+	       (loop for (v . init) in lets
+		     do (cond ((gethash v likely)
+			       (let ((x (assoc init expressions :test #'eq)))
+				 (when (and x (not (gethash init chosen)))
+				   (setf (gethash init chosen) (cdr x) changed t)
+				   (mapc #'mark (cdr x)))))
+			      ((and (gethash init chosen) (arithmetic-node-p init) (mark v))
+			       (setq changed t)))))
+      (maphash (lambda (e operands) (unless (worth-it-p operands) (remhash e chosen))) chosen)
+      ;; a variable that holds one's value, and is an operand of others
+      ;; only, is kept unboxed
+      (maphash (lambda (e operands)
+		 (declare (ignore e))
+		 (dolist (o operands) (when (and (symbolp o) (gethash o uses)) (decf (gethash o uses)))))
+	       chosen)
+      (loop for (v . init) in lets
+	    when (and (eql (gethash v uses) 0) (gethash init chosen) (arithmetic-node-p init))
+	      do (setf (gethash v splits) (list (make-lexical "fg") (make-lexical "ff")))))
+    (labels ((all-of (tests)
+	       (if (cdr tests)
+		   (list (sym "if") (car tests) (all-of (cdr tests)) (cp-quote qs:false))
+		   (car tests)))
+	     (split (e operands continue)
+	       ;; CONTINUE is given the test, E on flonums and E as it was
+	       (incf *flonum-expression-count*)
+	       (let* ((bindings '()) (tests '())
+		      (replaced
+			(loop for o in operands
+			      for halves = (and (symbolp o) (gethash o splits))
+			      collect
+			      (cond ((constant-p o) (cons o o))
+				    (halves
+				     (pushnew (list (sym "not") (first halves)) tests :test #'equal)
+				     ;; the sum with -0.0 is a value of its own, boxed
+				     ;; here, so SBCL keeps the variable unboxed
+				     (cons (second halves)
+					   `(,(sym "if") ,(first halves) ,(first halves)
+					     (,(sym "%cp-flonum-result") ,(second halves)))))
+				    (t (let ((name (if (typed-variable-p o)
+						       o
+						       (let ((tmp (make-lexical "fe")))
+							 (push (list tmp (rewrite o)) bindings)
+							 tmp))))
+					 (if (tested-p* o)
+					     (progn
+					       (pushnew (list (sym "%cp-flonum?") name) tests :test #'equal)
+					       (cons (list (sym "%cp-assume-flonum") name) name))
+					     (cons name name)))))))
+		      (rest nil))
+		 (labels ((rebuild (x)
+			    (if (or (arithmetic-node-p x) (and (eq x e) (comparison-node-p x)))
+				(cons (car x) (mapcar #'rebuild (cdr x)))
+				(pop rest)))
+			  (with (replaced) (setq rest replaced) (rebuild e)))
+		   (let ((body (funcall continue (all-of (nreverse tests))
+					(with (mapcar #'car replaced)) (with (mapcar #'cdr replaced)))))
+		     (setq bindings (nreverse bindings))
+		     (if bindings
+			 `((,(sym "lambda") ,(mapcar #'first bindings) ,body) ,@(mapcar #'second bindings))
+			 body)))))
+	     (tested-p* (o)
+	       (let ((type (operand-type o)))
+		 (not (or (flonum-type-p type) (subtype-p type +int+)))))
+	     (rewrite (e)
+	       (cond ((or (atom e) (quote-p e)) e)
+		     ((gethash e chosen)
+		      (split e (gethash e chosen)
+			     (lambda (test flonums any) `(,(sym "if") ,test ,flonums ,any))))
+		     ((and (single-let-p e) (gethash (car (cadr (car e))) splits))
+		      (destructuring-bind (generic flonum) (gethash (car (cadr (car e))) splits)
+			(split (cadr e) (gethash (cadr e) chosen)
+			       (lambda (test flonums any)
+				 `((,(sym "lambda") (,generic)
+				    ((,(sym "lambda") (,flonum) ,@(rewrite-rest (cddr (car e))))
+				     (,(sym "if") ,generic ,(cp-quote 0d0) ,flonums)))
+				   (,(sym "if") ,test ,(cp-quote qs:false) ,any))))))
+		     (t (rewrite-rest e))))
+	     (rewrite-rest (l)
+	       (if (consp l)
+		   (let ((a (rewrite (car l))) (d (rewrite-rest (cdr l))))
+		     (if (and (eq a (car l)) (eq d (cdr l))) l (cons a d)))
+		   l)))
+      (rewrite form))))
 
 ;;; Fixnum versions, likewise, of loops and recursive procedures that
 ;;; step a parameter by a constant:
@@ -1091,6 +1440,17 @@ arguments (see above)."
 			 (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) 2))
 			     `(,op ,type ,(second form))
 			     form))))))
+    ;; X, a flonum, as an operand (MARK-FLONUM-RESULTS): X + -0.0 is X, for
+    ;; every flonum, and SBCL leaves it so
+    (push "%cp-flonum-result" names)
+    (host-set! "%cp-flonum-result" (lambda (x) x))
+    (set-compiler-macro (location (sym "%cp-flonum-result"))
+	  (lambda (form env)
+	    (declare (ignore env))
+	    (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) 2))
+		#+sbcl `(+ (sb-ext:truly-the double-float ,(second form)) -0d0)
+		#-sbcl `(the double-float ,(second form))
+		form)))
     ;; a symbol's name for a primitive that only reads it (cp0's
     ;; *STRING-READERS*): SYMBOL->STRING's value, not copied when it's ours
     (push "%cp-symbol-name" names)
@@ -1143,7 +1503,8 @@ arguments (see above)."
 
 (defparameter *flonum-result-primitives*
   '("fl+" "fl-" "fl*" "fl/" "flabs" "flmax" "flmin" "flfloor" "flceiling" "flround"
-    "fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref" "%cp-assume-flonum" "%cp-the-flonum"))
+    "fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref" "%cp-assume-flonum" "%cp-the-flonum"
+    "%cp-flonum-result"))
 
 (defparameter *fixnum-result-primitives*
   '("length" "vector-length" "string-length" "bytevector-length" "char->integer"
