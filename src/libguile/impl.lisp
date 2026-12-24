@@ -321,7 +321,13 @@ built against Guile find their libguile already loaded."
     (let ((path (library-path)))
       (unless (probe-file path)
 	(error "libguile: ~A isn't built (make -C src/libguile)" path))
-      (sb-alien:load-shared-object path :dont-save t)
+      ;; SBCL's main thread runs on a stack of its own making, which
+      ;; pthread doesn't know: the collector's start is told where it ends
+      ;; (core.c, psg_init_gc)
+      (setf (uiop:getenv "QUASISCHEME_LIBGUILE_STACK_BASE")
+	    (format nil "~D" (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-control-stack-end-slot))))
+      (unwind-protect (sb-alien:load-shared-object path :dont-save t)
+	(setf (uiop:getenv "QUASISCHEME_LIBGUILE_STACK_BASE") ""))
       (attach-library path)))
   *library*)
 
@@ -483,14 +489,32 @@ looks for it: as given, with .so, then in GUILE_EXTENSIONS_PATH."
 		     do (return-from find-extension path)))
     nil))
 
+(defun extension-function (path init)
+  "The address of INIT in the shared library at PATH, opened as Guile
+opens it: a function it lacks (Lokke's calls one of libguile's internal
+ones) is an error when it is called, not now."
+  (let ((handle (sb-alien:alien-funcall
+		 (sb-alien:extern-alien "dlopen" (function sb-sys:system-area-pointer sb-alien:c-string sb-alien:int))
+		 (sb-ext:native-namestring path)
+		 #.(logior 1 #+darwin 8 #-darwin #x100)))) ; RTLD_LAZY, RTLD_GLOBAL
+    (flet ((lose ()
+	     (guile-error "misc-error" "load-extension" "file ~S, message ~S"
+			  (list (sb-ext:native-namestring path)
+				(sb-alien:alien-funcall (sb-alien:extern-alien "dlerror" (function sb-alien:c-string)))))))
+      (when (zerop (sb-sys:sap-int handle)) (lose))
+      (let ((f (sb-alien:alien-funcall
+		(sb-alien:extern-alien "dlsym" (function sb-sys:system-area-pointer sb-sys:system-area-pointer sb-alien:c-string))
+		handle init)))
+	(when (zerop (sb-sys:sap-int f)) (lose))
+	f))))
+
 (defun load-c-extension (library init)
   "Run INIT, a C function of LIBRARY, against our libguile; NIL if
 LIBRARY isn't a shared library we can find."
   (let ((path (find-extension library)))
     (when path
       (load-libguile)
-      (sb-alien:load-shared-object path :dont-save t)
-      (let ((f (sb-sys:foreign-symbol-sap init)))
+      (let ((f (extension-function path init)))
 	(crossing
 	  (c-funcall (sb-alien:sap-alien f (function sb-alien:void))))
 	t))))

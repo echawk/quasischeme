@@ -326,6 +326,42 @@ calls, if F is a reference to the root module's variable of a primitive in
 		   (eq root (module-variable* module name))
 		   name))))))))
 
+(defparameter *inline-root-ops*
+  '(("+" 2 t) ("*" 2 t) ("-" 2) ("<" 2) (">" 2) ("<=" 2) (">=" 2) ("=" 2)
+    ("quotient" 2) ("remainder" 2) ("modulo" 2) ("equal?" 2)
+    ("1+" 1) ("1-" 1) ("zero?" 1) ("positive?" 1) ("negative?" 1) ("odd?" 1) ("even?" 1))
+  "Root procedures, with their arguments' number (and T if more fold to the
+left), whose common case is done in line and whose others call the root
+variable's value: those of *RESOLVABLE-PRIMITIVES* once GOOPS is loaded,
+since a method may have been added to them (GOOPS-GENERIC-PRIMITIVE-P),
+and those it lacks.  Guile's compiled code does the same: its add
+instruction calls scm_add, which finds the method, for what isn't a
+number.")
+
+(defun resolved-inline-op (f args)
+  "The name (a string) of the *INLINE-ROOT-OPS* that the call (F . ARGS)
+calls, if F is a reference to the root module's variable of one; else NIL."
+  (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)))
+    (let* ((name (node-field f 2))
+	   (entry (and (qs:scheme-symbol-p name)
+		       (assoc (qs:scheme-symbol-name name) *inline-root-ops* :test #'string=))))
+      (when (and entry (if (third entry) (>= (length args) 2) (= (length args) (second entry))))
+	(let ((root (obarray-variable name))
+	      (module (if (eq (node-type f) :module-ref)
+			  (existing-module (node-field f 1) (truthy (node-field f 3)))
+			  (node-module f))))
+	  (and root (not (eq module :root)) (module-p* module)
+	       (eq root (module-variable* module name))
+	       (car entry)))))))
+
+(defun compile-inline-op (name args)
+  "The call of the *INLINE-ROOT-OPS* NAME on ARGS, compiled already."
+  (let ((site (quoted (make-site :root (ssym name) nil :toplevel)))
+	(operator (core (concatenate 'string "%guile-root:" name))))
+    (if (third (assoc name *inline-root-ops* :test #'string=))
+	(reduce (lambda (a b) (list operator site a b)) args)
+	(list* operator site args))))
+
 (defparameter *bytevector-ops*
   '(("bytevector-length" 1 "%guile-bv-length") ("bytevector-u8-ref" 2 "%guile-bv-u8-ref")
     ("bytevector-u8-set!" 3 "%guile-bv-u8-set!"))
@@ -469,10 +505,13 @@ apart as eqv? does if EQV."
 	   (compile-tree-il (node-field x 3))))
     (:call (let* ((f (node-field x 1)) (args (node-field x 2))
 		  (resolved (resolved-primitive f args))
-		  (bytevector-op (and (not resolved) (resolved-bytevector-op f args)))
+		  (inline-op (and (not resolved) (resolved-inline-op f args)))
+		  (bytevector-op (and (not resolved) (not inline-op) (resolved-bytevector-op f args)))
 		  (body (inline-body-position f (length args))))
 	     (when resolved
 	       (return-from compile-tree-il (compile-resolved-primitive resolved args)))
+	     (when inline-op
+	       (return-from compile-tree-il (compile-inline-op inline-op (mapcar #'compile-tree-il args))))
 	     (when bytevector-op
 	       (return-from compile-tree-il
 		 (list* (core (car bytevector-op)) (quoted (cdr bytevector-op))
@@ -1282,6 +1321,10 @@ is (%guile-set! 'site value) or defines the same variable
     (let ((v (resolve-site-for-guard site)))
       (bool (and v (gvariable-safe-p v)))))
   (qsx:defhost "%guile-ref" (site) (site-ref site))
+  (loop for (name) in *inline-root-ops*
+	do (qsx:host-set! (concatenate 'string "%guile-root:" name)
+			  (lambda (site x &optional (y nil y-p))
+			    (if y-p (funcall (site-ref site) x y) (funcall (site-ref site) x)))))
   (qsx:defhost "%guile-bv-length" (site bv) (funcall (site-ref site) bv))
   (qsx:defhost "%guile-bv-u8-ref" (site bv k) (funcall (site-ref site) bv k))
   (qsx:defhost "%guile-bv-u8-set!" (site bv k b) (funcall (site-ref site) bv k b))
@@ -1367,6 +1410,8 @@ is (%guile-set! 'site value) or defines the same variable
       value))
   (install-guile-inline-primitives)
   (qsx::register-primitive-names
+   (loop for (name) in *inline-root-ops* collect (concatenate 'string "%guile-root:" name)))
+  (qsx::register-primitive-names
    '("%guile-append2" "%guile-nil:memq" "%guile-nil:memv" "%guile-nil:assq" "%guile-nil:assv"
      "%guile-nil:length" "%guile-nil:list?" "%guile-nil:reverse" "%guile-nil:last-pair"
      "%guile-nil:append"
@@ -1402,7 +1447,10 @@ is (%guile-set! 'site value) or defines the same variable
 	   :call)))
     ;; a record's field in range, and its vtable: as the root's do first
     ("%guile-struct-ref" (s i)
-     (if (and (grecord-p s) (typep i 'fixnum) (< -1 i (grecord-field-count s))) (grecord-ref s i) :call))
+     (cond ((and (grecord-p s) (typep i 'fixnum) (< -1 i (grecord-field-count s))) (grecord-ref s i))
+	   ;; a GOOPS instance's slot
+	   ((and (gstruct-p s) (typep i 'fixnum) (< -1 i (length (gstruct-slots s)))) (svref (gstruct-slots s) i))
+	   (t :call)))
     ("%guile-struct-set!" (s i v)
      (if (and (grecord-p s) (typep i 'fixnum) (< -1 i (grecord-field-count s))) (setf (grecord-ref s i) v) :call))
     ("%guile-struct-vtable" (s) (if (grecord-p s) (grecord-vtable s) :call))
@@ -1447,8 +1495,7 @@ is (%guile-set! 'site value) or defines the same variable
 			    ((and (typep x 'double-float) (typep y 'double-float)) (bool (,test x y)))
 			    (t :call))))
     ;; a mutable bytevector's byte: else the site's procedure (its
-    ;; errors, and its refusal of a read-only bytevector, after which a
-    ;; mutable one is *LAST-MUTABLE-BYTEVECTOR*)
+    ;; errors, and its refusal of a read-only bytevector)
     ("%guile-bv-length" (s bv)
      (if (typep bv '(simple-array (unsigned-byte 8) (*))) (length bv) :call))
     ("%guile-bv-u8-ref" (s bv k)
@@ -1456,7 +1503,7 @@ is (%guile-set! 'site value) or defines the same variable
 	 (aref bv k)
 	 :call))
     ("%guile-bv-u8-set!" (s bv k b)
-     (if (and (typep bv '(simple-array (unsigned-byte 8) (*))) (eq bv *last-mutable-bytevector*)
+     (if (and (typep bv '(simple-array (unsigned-byte 8) (*))) (not (marked-read-only-p bv))
 	      (typep k 'fixnum) (< -1 k (length bv)) (typep b '(unsigned-byte 8)))
 	 (progn (setf (aref bv k) b) *unspecified*)
 	 :call))
@@ -1465,6 +1512,27 @@ is (%guile-set! 'site value) or defines the same variable
 		      (if (and (typep n 'fixnum) (typep d 'fixnum) (/= d 0))
 			  (values (,op n d))
 			  :call)))
+    ;; *INLINE-ROOT-OPS*
+    ,@(loop for (name op) in '(("+" +) ("*" *) ("-" -))
+	    collect `(,(format nil "%guile-root:~A" name) (s x y)
+		      (cond ((and (typep x 'fixnum) (typep y 'fixnum)) (,op x y))
+			    ((and (typep x 'double-float) (typep y 'double-float)) (,op x y))
+			    (t :call))))
+    ,@(loop for (name test) in '(("<" <) (">" >) ("<=" <=) (">=" >=) ("=" =))
+	    collect `(,(format nil "%guile-root:~A" name) (s x y)
+		      (cond ((and (typep x 'fixnum) (typep y 'fixnum)) (bool (,test x y)))
+			    ((and (typep x 'double-float) (typep y 'double-float)) (bool (,test x y)))
+			    (t :call))))
+    ,@(loop for (name op) in '(("quotient" truncate) ("remainder" rem) ("modulo" mod))
+	    collect `(,(format nil "%guile-root:~A" name) (s n d)
+		      (if (and (typep n 'fixnum) (typep d 'fixnum) (/= d 0)) (values (,op n d)) :call)))
+    ,@(loop for (name form) in '(("1+" (+ x 1)) ("1-" (- x 1))
+				 ("zero?" (bool (= x 0))) ("positive?" (bool (> x 0)))
+				 ("negative?" (bool (< x 0))) ("odd?" (bool (oddp x)))
+				 ("even?" (bool (evenp x))))
+	    collect `(,(format nil "%guile-root:~A" name) (s x) (if (typep x 'fixnum) ,form :call)))
+    ("%guile-root:equal?" (s x y)
+     (if (eq x y) (load-time-value qs:true t) :call))
     ;; #nil is made once, at load, and never replaced
     ("%guile-null?" (x) (bool (or (null x) (eq x (load-time-value *elisp-nil* t)))))
     ("%guile-symbol?" (x) (bool (and (qs:scheme-symbol-p x) (not (keywordp x)))))

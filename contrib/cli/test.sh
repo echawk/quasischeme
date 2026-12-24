@@ -415,6 +415,34 @@ echo '(system "echo $CLI_TEST_VAR") (let ([p (process "echo $CLI_TEST_VAR")]) (d
 check "chez: system's environment" "here
 here" env CLI_TEST_VAR=here $PS --chez --script $tmp/env.ss
 
+# in code compiled with GOOPS loaded, arithmetic is in line and still finds
+# methods added to it, before and after; a literal bytevector is read-only
+cat > $tmp/goops.scm <<'EOF'
+(use-modules (oop goops) (rnrs bytevectors))
+(define-class <n> () (v #:init-keyword #:v #:getter v))
+(define (add a b) (+ a b 1))
+(define (at x i) (max x i))
+(define (try thunk) (catch #t thunk (lambda (key . rest) key)))
+(define (all) (list (add 1 2) (add 1.5 2) (add most-positive-fixnum 1) (try (lambda () (add (make <n> #:v 4) 5)))
+                    (= 2 2.0) (< 1 2) (zero? 0.0) (1+ 1/2) (odd? 3) (equal? '(1) (list 1)) (modulo -7 2)
+                    (try (lambda () (vector-ref (vector 1 2) 2))) (try (lambda () (at (make <n> #:v 4) 0)))))
+(write (all)) (newline)
+(define-method (+ (a <n>) (b <number>)) (+ (v a) b))
+(define-method (max (a <n>) (b <number>)) (list (v a) b))
+(write (all)) (newline)
+(define (put! b) (bytevector-u8-set! b 0 7) b)
+(write (list (put! (make-bytevector 2 1)) (put! (bytevector-copy #vu8(1 2))) (put! (make-bytevector 1 0)))) (newline)
+;; a struct called runs its first field's procedure, a later one too
+(define g (make <applicable-struct> #:procedure (lambda (x) (list 'one x))))
+(write (g 1)) (slot-set! g 'procedure (lambda (x y) (list 'two x y))) (write (g 1 2)) (newline)
+EOF
+check "guile: arithmetic with GOOPS" "(4 4.5 2305843009213693953 wrong-type-arg #t #t #t 3/2 #t #t 1 out-of-range wrong-type-arg)
+(4 4.5 2305843009213693953 10 #t #t #t 3/2 #t #t 1 out-of-range (4 0))
+(#vu8(7 1) #vu8(7 2) #vu8(7))
+(one 1)(two 1 2)" $PS --guile $tmp/goops.scm
+
+check "guile: load-extension of a missing file" "misc-error" $PS --guile -c '(display (catch #t (lambda () (load-extension "no-such-library" "init")) (lambda (key . rest) key)))'
+
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 

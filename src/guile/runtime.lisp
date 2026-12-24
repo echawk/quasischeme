@@ -133,10 +133,21 @@ generic's methods are tried instead (src/guile/goops.lisp).")
    (slots :initarg :slots :accessor astruct-slots))
   (:metaclass sb-mop:funcallable-standard-class))
 
+(defun refresh-applicable (s)
+  "Make applicable struct S call its field 0 (after a change of it): that
+procedure is S's own code, not called by it."
+  (let ((f (svref (astruct-slots s) 0)))
+    (sb-mop:set-funcallable-instance-function
+     s (if (functionp f)
+	   f
+	   ;; nothing to call yet: the error, when it is called
+	   (lambda (&rest args)
+	     (declare (dynamic-extent args))
+	     (apply (the function (svref (astruct-slots s) 0)) args))))))
+
 (defun make-applicable-struct (vtable slots)
   (let ((s (make-instance 'applicable-struct :vtable vtable :slots slots)))
-    (sb-mop:set-funcallable-instance-function
-     s (lambda (&rest args) (apply (the function (svref (astruct-slots s) 0)) args)))
+    (refresh-applicable s)
     s))
 
 (declaim (inline struct-p))
@@ -162,7 +173,10 @@ generic's methods are tried instead (src/guile/goops.lisp).")
 (defun struct-field (s i)
   (if (grecord-p s) (grecord-ref s i) (svref (struct-slots-of s) i)))
 (defun (setf struct-field) (v s i)
-  (if (grecord-p s) (setf (grecord-ref s i) v) (setf (svref (struct-slots-of s) i) v)))
+  (cond ((grecord-p s) (setf (grecord-ref s i) v))
+	(t (setf (svref (struct-slots-of s) i) v)
+	   (when (and (eql i 0) (typep s 'applicable-struct)) (refresh-applicable s))
+	   v)))
 
 (defun layout-string (layout)
   (cond ((symbolp layout) (symbol-name layout))	; made by make-struct-layout: kept as written
