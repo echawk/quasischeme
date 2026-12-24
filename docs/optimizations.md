@@ -28,6 +28,7 @@ done and what isn't.
 | open-coded primitives | src/builtin.scm | `car`, `vector-ref`, `string-ref` and the like become `(car (the cons x))`, `(svref (the simple-vector v) i)`: one type check, then the machine instruction. |
 | inline host primitives | `*inline-primitives*`, src/psyntax.lisp | Compiler macros for procedures defined in the runtime (the bytevector accessors, the two-argument string comparisons, R7RS record accessors on a record of exactly their type, the flonum, fixnum and bitwise operations, flonum vectors) that keep the common case inline and call the full procedure otherwise. |
 | inline Racket primitives | src/racket/linklet/inline.lisp | The same for what only Racket has: `add1`, `unbox`, fxvectors, and the operations of a `struct` the linklet compiler recognizes, on a plain instance of exactly that type. |
+| strings and text ports | src/strings.lisp, src/char-ports.lisp | Loops over the strings' own characters (`memmove` for long copies), ASCII case mapping and UTF-8 without the general procedures, characters read from and written to SBCL's stream buffers inline, and `display` and `write` of strings and fixnums without the printer. Each has a portable version. |
 | `call-with-values` | `sink-consumer`, src/cp0.lisp | The consumer goes where the producer returns its `values`, through its `begin`, bindings and (for a small consumer) `if`. An iteration of Racket's `for` then needs no closure and no frame. |
 | continuation analysis | `find-safe-procedures`, `escape-call/cc-p`, src/continuations.lisp | Calls that can't reach `call/cc` aren't capture sites; a `call/cc` used only to escape is a Lisp `catch`. With full continuations, `fib` compiles to the same code as without (docs/continuations.md, "What makes it fast"). |
 | shared compiled lambdas | `canonical-lambda`, src/psyntax.lisp | Macro transformers of the same shape are compiled once, with their constants as arguments. |
@@ -724,6 +725,9 @@ against Chez's:
 | cptypes: known procedures' results | src/cptypes.lisp | done | |
 | fixnum loop counters | cptypes: bounds from tests, and fixnum versions (QSM-0.30) | done | a step by more than a constant, as in `(+ i k)`; a recursion that's also a loop (`ack`), and an argument that's a call's result (`tak`) keep their tests |
 | unboxed flonums in loops | `declare-loop-types`, flonum versions | done | complex numbers (`mbrotZ`) are boxed |
+| unboxed flonums in expressions | `ADD-FLONUM-EXPRESSIONS`, src/cptypes.lisp (QSM-0.42) | done | flonums stored in a vector or record are boxed (QSM-0.43) |
+| unboxed flonum results | `MARK-FLONUM-RESULTS`, src/cptypes.lisp (QSM-0.42) | done | a call in tail position returns what its caller's callee does |
+| recursion that builds a list as a loop | src/cpmodcons.lisp (QSM-0.33) | done | recursion through `append` or arithmetic is a recursion |
 | dynamic extent (closures and rest lists on the stack) | src/cpdx.lisp | partly | rest lists passed to `apply` or a loop; procedures written in Scheme (Guile mode's `map`) |
 | cpcommonize (merging similar lambdas) | src/cpcommonize.lisp | done | code size only |
 | optimize-level 3 (unsafe) | | not started | idea 1 |
