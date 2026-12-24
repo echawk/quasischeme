@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Real programs, on quasischeme and on the system each was written for.
 
-programs.toml lists them: a repository pinned to a commit, how to prepare a
-copy, and one command per system.  This fetches them, runs them and compares:
+programs.toml lists them: a repository pinned to a commit (or an archive
+pinned by its SHA-256), how to prepare a copy, and one command per system.
+This fetches them, runs them and compares:
 
   run.py fetch   [NAME ...]   clone each at its commit, make a working copy
   run.py run     [NAME ...]   run them; results go to results.json
@@ -24,7 +25,7 @@ programs, copies and caches go (default build/real-world); PLTCOLLECTS_RACKET
 is a PLTCOLLECTS value for Racket itself.  Programs are other people's code:
 run them where that is all right.
 """
-import argparse, json, os, re, shutil, subprocess, sys, time, tomllib
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, tomllib, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,6 +55,17 @@ def sh(command, cwd, env=None):
     subprocess.run(["sh", "-ec", command], cwd=cwd, env=env, check=True)
 
 
+def unpack(url, sha256, into):
+    """The files of the tar file at URL, which SHA256 pins."""
+    data = urllib.request.urlopen(url, timeout=120).read()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise SystemExit(f"{url}: not the file that was pinned")
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(data)
+        f.flush()
+        sh(f"tar xf {f.name} --strip-components=1", into)
+
+
 def fetch(p):
     """Its repository at its commit in src/, and a prepared copy in work/."""
     copy = WORK / "work" / p["name"]
@@ -63,7 +75,10 @@ def fetch(p):
     part = copy.with_suffix(".part")
     shutil.rmtree(part, ignore_errors=True)
     part.mkdir()
-    for repo, commit, into in [(p["repo"], p["commit"], ".")] + [tuple(x) for x in p.get("also", [])]:
+    if "archive" in p:
+        unpack(*p["archive"], part)
+    own = [(p["repo"], p["commit"], ".")] if "repo" in p else []
+    for repo, commit, into in own + [tuple(x) for x in p.get("also", [])]:
         src = WORK / "src" / f"{repo.replace('/', '_')}@{commit[:12]}"
         if not src.exists():
             src.mkdir(parents=True)
@@ -219,7 +234,7 @@ def main():
         record = run(p, a.count, a.limit)
         print(summary(p, record), flush=True)
         results = json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
-        results[p["name"]] = {"own": p["own"], "commit": p["commit"], "record": record}
+        results[p["name"]] = {"own": p["own"], "commit": p.get("commit") or p["archive"][1], "record": record}
         RESULTS.write_text(json.dumps(results, indent=1, sort_keys=True) + "\n")
 
 

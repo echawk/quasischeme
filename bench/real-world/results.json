@@ -1,4 +1,41 @@
 {
+ "barliman": {
+  "commit": "49ede0bf57c6b0bc78da1c24cddf4f679795e91a",
+  "own": "chez",
+  "record": {
+   "chez": {
+    "best": {
+     "load": 250.1,
+     "memory_mb": 151,
+     "run": 20082.2,
+     "total": 20391.3
+    },
+    "first": {
+     "load": 232.2,
+     "memory_mb": 151,
+     "run": 19512.3,
+     "status": "ok",
+     "total": 19800.8
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 12711.0,
+     "memory_mb": 647,
+     "run": 28487.3,
+     "total": 41217.1
+    },
+    "first": {
+     "load": 12127.4,
+     "memory_mb": 709,
+     "run": 28108.7,
+     "status": "ok",
+     "total": 40253.5
+    },
+    "same_output": true
+   }
+  }
+ },
  "chez-chess": {
   "commit": "72172ec3e80fe7e04b087cac1779b2731f9fb4d5",
   "own": "chez",
@@ -33,6 +70,43 @@
      "total": 5314.0
     },
     "same_output": true
+   }
+  }
+ },
+ "datalog": {
+  "commit": "3a30258c7a11f6f1836f52590e26542c11865714",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 2687.9,
+     "memory_mb": 450,
+     "run": 490.5,
+     "total": 3228.4
+    },
+    "first": {
+     "load": 29608.7,
+     "memory_mb": 1518,
+     "run": 44251.2,
+     "status": "ok",
+     "total": 73982.8
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 356.9,
+     "memory_mb": 170,
+     "run": 177.7,
+     "total": 675.1
+    },
+    "first": {
+     "load": 1771.6,
+     "memory_mb": 191,
+     "run": 2220.9,
+     "status": "ok",
+     "total": 4193.8
+    }
    }
   }
  },
@@ -365,39 +439,186 @@
    }
   }
  },
+ "pie": {
+  "commit": "2c89553a693ac6688b16d722f416914f2e9aa4c3",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 3520.4,
+     "memory_mb": 569,
+     "run": 471.7,
+     "total": 4044.7
+    },
+    "first": {
+     "load": 235389.7,
+     "memory_mb": 1776,
+     "run": 25954.4,
+     "status": "ok",
+     "total": 261677.3
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 560.6,
+     "memory_mb": 183,
+     "run": 156.0,
+     "total": 874.9
+    },
+    "first": {
+     "load": 39868.0,
+     "memory_mb": 440,
+     "run": 173.3,
+     "status": "ok",
+     "total": 40254.5
+    }
+   }
+  }
+ },
+ "racket-cas": {
+  "commit": "b4ec476c69f72dc694ba1d510c4213058197f48f",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 3626.4,
+     "memory_mb": 550,
+     "run": 487.2,
+     "total": 4191.8
+    },
+    "first": {
+     "load": 118083.8,
+     "memory_mb": 2010,
+     "run": 127313.6,
+     "status": "ok",
+     "total": 245531.0
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 600.0,
+     "memory_mb": 166,
+     "run": 123.6,
+     "total": 871.4
+    },
+    "first": {
+     "load": 6262.6,
+     "memory_mb": 313,
+     "run": 2138.2,
+     "status": "ok",
+     "total": 8600.9
+    }
+   }
+  }
+ },
+ "racket-chess": {
+  "commit": "115ca7fecca9eaf31f9b2f4ef59935372c9920c8",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 3669.3,
+     "memory_mb": 2434,
+     "run": 10529.6,
+     "total": 14366.4
+    },
+    "first": {
+     "load": 39493.9,
+     "memory_mb": 3000,
+     "run": 17228.0,
+     "status": "ok",
+     "total": 56864.3
+    },
+    "same_output": false
+   },
+   "racket": {
+    "best": {
+     "load": 539.1,
+     "memory_mb": 4350,
+     "run": 2811.3,
+     "total": 3562.7
+    },
+    "first": {
+     "load": 7203.6,
+     "memory_mb": 4407,
+     "run": 2798.5,
+     "status": "ok",
+     "total": 10264.7
+    }
+   }
+  }
+ },
  "racket-nes": {
   "commit": "b4ce88a255235540cd4053272138f547527caa24",
   "own": "racket",
   "record": {
    "qs": {
     "best": {
-     "load": 869.1,
-     "memory_mb": 242,
-     "run": 1938.2,
-     "total": 3134.4
+     "load": 1005.3,
+     "memory_mb": 245,
+     "run": 2106.5,
+     "total": 3158.4
     },
     "first": {
-     "load": 24793.5,
-     "memory_mb": 949,
-     "run": 2023.9,
+     "load": 15272.8,
+     "memory_mb": 706,
+     "run": 2133.0,
      "status": "ok",
-     "total": 27118.2
+     "total": 18776.9
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 106.7,
-     "memory_mb": 98,
-     "run": 323.7,
-     "total": 582.7
+     "load": 123.6,
+     "memory_mb": 97,
+     "run": 397.2,
+     "total": 674.3
     },
     "first": {
-     "load": 4305.1,
-     "memory_mb": 186,
-     "run": 397.9,
+     "load": 4772.9,
+     "memory_mb": 184,
+     "run": 406.5,
      "status": "ok",
-     "total": 4964.7
+     "total": 5450.1
+    }
+   }
+  }
+ },
+ "racklog": {
+  "commit": "66c30f8c920bf442025acbcf7fbeefa0536f464c",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 2331.8,
+     "memory_mb": 479,
+     "total": 11913.2
+    },
+    "error": "ontract\n  promised: answer?\n  produced: #<procedure>\n  in: the range of\n      (-> answer?)\n  contract from: \n      /home/claude/quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n  blaming: /home/claude/quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n   (assuming the contract is correct)\n  at: /home/claude/quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt:432:2\n/home/claude/rw/work/racklog/tests/holland.rkt:46:1: test failure in (%which () (%country (quote amsterdam)))\n  expected: #f\n       got: #<procedure>\n1 test passed",
+    "first": {
+     "load": 14911.2,
+     "memory_mb": 775,
+     "status": "exit 1",
+     "total": 31775.0
+    },
+    "same_output": false
+   },
+   "racket": {
+    "best": {
+     "load": 353.6,
+     "memory_mb": 160,
+     "run": 2749.1,
+     "total": 3337.2
+    },
+    "first": {
+     "load": 2091.1,
+     "memory_mb": 175,
+     "run": 2691.9,
+     "status": "ok",
+     "total": 4977.9
     }
    }
   }
@@ -553,39 +774,68 @@
    }
   }
  },
+ "synth": {
+  "commit": "fecdc2d209d558dc1f203938eafdc6719e8b379a",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "error": "",
+    "first": {
+     "status": "time limit",
+     "total": 900000.0
+    },
+    "same_output": false
+   },
+   "racket": {
+    "best": {
+     "load": 1619.2,
+     "memory_mb": 347,
+     "run": 5382.8,
+     "total": 7785.8
+    },
+    "first": {
+     "load": 281507.8,
+     "memory_mb": 637,
+     "run": 5027.7,
+     "status": "ok",
+     "total": 286723.7
+    }
+   }
+  }
+ },
  "tex2page": {
   "commit": "ab34a9d8e5e11a291122b4fd113c887167725b27",
   "own": "racket",
   "record": {
    "qs": {
     "best": {
-     "load": 1881.6,
-     "memory_mb": 392,
-     "run": 3297.7,
-     "total": 5319.5
+     "load": 1838.8,
+     "memory_mb": 394,
+     "run": 3239.4,
+     "total": 5143.4
     },
     "first": {
-     "load": 29784.5,
-     "memory_mb": 1069,
-     "run": 23658.9,
+     "load": 4598.1,
+     "memory_mb": 760,
+     "run": 14197.9,
      "status": "ok",
-     "total": 54776.2
+     "total": 19620.8
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 272.0,
-     "memory_mb": 136,
-     "run": 1327.1,
-     "total": 1839.6
+     "load": 253.1,
+     "memory_mb": 135,
+     "run": 1289.0,
+     "total": 1728.6
     },
     "first": {
-     "load": 1775.9,
-     "memory_mb": 169,
-     "run": 1365.2,
+     "load": 1737.1,
+     "memory_mb": 170,
+     "run": 1151.9,
      "status": "ok",
-     "total": 3475.2
+     "total": 3132.1
     }
    }
   }

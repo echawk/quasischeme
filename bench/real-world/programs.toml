@@ -146,7 +146,7 @@ own = "racket"
 changed = 2021
 kind = "game"
 about = "RacketChess: counting positions 5 deep, and its search tests"
-ignore = [["^cpu time.*", ""], ["^.*(second|nps|time).*$", ""], ["(Best move .[0-9]+.) .[0-9.]+.", "\\1"]]
+ignore = [["^cpu time.*", ""], ["^.*(second|nps|[Tt]ime|Nodes.sec).*$", ""], ["(Best move .[0-9]+.) .[0-9.]+.", "\\1"]]
 run.racket = "{racket} -y {drivers}/tests.rkt src/perft.rkt:main src/search-test.rkt:test"
 run.qs = "{qs} --racket {drivers}/tests.rkt src/perft.rkt:main src/search-test.rkt:test"
 
@@ -308,3 +308,148 @@ kind = "text editor"
 about = "Schemacs, Emacs written again in Scheme: the 47 test files that need no library but its own"
 run.guile = "{drivers}/each.sh {drivers}/schemacs-tests.txt {guile} -L ."
 run.qs = "{drivers}/each.sh {drivers}/schemacs-tests.txt {qs} --guile -L ."
+
+[[program]]
+name = "barliman"
+repo = "webyrd/Barliman"
+commit = "49ede0bf57c6b0bc78da1c24cddf4f679795e91a"
+own = "chez"
+changed = 2026
+kind = "program synthesis"
+about = "Barliman's relational interpreter, running a proof checker backwards to find proofs"
+dir = "cocoa/Barliman/mk-and-rel-interp"
+ignore = [["^ .*\n", ""], ["^\\(time .*\n", ""]]
+run.chez = "{chez} --script {drivers}/barliman.ss"
+run.qs = "{qs} --chez --script {drivers}/barliman.ss"
+
+# The rest use libraries of other people's too ("also").
+
+[[program]]
+name = "dataframe"
+repo = "hinkelman/dataframe"
+commit = "10dfc2ad880ed1f3f7d84335da493e1c5ff76040"
+also = [["arcfide/chez-srfi", "925ec9bd043380886412b27b4169a7bfa22b1e32", "lib/srfi"]]
+own = "chez"
+changed = 2026
+kind = "data analysis"
+about = "dataframe, tables of data: a made-up survey of 20,000 rows joined, grouped and sorted"
+prepare = "cp -r $DRIVERS/lib/slib lib/"
+run.chez = "{chez} --libdirs .:lib --script {drivers}/dataframe.ss"
+run.qs = "{qs} --chez --libdirs .:lib --script {drivers}/dataframe.ss"
+
+[[program]]
+name = "harlan"
+repo = "eholk/harlan"
+commit = "3afd95b1c3ad02a354481774585e866857a687b8"
+also = [["eholk/elegant-weapons", "ce51432c614cdba5d2f12c7b5451af01095257a4", "external/elegant-weapons"],
+        ["nanopass/nanopass-framework-scheme", "c14d392487886df9275c1d4a3f0f61e1b6c4f2ef", "external/nanopass-framework"]]
+own = "chez"
+changed = 2015
+kind = "compiler"
+about = "Harlan, a language for GPUs: its compiler, on 165 of its test programs"
+# not the three whose closures' types come in another order: Chez's map
+# calls its procedure on the third element first
+prepare = "grep -L 'xfail\\|fail' test/*.kfc | grep -v 'bench-raytrace\\|interp-lambda[56]' | sort > programs"
+run.chez = "{chez} --libdirs .:external/nanopass-framework --program {drivers}/harlan.ss $(cat programs)"
+run.qs = "{qs} --chez --libdirs .:external/nanopass-framework --program {drivers}/harlan.ss $(cat programs)"
+
+[[program]]
+name = "guile-smc"
+repo = "artyom-poptsov/guile-smc"
+commit = "63b8ad850ecf8ae6aed6c84d255ac3b45c7e6fd9"
+also = [["artyom-poptsov/guile-ics", "ae1da1d949285d095543950899a7cefaf20e6cdf", "ics"]]
+own = "guile"
+changed = 2026
+kind = "code generator"
+about = "Guile-SMC, a compiler of state machines from PlantUML: Guile-ICS's calendar parser"
+# its log names procedures' arguments, and states in a hash table's order
+ignore = [[";;;     #<procedure.*\n", ""]]
+prepare = "sh $DRIVERS/guile-smc.sh"
+run.guile = "sh {drivers}/guile-smc-run.sh {guile}"
+run.qs = "sh {drivers}/guile-smc-run.sh {qs} --guile"
+
+[[program]]
+name = "guile-png"
+repo = "artyom-poptsov/guile-png"
+commit = "de914ee8f9243f704227418e2c947c4dfe4516af"
+also = [["artyom-poptsov/guile-smc", "63b8ad850ecf8ae6aed6c84d255ac3b45c7e6fd9", "smc"]]
+own = "guile"
+changed = 2026
+kind = "image processing"
+about = "Guile-PNG: decoding, changing and drawing PNG pictures (GOOPS; needs guile-zlib)"
+prepare = "sh $DRIVERS/guile-png.sh"
+run.guile = "{guile} -L modules -L smc/modules {drivers}/guile-png.scm"
+run.qs = "{qs} --guile -L modules -L smc/modules {drivers}/guile-png.scm"
+
+[[program]]
+name = "markdown"
+repo = "greghendershott/markdown"
+commit = "1083700a81c0bdb38f62f31fd711686007fe33e8"
+also = [["stchang/parsack", "57b21873e8e3eb7ffbdfa253251c3c27a66723b1", "parsack"],
+        ["lexi-lambda/threading", "e79cfe551740baf9f696f452d7507a6f2ed00a05", "threading"]]
+own = "racket"
+changed = 2026
+kind = "text"
+about = "Markdown, with a parser of combinators: the Markdown test suite's documents, 10 times"
+run.racket = "{racket} -y {drivers}/markdown.rkt 10 parsack/parsack-lib threading/threading-lib"
+run.qs = "{qs} --racket {drivers}/markdown.rkt 10 parsack/parsack-lib threading/threading-lib"
+
+[[program]]
+name = "fmt"
+repo = "sorawee/fmt"
+commit = "4e1ed68e596e656960b44a8244bb33eb4e65ec64"
+also = [["sorawee/pretty-expressive", "8cdb90b6a86d30715de309e4fbc86ac72b5f0715", "pretty"]]
+own = "racket"
+changed = 2026
+kind = "developer tool"
+about = "fmt, a formatter of Racket code, on 9,000 lines of Racket's own"
+prepare = "mkdir roots; ln -s .. roots/fmt; ln -s ../pretty/pretty-expressive-lib roots/pretty-expressive"
+run.racket = "{racket} -y {drivers}/fmt.rkt roots tests/benchmarks/hash.rkt tests/benchmarks/list.rkt tests/benchmarks/xform.rkt tests/benchmarks/class-internal.rkt"
+run.qs = "{qs} --racket {drivers}/fmt.rkt roots tests/benchmarks/hash.rkt tests/benchmarks/list.rkt tests/benchmarks/xform.rkt tests/benchmarks/class-internal.rkt"
+
+[[program]]
+name = "scheme-to-c"
+repo = "akeep/scheme-to-c"
+commit = "18f6cd26f61ff67adade5ae024d66a226d9ed5c4"
+also = [["nanopass/nanopass-framework-scheme", "c14d392487886df9275c1d4a3f0f61e1b6c4f2ef", "lib"]]
+own = "chez"
+changed = 2019
+kind = "compiler"
+about = "A Scheme-to-C compiler in Nanopass: its tests, each compiled to C, by gcc, and run"
+run.chez = "{chez} --libdirs .:lib --libexts .chezscheme.sls::.so:.ss::.so:.sls::.so --script {drivers}/scheme-to-c.ss"
+run.qs = "{qs} --chez --libdirs .:lib --libexts .chezscheme.sls::.so:.ss::.so:.sls::.so --script {drivers}/scheme-to-c.ss"
+
+[[program]]
+name = "mescc"
+archive = ["http://archive.ubuntu.com/ubuntu/pool/universe/m/mes/mes_0.24.2.orig.tar.gz",
+           "7ddae0854e46ebfa18c13ab37e64839a7b86ea88aeed366a8d017efd11dae86e"]
+also = [["mwette/nyacc", "06a0985332cfbc76e759da50d228d5aa01b4f6a9", "nyacc"]]
+own = "guile"
+changed = 2023
+kind = "compiler"
+about = "MesCC, GNU Mes's C compiler, on the 5,700 lines of C of Mes itself"
+prepare = "sh $DRIVERS/mescc.sh"
+run.guile = "{guile} -L module -L nyacc/module {drivers}/mescc.scm ."
+run.qs = "{qs} --guile -L module -L nyacc/module {drivers}/mescc.scm ."
+
+[[program]]
+name = "schelog"
+repo = "ds26gte/schelog"
+commit = "6b7bbee7ddc0ed8019852d047be53bc080d78f1d"
+own = "racket"
+changed = 2020
+kind = "logic"
+about = "Schelog, a Prolog in Scheme on call/cc: two puzzles, and every colouring of a map"
+run.racket = "{racket} -y {drivers}/schelog.rkt"
+run.qs = "{qs} --racket {drivers}/schelog.rkt"
+
+[[program]]
+name = "eopl3"
+repo = "dwayne/eopl3"
+commit = "cce965ec7876f0d5dc7c65e7973b78cc59edf8df"
+own = "racket"
+changed = 2026
+kind = "book"
+about = "Solutions to Essentials of Programming Languages: 726 files of interpreters, checkers and CPS converters, with their tests"
+run.racket = "{racket} -y {drivers}/eopl.rkt"
+run.qs = "{qs} --racket {drivers}/eopl.rkt"
