@@ -18,7 +18,7 @@ and is used here under the BSD-style terms. Only `src/`, `inputs/`, the
 `outputs/` and a `.gitignore` for the results). ecraven's
 published results, graphs and HTML are not.
 
-**Local changes** to `bench` (the first five are marked `QUASISCHEME:`
+**Local changes** to `bench` (the first six are marked `QUASISCHEME:`
 there):
 
 - `quasischeme`, run as `bin/quasischeme prog.scm < input`; its
@@ -30,6 +30,7 @@ there):
   (`chez-native/`, which needs nothing installed). Akku's libraries
   redefine some of them, slower, so this is Chez at its best and the fairer
   opponent.
+- `hawk`: [Hawk](https://github.com/djwatson/hawk), the command `HAWK`.
 - `gauche-local`: Gauche without SLIB. The stock postlude imports SLIB
   only to get the version string.
 - `BENCH_TEMP` sets where the assembled programs go (default
@@ -50,7 +51,11 @@ Gambit versions). The rest need files or forms of their own system's.
 python3 bench/suites.py setup
 python3 bench/suites.py run --chez scheme     # suites-results.json
 python3 bench/suites.py table
+HAWK=... HAWK_LIBS=.../lib/srfi2 python3 bench/suites.py run --system hawk
 ```
+
+Hawk has R7RS's procedures and no others, so `hawk-native/` gives it the
+fixnum, flonum and hash table operations the programs use.
 
 Others looked at repeat r7rs-benchmarks' programs: Gambit's `bench/`, which
 it descends from, and pycket-bench.
