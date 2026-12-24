@@ -178,6 +178,9 @@ linklets (after every instance is filled: #%linklet's too)."
 
 ;;; Racket's pairs are immutable; mutable pairs and boxes are their own types
 (defstruct (rbox (:constructor make-rbox (&key value))) value)
+;; An immutable box (box-immutable) is its own type, so that set-box! can tell
+;; without a table to look in (IMMUTABLE-P).
+(defstruct (immutable-rbox (:include rbox) (:constructor make-immutable-rbox (value))))
 (defstruct (mpair (:constructor make-mpair (&key car cdr))) car cdr)
 
 (defnative "add1" (z) (:leaf t) (qs:scheme+ z 1))

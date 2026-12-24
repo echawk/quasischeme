@@ -1206,6 +1206,9 @@ string and then its bytes, as WRITE-STRING would."
 (defnative "port-closed?" (p) (:leaf t)
   (setq p (unwrap-out (unwrap-in p)))
   (bool (cond ((rinport-p p) (rinport-closed p)) ((routport-p p) (routport-closed p)))))
+(defvar *console-ports* (make-hash-table :test 'eq :weakness :key :synchronized t)
+  "A console port -> the std fd (0, 1 or 2) it is on.")
+
 (defun host-fd-stream (p)
   "The SBCL fd-stream host stream P is, through synonym streams, or NIL."
   (loop while (typep p 'synonym-stream) do (setq p (symbol-value (synonym-stream-symbol p))))

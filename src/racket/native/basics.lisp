@@ -121,7 +121,8 @@ pairwise.")
 ;;; mutable ones.  A string, byte string or vector carries the Chez mode's
 ;;; flag in its header (src/chez/host.lisp), or the one SBCL's fasl
 ;;; loader gives constants, so that literals stay immutable in compiled
-;;; code the cache loads; anything else is recorded here.
+;;; code the cache loads; an immutable box is an IMMUTABLE-RBOX; anything
+;;; else is recorded here.
 
 (defvar *immutables* (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq :synchronized t))
 
@@ -135,9 +136,10 @@ pairwise.")
   x)
 
 (defun immutable-p (x)
-  (if (typep x '(simple-array * (*)))
-      (logtest +immutable-header-flags+ (sb-kernel:get-header-data x))
-      (values (gethash x *immutables*))))
+  (typecase x
+    ((simple-array * (*)) (logtest +immutable-header-flags+ (sb-kernel:get-header-data x)))
+    (rbox (immutable-rbox-p x))
+    (t (values (gethash x *immutables*)))))
 
 ;;; ------------------------------------------------------------------
 ;;; Constants
@@ -241,7 +243,7 @@ assigned, which schemify's and the expander's checks compare with.")
 ;;; ------------------------------------------------------------------
 ;;; Boxes, weak boxes, place-locals
 
-(defnative "box-immutable" (x) (:leaf t) (immutable! (make-rbox :value x)))
+(defnative "box-immutable" (x) (:leaf t) (make-immutable-rbox x))
 (defnative "unbox*" (b) (:leaf t) (rbox-value b))
 (defnative "set-box*!" (b x) (:leaf t) (setf (rbox-value b) x) *void*)
 (defnative "unsafe-unbox" (b) (:instance "#%unsafe" :leaf t) (rbox-value b))

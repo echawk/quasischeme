@@ -143,9 +143,6 @@ written."
 ;;; alarm event for the port to wait on, so other threads run meanwhile,
 ;;; and a char-ready? doesn't block.  REPL.LISP installs them.
 
-(defvar *console-ports* (make-hash-table :test 'eq :weakness :key :synchronized t)
-  "A console port -> the std fd (0, 1 or 2) it is on.")
-
 (defun native-call (name &rest args)
   (apply (native-function (gethash name *natives*)) args))
 

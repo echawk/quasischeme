@@ -630,7 +630,16 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
   (let ((v (obarray-variable (ssym "%load-path"))))
     (if v (gvariable-value v) '())))
 
-(defun search-load-path (filename &optional (extensions '("" ".scm")))
+(defun load-extensions (filename)
+  "What to try after FILENAME: %load-extensions, which -x adds to, or
+nothing if it ends in one of them."
+  (let* ((v (obarray-variable (ssym "%load-extensions")))
+	 (extensions (or (and v (remove-if-not #'stringp (gvariable-value v))) '(".scm" ""))))
+    (if (some (lambda (e) (and (plusp (length e)) (uiop:string-suffix-p filename e))) extensions)
+	'("")
+	extensions)))
+
+(defun search-load-path (filename &optional (extensions (load-extensions filename)))
   (let ((name (uiop:parse-native-namestring filename)))
     (if (uiop:absolute-pathname-p name)
         (and (probe-file name) name)

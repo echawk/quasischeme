@@ -206,6 +206,14 @@ if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then
 fi
 # Probe with the same language used by the standalone fixture.
 if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
+  # a subprocess's input is stdin, a file's port or a string's
+  printf '#lang racket/base\n(require racket/system)\n(void (system "cat"))\n(void (parameterize ([current-input-port (open-input-file "%s")]) (system "cat")))\n(void (parameterize ([current-input-port (open-input-string "three")]) (system "cat")))\n' $tmp/one-line > $tmp/sys.rkt
+  echo two > $tmp/one-line
+  check "racket: system's input" "zero
+two
+three" sh -c "echo zero | $PS --racket $tmp/sys.rkt"
+  printf '#lang racket/base\n(define b (box 1))\n(set-box! b 2)\n(define i (box-immutable 3))\n(list (unbox b) (immutable? b) (immutable? i) (equal? i (box-immutable 3)) (with-handlers ([exn:fail:contract? (lambda (e) "no")]) (set-box! i 4) "yes") (box-cas! b 2 5) (unbox b))\n' > $tmp/box.rkt
+  check "racket: boxes" "'(2 #f #t #t \"no\" #t 5)" $PS --racket $tmp/box.rkt
   exe_check "--compile racket" '#("a" "b c" "--help")' 7 pr.rkt --racket
 fi
 
@@ -245,6 +253,57 @@ check "chez: macro-made library, cold cache" "42" env QUASISCHEME_LIBRARY_CACHE_
 cached=$(find $tmp/ccache -name '*.fasl' | wc -l | tr -d ' ')
 check "chez: macro-made library, from the cache" "42 $cached" sh -c "QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/ccache $PS --chez --libdirs $tmp/clib --script $tmp/cl.ss | tr '\\n' ' '; find $tmp/ccache -name '*.fasl' | wc -l | tr -d ' '"
 check "chez: all three libraries cached" "3" echo $cached
+
+# A gensym written #{name unique}, and a record type made as a macro
+# expands and quoted in the code, are the same ones in every compiled
+# library: the Nanopass framework's passes depend on both
+mkdir -p $tmp/glib/gs
+cat > $tmp/glib/gs/m.ss <<'EOF'
+#!chezscheme
+(library (gs m) (export defr) (import (chezscheme))
+  (define-syntax defr
+    (lambda (x)
+      (syntax-case x ()
+        [(k) (with-implicit (k nr make-nr nr? nr-tag)
+               #'(define-record-type (nr make-nr nr?)
+                   (nongenerative #{nr d47f8omgluol6otrw1yvu5-9})
+                   (fields (immutable tag nr-tag))))]))))
+EOF
+printf '(library (gs base) (export nr) (import (chezscheme) (gs m)) (defr))\n' > $tmp/glib/gs/base.ss
+cat > $tmp/glib/gs/a.ss <<'EOF'
+(library (gs a) (export mk child?) (import (chezscheme) (gs base))
+  (define-syntax child-type
+    (lambda (x)
+      (syntax-case x ()
+        [(_ make pred)
+         (let ([rtd (make-record-type-descriptor 'child
+                      (record-type-descriptor nr) (gensym "child") #f #f '#((immutable x)))])
+           #`(begin (define make (record-constructor (make-record-constructor-descriptor '#,rtd #f #f)))
+                    (define pred (record-predicate '#,rtd))))])))
+  (child-type mk child?))
+EOF
+printf '(import (chezscheme) (gs m) (gs a))\n(define (tag x) (defr) (nr-tag x))\n(printf "~a ~a\\n" (tag (mk 3 4)) (child? (mk 3 4)))\n' > $tmp/gp.ss
+check "chez: gensyms and types in compiled libraries, cold" "3 #t" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/gcache $PS --chez --libdirs $tmp/glib --program $tmp/gp.ss
+check "chez: gensyms and types in compiled libraries, cached" "3 #t" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/gcache $PS --chez --libdirs $tmp/glib --program $tmp/gp.ss
+
+# The port parameters take a port to set, as Chez's do
+printf '(define p (open-output-string))\n(define old (current-output-port))\n(current-output-port p)\n(display "in")\n(parameterize ([current-output-port old]) (display "out "))\n(current-output-port old)\n(display (get-output-string p))\n' > $tmp/port.ss
+check "chez: (current-output-port port)" "out in" $PS --chez --script $tmp/port.ss
+
+# (define-syntax (name x) body ...), which Chez allows, also out of a macro
+printf '(define-syntax (two x) (define n 2) (datum->syntax #%%two n))\n(let-syntax ([def (syntax-rules () [(_ k) (define-syntax (k x) #%%3)])]) (def three))\n(printf "~a ~a\\n" (two) (three))\n' | tr '%%' "'" > $tmp/ds.ss
+check "chez: (define-syntax (name x) ...)" "2 3" $PS --chez --script $tmp/ds.ss
+check "chez: a script from a pipe" "piped" sh -c "echo '(display \"piped\")' | $PS --chez --script /dev/stdin"
+
+# guile -x .ss: modules in files of that extension
+mkdir -p $tmp/gx/ext
+printf '(define-module (ext m) #:export (m))\n(define m "from .ss")\n' > $tmp/gx/ext/m.ss
+check "guile: -x .ss" "from .ss" $PS --guile -L $tmp/gx -x .ss -c '(use-modules (ext m)) (display m)'
+
+# QUASISCHEME_EVALUATOR=auto interprets (load ...), not what it loads
+printf '(define (count n) (let loop ([i 0]) (if (< i n) (loop (+ i 1)) i)))\n(display (count 30000000))\n' > $tmp/count.ss
+printf '(load "%s")\n' $tmp/count.ss > $tmp/count-main.ss
+check "evaluator: auto compiles what a script loads" "30000000" env QUASISCHEME_EVALUATOR=auto "$(dirname "$0")/../../scripts/cap" 20 $PS --chez --script $tmp/count-main.ss
 
 # QUASISCHEME_GUILE_GO=user: a module's fresh .go file, compiled by the
 # installed guild, loads on the VM; its source (older, and different)
