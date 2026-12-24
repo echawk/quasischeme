@@ -31,13 +31,16 @@
 (defstruct (linklet-info (:constructor make-linklet-info ()))
   (locations (make-hash-table :test 'eq))	; form -> source location (pass 1)
   (names (make-hash-table :test 'eq))		; lambda -> inferred name (pass 1)
-  (variables (make-hash-table :test 'eq)))	; Racket symbol -> VARIABLE-INFO (pass 3)
+  (variables (make-hash-table :test 'eq))	; Racket symbol -> VARIABLE-INFO (pass 3)
+  (assigned (make-hash-table :test 'eq))	; the symbols that are set! somewhere, lexicals too
+  (split-definitions '()))			; per form of a split one, (cells . lambda?) (LOWER-SPLIT)
 
 (defstruct (variable-info (:constructor make-variable-info (name)))
   name
   (kind :local)				; :local :defined :imported :exported
   (mutated nil)				; set! anywhere
-  (early-use nil)			; referenced before its definition runs
+  (early-use nil)			; may be referenced before its definition runs (EARLY-NAMES)
+  (position 0)				; the index of its definition among the linklet's forms
   (struct-operation nil)		; a :SAFE-STRUCT's (STRUCT-SAFE-IDS)
   (known nil)				; (:procedure arity) (:constant v) (:struct-accessor type i) ...
   (core nil)				; its core name (a lexical) or variable object's
@@ -195,10 +198,15 @@ can't capture a continuation (SAFE-EXPORTS), or NIL."
 			       (setf (variable-info-known v) (cons :host (caddr entry))))
 			      ((consp entry) (setf (variable-info-known v) (cons :arg-safe-import (cdr entry))))
 			      (t (setf (variable-info-known v) :safe-import)))))))
-  (dolist (form (parsed-linklet-body parsed))
-    (when (form-p form "define-values")
-      (dolist (id (cadr form))
-	(setf (variable-info-kind (info-of info id)) :defined))))
+  (loop for form in (parsed-linklet-body parsed)
+	for i from 0
+	do (when (form-p form "define-values")
+	     (dolist (id (cadr form))
+	       (let ((v (info-of info id)))
+		 (setf (variable-info-kind v) :defined
+		       ;; its lambda runs after it's defined
+		       (variable-info-position v)
+		       (if (or (form-p (caddr form) "lambda") (form-p (caddr form) "case-lambda")) (1- i) i))))))
   (loop for (internal . nil) in (parsed-linklet-exports parsed)
 	do (let ((v (info-of info internal)))
 	     (setf (variable-info-kind v)
@@ -208,17 +216,57 @@ can't capture a continuation (SAFE-EXPORTS), or NIL."
   (labels ((walk (x)
 	     (cond ((form-p x "quote"))
 		   ((form-p x "set!")
+		    (setf (gethash (cadr x) (linklet-info-assigned info)) t)
 		    (let ((v (gethash (cadr x) (linklet-info-variables info))))
 		      (when v (setf (variable-info-mutated v) t)))
 		    (walk (caddr x)))
 		   ((consp x) (walk (car x)) (walk (cdr x))))))
     (mapc #'walk (parsed-linklet-body parsed)))
+  (dolist (id (early-names (loop for form in (parsed-linklet-body parsed)
+				 collect (if (form-p form "define-values") (cdr form) (list '() form)))))
+    (setf (variable-info-early-use (info-of info id)) t))
   parsed)
+
+;;; Variables that may be used before they're defined: an error in Racket,
+;;; so a reference to one of these, in its definition or a form before it,
+;;; is checked (LOOKUP).  As schemify's
+;;; mutated-state.rkt finds them: a definition's lambda is looked into
+;;; when the variable is first used, not when it's defined, so that two
+;;; procedures that call each other are both defined by then.
+
+(defun early-names (definitions)
+  "DEFINITIONS, ((id ...) expression) in the order they run: the ids that
+may be referenced before their definition has run."
+  (let ((state (make-hash-table :test 'eq)) ; id -> T (yet to come), a lambda not looked into, or NIL
+	(early '()))
+    (loop for (ids nil) in definitions do (dolist (id ids) (setf (gethash id state) t)))
+    (labels ((use (id)
+	       (multiple-value-bind (s found) (gethash id state)
+		 (cond ((not found))
+		       ((eq s t) (pushnew id early))
+		       (s (setf (gethash id state) nil)
+			  (walk (cdr s))))))
+	     (walk (x)
+	       (loop while (consp x)
+		     do (when (or (form-p x "quote") (form-p x "#%variable-reference")) (return-from walk))
+			(walk (pop x)))
+	       (when (and x (symbolp x)) (use x))))
+      (loop for (ids e) in definitions
+	    do (cond ((and ids (null (cdr ids)) (or (form-p e "lambda") (form-p e "case-lambda")))
+		      (setf (gethash (car ids) state) e))
+		     (t (walk e)
+			(dolist (id ids) (setf (gethash id state) nil)))))
+      ;; what no definition has used runs when all of them have
+      early)))
 
 ;;; ------------------------------------------------------------------
 ;;; Pass 4: lowering
 
 (defvar *info*)
+
+(defvar *form-position* 0
+  "The index among a whole linklet's forms of the one being lowered: what
+an earlier one defines has a value whenever this one's code runs.")
 
 (defun lookup (name env)
   "NAME's core reference: a lexical, a top-level name's, or a primitive's."
@@ -231,9 +279,12 @@ can't capture a continuation (SAFE-EXPORTS), or NIL."
 		      ((:defined :defined-exported)
 		       ;; a lexical; in a split linklet, a cell
 		       (or (let ((c (variable-info-core v)))
-			     (and c (if (eq (variable-info-known v) :safe-struct)
-					(list (core "racket:safe-ref") c)
-					c)))
+			     (and c (cond ((and (variable-info-early-use v)
+						(<= *form-position* (variable-info-position v)))
+					   (list (core "racket:checked-ref") c (quoted name)))
+					  ((eq (variable-info-known v) :safe-struct)
+					   (list (core "racket:safe-ref") c))
+					  (t c))))
 			   (list (core (if (member (variable-info-known v) '(:safe-candidate :safe-struct))
 					   "racket:safe-variable-ref"
 					   "racket:variable-ref"))
@@ -633,6 +684,9 @@ NOTE-INLINE-PROCEDURE remembered, with as many arguments as it takes."
   (cond ((symbolp x)
 	 (if (or (null x) (eq x qs:false) (eq x qs:true)) (quoted x) (lookup x env)))
 	((atom x) (quoted x))
+	((and (null (cdr x)) (symbolp (car x)) (string= (rname (car x)) "void") (not (assoc (car x) env))
+	      (not (gethash (car x) (linklet-info-variables *info*))))
+	 (quoted *void*))
 	((and (symbolp (car x)) (not (assoc (car x) env)) (special-form (car x)))
 	 (let ((args (cdr x)))
 	   (ecase (special-form (car x))
@@ -677,6 +731,19 @@ NOTE-INLINE-PROCEDURE remembered, with as many arguments as it takes."
 	      (not (gethash (car x) (linklet-info-variables *info*)))
 	      (consp (cdr x)) (form-p (cadr x) "#%variable-reference"))
 	 (quoted qs:false))
+	;; (variable-reference-constant? (#%variable-reference id)), which a
+	;; call with keywords asks, to call the procedure directly if so: as
+	;; schemify folds it
+	((and (form-p x "variable-reference-constant?") (not (assoc (car x) env))
+	      (not (gethash (car x) (linklet-info-variables *info*)))
+	      (consp (cdr x)) (form-p (cadr x) "#%variable-reference") (cdr (cadr x)))
+	 (let* ((id (cadr (cadr x)))
+		(local (assoc id env))
+		(v (and (not local) (gethash id (linklet-info-variables *info*)))))
+	   (cond ((gethash id (linklet-info-assigned *info*)) (quoted qs:false))
+		 ((or local (null v)) (quoted qs:true))
+		 ((member (variable-info-kind v) '(:defined :defined-exported)) (quoted (bool *enforce-constants*)))
+		 (t (list (core "racket:variable-constant?") (variable-info-cell v))))))
 	((and *self-call* (eq (car x) (car *self-call*)) (not (assoc (car x) env)))
 	 (cons (cdr *self-call*) (mapcar (lambda (y) (lower-expr y env)) (cdr x))))
 	;; (equal? x 'datum) of a datum equal? to only itself, as case makes
@@ -721,9 +788,13 @@ with the right number of arguments; or NIL."
 		      (if local
 			  (car operation)
 			  (let ((tv (gethash (car operation) (linklet-info-variables *info*))))
-			    ;; a whole linklet's lexical; in a split one, a
-			    ;; cell's reference, which is a call
-			    (and tv (not (variable-info-mutated tv)) (variable-info-core tv)))))))
+			    ;; a whole linklet's lexical, a split one's cell: if
+			    ;; the definition hasn't run its value is no struct
+			    ;; type, and it's the procedure that is undefined
+			    (and tv (not (variable-info-mutated tv))
+				 (or (variable-info-core tv)
+				     (list (core "racket:variable-ref")
+					   (cons (core "racket:defined-cell") (cdr (variable-info-cell tv)))))))))))
       (when type
 	(destructuring-bind (kind n depth) (cdr operation)
 	  (when (and (= (length (cdr x)) (ecase kind (:constructor n) ((:predicate :accessor) 1) (:mutator 2)))
@@ -996,7 +1067,7 @@ then exports then the rest (N cells in all)."
   (let ((*info* info) (i -1)
 	(cells (core "racket:cells")))
     (flet ((cell (v)
-	     (setf (variable-info-cell v) (list (core "vector-ref") cells (incf i)))))
+	     (setf (variable-info-cell v) (list (core "racket:cell") cells (incf i)))))
       (loop for set in (parsed-linklet-imports parsed)
 	    do (loop for (nil . internal) in set do (cell (info-of info internal))))
       (loop for (internal . nil) in (parsed-linklet-exports parsed)
@@ -1006,6 +1077,14 @@ then exports then the rest (N cells in all)."
 		 (when (eq (variable-info-kind v) :defined) (cell v)))
 	       (linklet-info-variables info)))
     (safe-cell-candidates parsed info)
+    (setf (linklet-info-split-definitions info)
+	  (loop for form in (parsed-linklet-body parsed)
+		collect (if (form-p form "define-values")
+			    (cons (loop for id in (cadr form)
+					for cell = (variable-info-cell (info-of info id))
+					when cell collect cell)
+				  (or (form-p (caddr form) "lambda") (form-p (caddr form) "case-lambda")))
+			    '(()))))
     (list* (core "racket:split") (1+ i)
 	   (settle-safe-cells
 	    (loop for form in (parsed-linklet-body parsed)
@@ -1017,6 +1096,35 @@ then exports then the rest (N cells in all)."
 				     (note-inline-procedure form))
 				   (lower-expr form '()))))
 	    info))))
+
+(defun mark-defined-cells (split info)
+  "SPLIT, LOWER-SPLIT's form, with the cells whose definitions have
+surely run where they're referred to as (racket:defined-cell cells i),
+whose value needs no check (inline.lisp): in the forms after a
+definition's, and in its own if that's a lambda."
+  (let ((defined (make-hash-table :test 'eql))
+	(cell (core "racket:cell")) (defined-cell (core "racket:defined-cell"))
+	(references (list (core "racket:variable-ref") (core "racket:safe-variable-ref"))))
+    (labels ((mark (x)
+	       (cond ((atom x) x)
+		     ((eq (car x) (core "quote")) x)
+		     ((and (member (car x) references) (consp (cdr x)) (consp (cadr x)) (eq (car (cadr x)) cell))
+		      (if (gethash (caddr (cadr x)) defined)
+			  (list (car x) (cons defined-cell (cdr (cadr x))))
+			  x))
+		     (t (let ((a (mark (car x))) (d (mark-rest (cdr x))))
+			  (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d))))))
+	     (mark-rest (l)
+	       (if (atom l)
+		   l
+		   (let ((a (mark (car l))) (d (mark-rest (cdr l))))
+		     (if (and (eq a (car l)) (eq d (cdr l))) l (cons a d))))))
+      (list* (first split) (second split)
+	     (loop for form in (cddr split)
+		   for (cells . lambda-p) in (linklet-info-split-definitions info)
+		   do (when lambda-p (dolist (c cells) (setf (gethash (third c) defined) t)))
+		   collect (mark form)
+		   do (dolist (c cells) (setf (gethash (third c) defined) t)))))))
 
 (defun lower (parsed info)
   "Pass 4: the linklet as a core lambda of its variable objects (imports,
@@ -1046,6 +1154,7 @@ one, LOWER-SPLIT's form."
 			       (linklet-info-variables info))
 		      l))
 	   (body (loop for form in (parsed-linklet-body parsed)
+		       for *form-position* from 0
 		       collect (if (form-p form "define-values")
 				   (prog1 (lower-assignment (cadr form) (caddr form) '())
 				     (note-inline-procedure form))
@@ -1391,4 +1500,7 @@ uninterned-literal quick.  SPLIT: split, whatever its size."
 	  (mapcar #'cdr (parsed-linklet-exports parsed))
 	  (compiled-linklet-export-internals compiled)
 	  (mapcar #'car (parsed-linklet-exports parsed)))
+    ;; last: what's above knows a cell by its form
+    (when (linklet-info-split-definitions info)
+      (setf (compiled-linklet-form compiled) (mark-defined-cells (compiled-linklet-form compiled) info)))
     compiled))

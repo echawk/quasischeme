@@ -139,6 +139,7 @@ pairwise.")
   (typecase x
     ((simple-array * (*)) (logtest +immutable-header-flags+ (sb-kernel:get-header-data x)))
     (rbox (immutable-rbox-p x))
+    ((or structure-object cons number symbol character function) nil)
     (t (values (gethash x *immutables*)))))
 
 ;;; ------------------------------------------------------------------

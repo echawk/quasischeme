@@ -115,6 +115,13 @@ linklets (after every instance is filled: #%linklet's too)."
 	(lambda (form env)
 	  (declare (ignore env))
 	  (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) 2)) (second form) form)))
+  ;; a whole linklet's variable, where it may not have its value yet
+  (qsx:defhost "racket:checked-ref" (x name)
+    (if (eq x qs:unassigned)
+	(raise-variable-error name "cannot reference an identifier before its definition")
+	x))
+  ;; whether an import is a constant (variable-reference-constant?)
+  (qsx:defhost "racket:variable-constant?" (v) (bool (linklet-variable-constant v)))
   (qsx:defhost "racket:variable-reference" (instance name)
     (make-variable-reference instance name))
   (qsx:defhost "racket:unknown-primitive" (name)
@@ -164,7 +171,7 @@ linklets (after every instance is filled: #%linklet's too)."
   ;; #%linklet's that call nothing of the program's (racket/private/reverse
   ;; asks variable-reference-from-unsafe? at each call)
   (qsx::register-primitive-names
-   '("racket:variable-reference?" "racket:variable-reference-from-unsafe?"
+   '("racket:checked-ref" "racket:variable-constant?" "racket:variable-reference?" "racket:variable-reference-from-unsafe?"
      "racket:variable-reference-constant?" "racket:variable-reference->instance"
      "racket:correlated?" "racket:correlated-e" "racket:correlated-source" "racket:correlated-line"
      "racket:correlated-column" "racket:correlated-position" "racket:correlated-span"

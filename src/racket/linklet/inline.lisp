@@ -31,6 +31,9 @@ layout, so neither a chaperone (CSTRUCT) nor applicable."
   "X, whose type is known to be TYPE."
   #+sbcl `(sb-ext:truly-the ,type ,x)
   #-sbcl `(the ,type ,x))
+(defmacro %vector-element (v i)
+  "Element I of V, known to be a simple vector that long."
+  `(locally (declare (optimize (speed 1) (safety 0))) (svref (%known simple-vector ,v) ,i)))
 (defmacro %maybe-instance-p (x)
   "False only if X is no structure at all."
   #+sbcl `(sb-kernel:%instancep ,x)
@@ -57,6 +60,8 @@ RBOX's layout, neither a CBOX nor an IMMUTABLE-RBOX."
 				      (progn (setf (rbox-value (%known rbox b)) x) *void*)
 				      :call)))
     ("mpair?" (x) (if (mpair-p x) t qs:false))
+    ("checked-ref" (x name) (if (eq x qs:unassigned) :call x))
+    ("variable-constant?" (v) (if (linklet-variable-constant (%known linklet-variable v)) t qs:false))
     ("mcar" (p) (if (mpair-p p) (mpair-car p) :call))
     ("mcdr" (p) (if (mpair-p p) (mpair-cdr p) :call))
     ("unsafe-mcar" (p) (if (mpair-p p) (mpair-car p) :call))
@@ -140,16 +145,38 @@ RBOX's layout, neither a CBOX nor an IMMUTABLE-RBOX."
 	      (let ((ty (gensym "TYPE")) (vars (loop for nil in (cddr form) collect (gensym "F"))))
 		`(let (,(list ty (second form)) ,@(mapcar #'list vars (cddr form)))
 		   (rstruct* ,ty ,@vars))))))
-  ;; an import's or export's value, where a whole linklet refers to it: its
-  ;; variable object is a parameter then.  (In a split one, whose references
-  ;; are many, it's a vector's element, and the reference a call.)
-  (dolist (name '("racket:variable-ref" "racket:safe-variable-ref"))
-    (let ((global (qsx::location (qsx::sym name))))
-      (setf (compiler-macro-function global)
+  ;; an import's, an export's or a split linklet's variable's value: the
+  ;; variable object is a parameter, or an element of the vector of them;
+  ;; if it's one of a definition that has run by then (MARK-DEFINED-CELLS),
+  ;; it has a value
+  (flet ((element (form)
+	   ;; what a reference by (racket:cell cells i) reads, and whether
+	   ;; it's known to be defined
+	   (and (consp form) (= (length form) 3) (symbolp (second form)) (constantp (third form))
+		(let ((defined (eq (car form) (qsx::location (qsx::sym "racket:defined-cell")))))
+		  (and (or defined (eq (car form) (qsx::location (qsx::sym "racket:cell"))))
+		       (list `(%vector-element ,(second form) ,(third form)) defined))))))
+    (dolist (name '("racket:cell" "racket:defined-cell"))
+      (qsx:defhost name (cells i) (svref cells i))
+      (qsx::register-primitive-names (list name))
+      (qsx::register-inert-primitives (list name))
+      (setf (compiler-macro-function (qsx::location (qsx::sym name)))
 	    (lambda (form env)
 	      (declare (ignore env))
-	      (if (or (eq (car form) 'funcall) (/= (length form) 2) (not (symbolp (second form))))
-		  form
-		  (let ((x (gensym "VALUE")))
-		    `(let ((,x (linklet-variable-value (%known linklet-variable ,(second form)))))
-		       (if (eq ,x +undefined+) (funcall #',global ,(second form)) ,x)))))))))
+	      (or (first (element form)) form))))
+    (dolist (name '("racket:variable-ref" "racket:safe-variable-ref"))
+      (let ((global (qsx::location (qsx::sym name))))
+	(setf (compiler-macro-function global)
+	      (lambda (form env)
+		(declare (ignore env))
+		(let ((cell (second form)))
+		  (if (or (eq (car form) 'funcall) (/= (length form) 2)
+			  (not (or (symbolp cell) (element cell))))
+		      form
+		      (destructuring-bind (cell defined) (or (element cell) (list cell nil))
+			(let ((x (gensym "VALUE"))
+			      (value `(linklet-variable-value (%known linklet-variable ,cell))))
+			  (if defined
+			      value
+			      `(let ((,x ,value))
+				 (if (eq ,x +undefined+) (funcall #',global ,cell) ,x)))))))))))))

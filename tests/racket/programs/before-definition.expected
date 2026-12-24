@@ -1,0 +1,13 @@
+(f #t)
+(later #t)
+(later #t)
+(g #t)
+(later #t)
+(f 1)
+(f 0)
+(#<void> value)
+((f 0) (#<void> value))
+#f
+1
+(z #t)
+(1)
