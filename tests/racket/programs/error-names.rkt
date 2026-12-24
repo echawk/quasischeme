@@ -1,0 +1,18 @@
+#lang racket/base
+;; an inline check that fails names its procedure, in code that isn't
+;; inlined itself (as rackunit's check-exn patterns expect)
+(define (try f)
+  (with-handlers ([exn:fail? (lambda (e) (displayln (car (regexp-split #rx"\n" (exn-message e)))))]) (f)))
+(define (nth lst n)
+  (if (zero? n) (car lst) (if (null? lst) (error 'nth "too short") (nth (cdr lst) (- n 1)))))
+(define (add x y) (+ x y))
+(define (less x y) (< x y))
+(define (unbox* b) (unbox b))
+(set! add add) (set! less less) (set! unbox* unbox*)
+(try (lambda () (nth '() 0)))
+(try (lambda () (nth '(1 . 2) 2)))
+(try (lambda () (nth '(1) 1)))
+(try (lambda () (add 1 'a)))
+(try (lambda () (add 1.5 "x")))
+(try (lambda () (less 1 'a)))
+(try (lambda () (unbox* 5)))

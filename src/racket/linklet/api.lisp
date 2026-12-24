@@ -354,12 +354,12 @@ objects: compiled now if need be."
 		(linklet-function-1 compiled))))))
 
 (defparameter *linklet-policy*
-  (append qsx::*full-policy* '(#+sbcl (sb-c::compute-debug-fun 0)))
-  "The policy linklets are compiled with: the full-continuation one, and
-SBCL's minimal debug information for each function (its name and lambda
-list, which arities are read from, but not where its variables are,
-which Racket's errors don't show).  A cold #lang racket/base retires
-10% fewer instructions so.")
+  (append qsx::*full-policy* '(#+sbcl (sb-c::compute-debug-fun 1)))
+  "The policy linklets are compiled with: the full-continuation one, and as
+much of SBCL's debug information as names the procedure whose inline check
+failed (qs:condition-who; \"car: contract violation\"), which rackunit's
+check-exn patterns look for.  With 0 a cold #lang racket/base takes 5%
+less time, and the names are lost.")
 
 (defun linklet-function-1 (compiled)
   (let ((qsx::*full-continuations* t)

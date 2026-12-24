@@ -251,9 +251,31 @@ checks of the pattern string and of the number of arguments first."
 		    ((equal type '(simple-array (unsigned-byte 8) (*))) "bytes?"))))
     (or name (string-downcase (princ-to-string type)))))
 
+(defparameter *two-argument-arithmetic*
+  #+sbcl '((sb-kernel:two-arg-+ . "+") (sb-kernel:two-arg-- . "-") (sb-kernel:two-arg-* . "*")
+	   (sb-kernel:two-arg-/ . "/") (sb-kernel:two-arg-< . "<") (sb-kernel:two-arg-> . ">")
+	   (sb-kernel:two-arg-= . "="))
+  #-sbcl '())
+
+(defun arithmetic-who (e)
+  "The name of the arithmetic primitive that signalled type error E, which
+is being handled, if one did: inline code calls the host's, whose errors
+name nothing, so it's told from the calls in progress."
+  #-sbcl (progn e nil)
+  #+sbcl
+  (when (and (typep e 'type-error) (not (typep e 'sb-int:invalid-array-index-error)))
+    (let ((n 0))
+      (block nil
+	(sb-debug:map-backtrace
+	 (lambda (frame)
+	   (let ((who (assoc (sb-di:debug-fun-name (sb-di:frame-debug-fun frame)) *two-argument-arithmetic*)))
+	     (when who (return (cdr who)))
+	     (when (> (incf n) 30) (return nil)))))
+	nil))))
+
 (defun lisp-error-exn (e)
   ;; "car: ...": the procedure whose inline check failed (qs:condition-who)
-  (let ((exn (lisp-error-exn-1 e)) (who (qs:condition-who e)))
+  (let ((exn (lisp-error-exn-1 e)) (who (or (qs:condition-who e) (arithmetic-who e))))
     (when who
       (setf (struct-field exn 0) (concatenate 'string who ": " (exn-message exn))))
     exn))
