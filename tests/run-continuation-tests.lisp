@@ -219,5 +219,47 @@
 	       (check "again: the new form's own, not the closure's" 1
 		      (machines "(begin (set! lazy-n 0) (let ((r ((lazy-make 'a) 2))) (set! lazy-r r) (if (< lazy-n 1) (begin (set! lazy-n 1) (lazy-k 5)))))")))
 	  (setf (symbol-function 'qsx::force-machine) original
-		qsx::*lazy-resumption* lazy))))
+		qsx::*lazy-resumption* lazy)))
+      ;; A top-level procedure is compiled when it's first called
+      ;; (*LAZY-PROCEDURES*, src/psyntax.lisp), and is the same object
+      ;; before and after.
+      #+(or sbcl ccl abcl)
+      (let ((lazy qsx::*lazy-procedures*))
+	(unwind-protect
+	     (labels ((run (source) (r7rs:write-to-string (r7rs:eval source)))
+		      (waiting (name) (not (qs::pending-compiled (r7rs:eval name))))
+		      (failure (source) (handler-case (run source) (error () :error))))
+	       (setq qsx::*lazy-procedures* t)
+	       (r7rs:eval "(define (late-fact n) (if (= n 0) 1 (* n (late-fact (- n 1)))))")
+	       (r7rs:eval "(define late-same late-fact)")
+	       (check "a definition isn't compiled" t (waiting "late-fact"))
+	       (check "it's a procedure" "#t" (run "(procedure? late-fact)"))
+	       (check "it's still not compiled" t (waiting "late-fact"))
+	       (check "its first call" "120" (run "(late-fact 5)"))
+	       (check "compiles it" nil (waiting "late-same"))
+	       (check "it's the same procedure" "#t" (run "(and (eq? late-same late-fact) (eqv? late-same late-fact) (= (late-same 4) 24))"))
+	       (check "calls of its variables go straight to the code" t
+		      (let ((p (r7rs:eval "late-fact")))
+			(and (qs::pending-symbols p)
+			     (every (lambda (s) (eq (symbol-function s) (qs::pending-compiled p)))
+				    (qs::pending-symbols p)))))
+	       ;; the variable is another's by the time the old one is called
+	       (r7rs:eval "(define (late-count l) (if (null? l) 0 (+ 1 (late-count (cdr l)))))")
+	       (r7rs:eval "(define late-old late-count)")
+	       (r7rs:eval "(define (late-count l) 'new)")
+	       (check "a redefinition before the first call" "(new 0)" (run "(call-with-current-continuation (lambda (k) (list (late-count '()) (late-old '()))))"))
+	       (r7rs:eval "(set! late-count (lambda (l) 100))")
+	       (check "an old procedure calls the new one" "101" (run "(late-old '(1 2))"))
+	       (check "passed as an argument" "(1 2 6)" (run "(map late-same '(1 2 3))"))
+	       (check "a wrong argument count, first" :error (failure "(begin (define (late-one x) x) (late-one))"))
+	       (check "and then a right one" "7" (run "(late-one 7)"))
+	       (r7rs:eval "(define late-k #f)")
+	       (r7rs:eval "(define late-n 0)")
+	       (r7rs:eval "(define (late-grab x) (+ x (call/cc (lambda (k) (set! late-k k) 1))))")
+	       (check "a continuation captured in the first call" "(4 22)"
+		      (run "(let ((r '())) (let ((v (late-grab 2))) (set! r (cons v r)) (if (< late-n 1) (begin (set! late-n 1) (late-k 20)) (map (lambda (x) (if (= x 3) 4 x)) (reverse r)))))"))
+	       (r7rs:eval "(define-library (late lib) (export late-f late-g) (import (scheme base)) (begin (define (late-f x) (if (= x 0) '() (cons (late-g x) (late-f (- x 1))))) (define (late-g x) (* x x))))")
+	       (r7rs:eval "(import (late lib))")
+	       (check "a library's" "((9 4 1) (1 4))" (run "(list (late-f 3) (map late-g '(1 2)))")))
+	  (setq qsx::*lazy-procedures* lazy))))
     (format t "~&Continuations: ~D of ~D tests passed.~%" pass (+ checks (length *tests*)))))

@@ -834,8 +834,36 @@ its own (`%lifted`). A chunk waits for its first call in the same way.
 
 With r7rs-benchmarks' `compiler` as a script of top-level definitions, all
 of it is evaluated in 5.9 s, from 11.1 (2.7 with `--continuations=escape`).
-Minlog, a proof assistant, loads in 22.7 s, from 65.9 (10.6).
+Minlog, a proof assistant, loads in 22.7 s, from 65.9 (10.6), before the
+next section's change.
 `QUASISCHEME_LAZY_RESUMPTION=0` turns it off.
+
+### Procedures, compiled when they're first called
+
+Three fifths of the time Minlog's procedures take to compile goes into
+those its load never calls. So the value of a top-level definition whose
+right side is a lambda is an object that knows how to compile itself
+(`pending-procedure`, `src/core.lisp`): a funcallable object, whose function
+compiles the procedure and goes on in it. The object stays the procedure's
+identity, for `eq?`. Once compiled, its function is the compiled one, and
+so are the functions of the variables that hold it, so calls of a global
+don't go through the object.
+
+- `host-eval-lambda` (`src/psyntax.lisp`) does it for what psyntax asks to
+  evaluate: definitions at the top level, and macro transformers. The core
+  form is kept, and transformed when it's needed.
+- `eval-transformed` does it for the definitions of a library body too big
+  to be one form. It also assigns constants without compiling anything: a
+  library sets several variables for each of its exports.
+- A guarded definition (above) compares its variable's value with itself:
+  with the object, which `with-identity` puts in its code.
+- What asks for a procedure's lambda list or name gets the compiled one from
+  `compiled-procedure`.
+
+It isn't done in a file being compiled, in Racket and Guile modes, which
+have caches of their own, or while the program is built: each process would
+compile the image's procedures again. `QUASISCHEME_LAZY_PROCEDURES=0` turns
+it off. ECL has it off too, as its evaluator makes bytecode.
 
 ## Frames for Lisp code
 

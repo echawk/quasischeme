@@ -289,6 +289,50 @@ printf '(import (chezscheme) (gs m) (gs a))\n(define (tag x) (defr) (nr-tag x))\
 check "chez: gensyms and types in compiled libraries, cold" "3 #t" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/gcache $PS --chez --libdirs $tmp/glib --program $tmp/gp.ss
 check "chez: gensyms and types in compiled libraries, cached" "3 #t" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/gcache $PS --chez --libdirs $tmp/glib --program $tmp/gp.ss
 
+# Properties (define-property) in cached libraries: on a variable and on an
+# imported identifier, looked up by another library's macro and by the
+# program's; and a constant that is the unspecified value
+mkdir -p $tmp/plib/pr
+cat > $tmp/plib/pr/keys.ss <<'EOF'
+(library (pr keys)
+  (export info prop-of prop-ref)
+  (import (chezscheme))
+  (define info)
+  (define (nothing x) (if x (void) 'some))
+  (define-syntax prop-of
+    (lambda (x)
+      (syntax-case x ()
+        [(_ id) (lambda (lookup)
+                  (let ([p (lookup #'id #'info)])
+                    (if p (if (procedure? p) (p #'id) #`(quote (id . #,(datum->syntax #'_ p)))) #''none)))])))
+  (define-syntax prop-ref (syntax-rules () [(_ id) (list (nothing #f) (prop-of id))])))
+EOF
+cat > $tmp/plib/pr/a.ss <<'EOF'
+(library (pr a)
+  (export one two car)
+  (import (chezscheme) (pr keys))
+  (define one 1)
+  (define-property one info '(first of 3))
+  (define-syntax two (identifier-syntax 2))
+  (define-property two info (lambda (id) #`(list '#,id #,id)))
+  (define-property car info 'head))
+EOF
+cat > $tmp/plib/pr/b.ss <<'EOF'
+(library (pr b)
+  (export all one)
+  (import (chezscheme) (pr keys) (except (pr a) car))
+  (define-syntax all (syntax-rules () [(_ x ...) (list (prop-ref one) (prop-of two) (prop-of x) ...)])))
+EOF
+cat > $tmp/pr.ss <<'EOF'
+(import (except (chezscheme) car) (pr keys) (pr a) (pr b))
+(write (list (all one car cdr) (prop-of two) (prop-of car) (car '(5 6)) (+ one two)))
+(newline)
+EOF
+for i in cold cached; do
+  check "chez: properties in libraries, $i" "(((some (one first of 3)) (two 2) (one first of 3) (car . head) none) (two 2) (car . head) 5 3)" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/pcache $PS --chez --libdirs $tmp/plib --program $tmp/pr.ss
+done
+check "chez: libraries with properties are cached" "3" sh -c "find $tmp/pcache -name '*.fasl' | wc -l | tr -d ' '"
+
 # A library with a NaN in it is cached like any other
 mkdir -p $tmp/nanlib
 printf '(library (nl) (export n) (import (rnrs)) (define n (list +nan.0 (quote (1 +nan.0 2.5 +inf.0 -0.0)))))\n' > $tmp/nanlib/nl.sls

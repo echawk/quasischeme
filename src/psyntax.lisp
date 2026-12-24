@@ -964,22 +964,103 @@ CANONICAL-LAMBDA), but a definition's, which is compiled with its name."
     (when (and name (consp form) (symbolp (car form)) (string= (symbol-name (car form)) "LAMBDA")
 	       (consp (cdr form)) (consp (cddr form)))
       (setq *definition-name* nil)
-      (return-from host-eval (host-eval-1 (named-core-lambda form name)))))
+      (return-from host-eval (host-eval-lambda (named-core-lambda form name)))))
   (let ((shared (canonical-lambda form)))
     (if (null shared)
-	(host-eval-1 form)
+	(if (and (consp form) (symbolp (car form)) (string= (symbol-name (car form)) "LAMBDA"))
+	    (host-eval-lambda form)
+	    (host-eval-1 form))
 	(destructuring-bind (key . constants) shared
 	  (let ((maker (gethash key *shared-lambdas*)))
-	    (unless maker
-	      (when (>= (hash-table-count *shared-lambdas*) *shared-lambda-count-limit*)
-		(clrhash *shared-lambdas*))
-	      (setq maker
-		    (setf (gethash key *shared-lambdas*)
-			  (host-eval-1
-			   (list (sym "lambda")
-				 (loop for i below (length constants) collect (canonical-variable "c" i))
-				 (cddr key))))))
-	    (apply maker constants))))))
+	    (cond (maker (apply maker constants))
+		  #+(or sbcl ccl abcl)
+		  ((lazy-procedures-p)
+		   (let ((host *host*) (full *full-continuations*))
+		     (qs::make-pending-procedure
+		      (lambda (procedure)
+			(declare (ignore procedure))
+			(let ((*host* host) (*full-continuations* full))
+			  (apply (shared-lambda-maker key (length constants)) constants))))))
+		  (t (apply (shared-lambda-maker key (length constants)) constants))))))))
+
+(defun shared-lambda-maker (key constant-count)
+  "The procedure of its CONSTANT-COUNT constants that makes the lambdas of
+shape KEY (CANONICAL-LAMBDA)."
+  (or (gethash key *shared-lambdas*)
+      (progn
+	(when (>= (hash-table-count *shared-lambdas*) *shared-lambda-count-limit*)
+	  (clrhash *shared-lambdas*))
+	(setf (gethash key *shared-lambdas*)
+	      (host-eval-1
+	       (list (sym "lambda")
+		     (loop for i below constant-count collect (canonical-variable "c" i))
+		     (cddr key)))))))
+
+(defvar *top-level-self-calls*)		; src/continuations.lisp
+
+;;; A top-level procedure is compiled when it's first called: most of what
+;;; a big program loads never is (docs/continuations.md).
+
+(defvar *lazy-procedures* :unknown
+  "Whether a procedure a top-level form defines is compiled when it's
+first called, rather than when it's defined: QUASISCHEME_LAZY_PROCEDURES=0
+says not.  Read once per process.")
+
+#+sbcl (pushnew (lambda () (setq *lazy-procedures* :unknown)) sb-ext:*init-hooks*)
+
+(defun lazy-procedures-p ()
+  #-(or sbcl ccl abcl) nil		; PENDING-PROCEDURE, src/core.lisp
+  #+(or sbcl ccl abcl)
+  (progn
+    (when (eq *lazy-procedures* :unknown)
+      (setq *lazy-procedures* (not (equal (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0"))))
+    (and *lazy-procedures* (not *compile-file-truename*) (not (eq (evaluator) :interpret)))))
+
+(defun lazy-procedure (transformed)
+  "The procedure of the core form that TRANSFORMED, called when it's first
+needed, returns, whose free variables are top-level ones: an object that's
+compiled then."
+  #-(or sbcl ccl abcl) (error "Not here: ~S" transformed)
+  #+(or sbcl ccl abcl)
+  (let ((host *host*) (full *full-continuations*))
+    (qs::make-pending-procedure
+     (lambda (procedure)
+       (let ((*host* host) (*full-continuations* full))
+	 (flet ((evaluate ()
+		  (eval-compiled-or-interpreted
+		   (with-identity (translate-core (funcall transformed) t) procedure))))
+	   (handler-bind ((warning #'muffle-warning))
+	     (if full (call-with-full-policy #'evaluate) (evaluate)))))))))
+
+(defun host-eval-lambda (form)
+  "The procedure of core lambda expression FORM, whose free variables are
+top-level ones: transformed, translated and compiled when it's first
+called (LAZY-PROCEDURES-P)."
+  (if (lazy-procedures-p)
+      (let ((self-calls *top-level-self-calls*))
+	(lazy-procedure (lambda ()
+			  (let ((*top-level-self-calls* self-calls))
+			    (if *full-continuations* (transform-top-level form) (open-top-level form))))))
+      (host-eval-1 form)))
+
+(defun with-identity (lisp procedure)
+  "LISP, a top-level lambda's translation, with the procedure's own
+identity, which a guarded definition compares its variable's value with
+(GUARD-DEFINITION, #'W), taken from PROCEDURE."
+  (let ((note (location (sym "%note-frameless"))) (w nil))
+    (labels ((find-note (x)
+	       (when (and (consp x) (not (eq (car x) 'quote)))
+		 (if (and (eq (car x) note) (function-name-form-p (second x)))
+		     (setq w (second (second x)))
+		     (loop for y on x until w do (find-note (car y)) while (consp (cdr y))))))
+	     (walk (x)
+	       (cond ((or (atom x) (eq (car x) 'quote)) x)
+		     ((and (eq (car x) note) (equal (second x) `(function ,w))) (second x))
+		     ((equal x `(function ,w)) `(the function ',procedure))
+		     (t (let ((a (walk (car x))) (d (walk (cdr x))))
+			  (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d)))))))
+      (find-note lisp)
+      (if w (walk lisp) lisp))))
 
 (defparameter *interpret-limit* 2000000
   "The largest Lisp form, in conses, that SBCL compiles at all: past this,
@@ -1200,8 +1281,62 @@ about psyntax's output, not the user's program, so they're muffled."
 		(if (and (consp form) (symbolp (car form))
 			 (string= (symbol-name (car form)) "BEGIN") (cdr form))
 		    (eval-top-level-forms (cdr form))
-		    (eval-compiled-or-interpreted (translate-core form t))))))))
-	(eval-compiled-or-interpreted (translate-core (open-top-level form) t)))))
+		    (eval-transformed form)))))))
+	(let ((form (open-top-level form)))
+	  (if (and (consp form) (symbolp (car form)) (string= (symbol-name (car form)) "BEGIN") (cdr form)
+		   (some #'direct-definition-p (cdr form)))
+	      ;; in order, those that need compiling between two that don't together
+	      (let ((forms (cdr form)) (values '()))
+		(loop while forms
+		      do (let ((run (loop while (and forms (not (direct-definition-p (car forms)))) collect (pop forms))))
+			   (setq values
+				 (multiple-value-list
+				  (if run
+				      (eval-compiled-or-interpreted
+				       (translate-core (if (cdr run) (cons (car form) run) (car run)) t))
+				      (eval-transformed (pop forms)))))))
+		(values-list values))
+	      (eval-transformed form))))))
+
+(defun direct-definition-p (form)
+  "Whether top-level core FORM, ready to be translated, defines or assigns
+a variable a constant, or a procedure compiled when first called, which
+needs no code of its own (EVAL-TRANSFORMED)."
+  (and (consp form) (symbolp (car form)) (member (symbol-name (car form)) '("DEFINE" "SET!") :test #'string=)
+       (consp (cdr form)) (symbolp (second form)) (consp (cddr form)) (null (cdddr form))
+       (let ((value (third form)))
+	 (and (consp value) (symbolp (car value))
+	      (or (string= (symbol-name (car value)) "QUOTE")
+		  (and (procedure-expression-p value) (lazy-procedures-p)))))))
+
+(defun procedure-expression-p (e)
+  "Whether evaluating core E, whose free variables are top-level ones, only
+makes a procedure: a lambda, in the scope of others perhaps."
+  (and (consp e) (symbolp (car e))
+       (or (string= (symbol-name (car e)) "LAMBDA")
+	   (and (string= (symbol-name (car e)) "LETREC")
+		(every (lambda (b)
+			 (and (consp (second b)) (symbolp (car (second b)))
+			      (string= (symbol-name (car (second b))) "LAMBDA")))
+		       (second e))
+		(null (cdddr e))
+		(procedure-expression-p (third e))))))
+
+(defun eval-transformed (form)
+  "Evaluate top-level core FORM, transformed (or, without full
+continuations, OPEN-TOP-LEVEL's): a definition of a constant, of which a
+library makes several for each thing it exports, without compiling it, and
+one of a procedure without compiling that yet (LAZY-PROCEDURES-P)."
+  (if (direct-definition-p form)
+      (destructuring-bind (operator name value) form
+	(let ((location (location name))
+	      (value (if (string= (symbol-name (car value)) "QUOTE")
+			 (second value)
+			 (lazy-procedure (lambda () value)))))
+	  (cond ((string= (symbol-name operator) "SET!") (qs:set!-aux name value location))
+		(t (setf (symbol-value location) value)
+		   (qs:set-function-from-value location name)))))
+      (eval-compiled-or-interpreted (translate-core form t))))
 
 (defparameter *inline-arithmetic-limit* 50000
   "The largest core form, in conses, compiled with +, - and * inline, and
@@ -2032,8 +2167,6 @@ could be one of its procedures.")
 (defun eval-library (form)
   "Expand, install and (lazily) instantiate an R6RS (library ...) form."
   (funcall (entry "psyntax:library-expander") form))
-
-(defvar *top-level-self-calls*)		; src/continuations.lisp
 
 (defun definition-name (form)
   "NAME, if FORM is (define (NAME . formals) ...) or (define NAME (lambda ...))."

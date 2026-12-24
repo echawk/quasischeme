@@ -12,6 +12,9 @@
 
 (require :asdf)
 
+;; as contrib/cli/build.lisp
+(setf (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0")
+
 (let* ((here (make-pathname :name nil :type nil
 			    :defaults (or *load-truename* *load-pathname*)))
        (root (merge-pathnames (make-pathname :directory '(:relative :up :up)) here)))

@@ -336,6 +336,21 @@ objects, or it was expanded against a library of this session only)."
       (let ((fasl (library-fasl key)))
 	(and (probe-file fasl) fasl)))))
 
+(defvar *library-properties* (make-hash-table :test 'eq)
+  "Id of a library compiled with properties (define-property) -> them, as
+psyntax's library-properties lists them.")
+
+(defun note-library-properties (id properties)
+  (setf (gethash id *library-properties*) properties))
+
+(defun install-with-properties (arguments)
+  "Install the compiled library psyntax's INSTALL-LIBRARY takes ARGUMENTS
+for, and its properties, whose values its visit code gives."
+  (apply (entry "psyntax:install-library") (append arguments (list t)))
+  (let ((properties (gethash (first arguments) *library-properties*)))
+    (when properties
+      (funcall (entry "psyntax:install-properties!") (second arguments) properties))))
+
 (defun install-compiled-libraries (compiled)
   "Install each of COMPILED, as REGISTER-COMPILED-LIBRARY records them,
 if every library each was expanded against is still the one it was;
@@ -343,7 +358,7 @@ true if they all were installed."
   (when (every (lambda (c) (dependencies-current-p (cdr c))) compiled)
     (dolist (c compiled t)
       (mark-library-locations (nth 7 (cdr c)))		; its env
-      (apply (entry "psyntax:install-library") (append (cdr c) (list t))))))
+      (install-with-properties (cdr c)))))
 
 (defun load-compiled-library (name)
   "psyntax's LIBRARY-LOADER: install library NAME from the cache and
@@ -377,8 +392,7 @@ the one it was; true if it was installed."
                 (cdr *compiled-library*)
               (when (and (functionp visit) (functionp invoke))
                 (mark-library-locations env)
-                (funcall (entry "psyntax:install-library")
-                         id name version imp* vis* inv* subst env visit invoke t)
+                (install-with-properties (list id name version imp* vis* inv* subst env visit invoke))
                 t)))))
     ;; Expansion on a miss writes a replacement. Leaving the old file
     ;; in place until then also preserves a concurrent writer's result.
@@ -547,6 +561,8 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 			   ,@(and safe-locations `((note-safe-locations ',safe-locations)))
 			   ,@(and captureless `((note-captureless-locations ',captureless)))
 			   ,@(and inlines `((set-library-inlines ',inlines)))
+			   ,@(let ((properties (funcall (entry "psyntax:library-properties") (first data))))
+			       (and properties `((note-library-properties ',(first data) ',properties))))
 			   (register-compiled-library
 			    ',text ,@(mapcar (lambda (x) `',x) data) ,visit ,invoke)))))
 	      (ensure-directories-exist lisp)

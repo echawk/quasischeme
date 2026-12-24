@@ -67,6 +67,9 @@
   ;; library's (id name version), found or loaded by name.
   (set-symbol-value! 'psyntax:library-loader library-loader)
   (set-symbol-value! 'psyntax:library-expanded-hook library-expanded-hook)
+  (set-symbol-value! 'psyntax:library-properties properties-of-library)
+  (set-symbol-value! 'psyntax:install-properties!
+    (lambda (name property*) (install-properties! (find-library-by-name name) property*)))
   (set-symbol-value! 'psyntax:library-spec-by-name
     (lambda (name) (library-spec (find-library-by-name name))))
   (set-symbol-value! 'psyntax:interaction-library-name interaction-library-name)
