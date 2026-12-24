@@ -704,6 +704,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.43 | Vectors of flonums, unboxed | A design first: a vector's representation can't change in place in Common Lisp. | design note; `fft` |
 | QSM-0.44 | String operations | `string-append`, `substring` and the like cost what the copy costs. | `string` |
 | QSM-0.45 | Port operations | Reading and writing characters costs less per character. | `cat`, `wc`, `sum1`, `read1` |
+| QSM-0.46 | Guile mode's arithmetic through the optimizer | The types and versions of src/cptypes.lisp fire on Guile code. | tests/guile-numbers; `mbrot`, `nucleic`, `pnpoly` in Guile mode |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp
