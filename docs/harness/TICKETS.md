@@ -182,6 +182,12 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.11 | Typed Racket's checker faster | | todo | Found by QSM-6.5 |
 | QSM-6.12 | Every NaN `eqv?` to every other | | todo | Found by QSM-6.5 |
 | QSM-6.13 | A library's first compilation, cheaper | | todo | Found by QSM-6.9 |
+| QSM-6.14 | Guile's `compile-file`, natively | | todo | Found by QSM-6.5 |
+| QSM-6.15 | Chez: empty pattern tails, exact zeros, environments | | todo | Found by QSM-6.5 |
+| QSM-6.16 | Racket: marks and module prompts when a continuation is entered again | | todo | Found by QSM-6.5 |
+| QSM-6.17 | Racket: a failed check names its procedure | Claude | done | Found by QSM-6.5; an index out of range still names none |
+| QSM-6.18 | `case-lambda` without a rest list | | todo | Found by QSM-6.5 |
+| QSM-6.19 | Compiled Racket code loads faster | | todo | Found by QSM-6.5 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)
