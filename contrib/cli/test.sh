@@ -536,6 +536,9 @@ if [ $guile = yes ]; then
 check "guile: spawn's environment" "here--" env CLI_TEST_VAR=here $PS --guile -c '(define (run . more) (waitpid (apply spawn "/bin/sh" (quote ("sh" "-c" "printf %s- $CLI_TEST_VAR")) more))) (run) (run #:environment (list))'
 check "guile: the standard ports are files" "(0 1 2 #t)" $PS --guile -c '(write (list (fileno (current-input-port)) (fileno (current-output-port)) (fileno (current-error-port)) (file-port? (current-output-port))))'
 
+# (srfi srfi-1)'s procedures that are in C up to Guile 3.0.9
+check "guile: srfi-1's C half" "((1 2 3) (4 3 2 5) 1 #f (1 3 2) ((2 4) (1 3)) (1 3))" $PS --guile -c '(use-modules (srfi srfi-1)) (write (list (concatenate (list (list 1 2) (list 3))) (append-reverse (list 2 3 4) (list 5)) (count < (list 1 5) (list 2 4 9)) (length+ (circular-list 1 2)) (delete-duplicates (list 1 3 1 2 3)) (call-with-values (lambda () (partition! even? (list 1 2 3 4))) list) (lset-difference! eqv? (list 1 2 3) (list 2))))'
+
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 fi

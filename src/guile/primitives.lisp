@@ -1454,6 +1454,61 @@ warn that it overrode core bindings, which only differing variables do."
 	       (when (and interface (funcall (root-value "module-local-variable") interface name))
 		 (funcall (root-value "module-add!") interface name root))))))
 
+;;; (srfi srfi-1)'s C half in Guile 3.0.9 and before; later ones have it in
+;;; Scheme.  A predicate is called from Lisp here, as it was from C.
+
+(defun check-proper-list (who position list)
+  (unless (and (listp list) (ignore-errors (list-length list)))
+    (wrong-type who position list))
+  list)
+
+(defextension "scm_init_srfi_1"
+  (macrolet ((definitions (&rest specs)
+	       `(list ,@(loop for (name lambda-list . body) in specs
+			      collect `(cons ,name (lambda ,lambda-list (block nil ,@body)))))))
+    (labels ((remove-if* (pred list)
+	       (remove-if (lambda (x) (truthy (funcall (the function pred) x))) list))
+	     (without-duplicates (list same)
+	       (let ((kept '()))
+		 (dolist (x list (nreverse kept))
+		   (unless (if same
+			       (some (lambda (y) (truthy (funcall (the function same) y x))) (reverse kept))
+			       (member x kept :test #'qs:scheme-equal-p))
+		     (push x kept))))))
+      (definitions
+       ("length+" (list)
+	(handler-case (or (list-length list) qs:false)
+	  (type-error () (wrong-type "length+" 1 list))))
+       ("concatenate" (lists) (apply #'append (check-proper-list "concatenate" 1 lists)))
+       ("concatenate!" (lists) (apply #'nconc (check-proper-list "concatenate!" 1 lists)))
+       ("append-reverse" (list tail)
+	(loop while (consp list) do (push (pop list) tail))
+	(unless (null list) (wrong-type "append-reverse" 1 list))
+	tail)
+       ("append-reverse!" (list tail)
+	(loop while (consp list) do (rotatef (cdr list) tail list))
+	(unless (null list) (wrong-type "append-reverse!" 1 list))
+	tail)
+       ("count" (pred list &rest more)
+	(let ((lists (cons list more)))
+	  (loop for l in lists for i from 2 unless (listp l) do (wrong-type "count" i l))
+	  (loop while (every #'consp lists)
+		count (truthy (apply (the function pred) (mapcar #'car lists)))
+		do (setq lists (mapcar #'cdr lists)))))
+       ("partition!" (pred list)
+	(loop for x in (check-proper-list "partition!" 2 list)
+	      if (truthy (funcall (the function pred) x)) collect x into in else collect x into out
+	      finally (return (values in out))))
+       ("remove!" (pred list) (remove-if* pred (check-proper-list "remove!" 2 list)))
+       ("delete-duplicates" (list &optional same)
+	(without-duplicates (check-proper-list "delete-duplicates" 1 list) same))
+       ("delete-duplicates!" (list &optional same)
+	(without-duplicates (check-proper-list "delete-duplicates!" 1 list) same))
+       ("lset-difference!" (same list &rest lists)
+	(remove-if (lambda (x)
+		     (some (lambda (l) (some (lambda (y) (truthy (funcall (the function same) x y))) l)) lists))
+		   (check-proper-list "lset-difference!" 2 list)))))))
+
 (defvar *extension-primitives* (make-hash-table :test 'equal)
   "Procedures of Guile's C extensions that aren't in the root module:
 name -> function, for FILL-UNBOUND-EXPORTS.")
