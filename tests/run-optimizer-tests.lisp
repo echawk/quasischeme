@@ -1,7 +1,8 @@
 ; -*- Mode: Lisp; Syntax: Common-Lisp; Package: CL-USER -*-
 ;;;; Tests of the optimizer's passes (src/cp0.lisp and after): cpcommonize
 ;;;; (src/cpcommonize.lisp), which merges a letrec's procedures that differ
-;;;; only in their variables' names, cpspecialize (src/cpspecialize.lisp),
+;;;; only in their variables' names, cpmodcons (src/cpmodcons.lisp),
+;;;; which makes loops of recursion that builds a list, cpspecialize (src/cpspecialize.lisp),
 ;;;; which copies a procedure for the procedures passed to it, and others.
 ;;;;
 ;;;; Usage:  sbcl --dynamic-space-size 1GB --control-stack-size 64MB --script tests/run-optimizer-tests.lisp
@@ -327,6 +328,78 @@ named X becomes (sym \"x\")."
   (setf qsx::*fixnum-versions* :unset))
 
 ;;; ------------------------------------------------------------------
+;;; cpmodcons: recursion that builds a list, made a loop
+
+(defun modcons (name loops program expected)
+  "Check PROGRAM's value, with the pass and without, and that with it
+LOOPS procedures are made loops."
+  (let ((text (format nil "(let ((value (let () ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+		      program)))
+    (dolist (on '(t nil))
+      (setf qsx::*modcons* on qsx::*modcons-loops* 0)
+      (let ((got (handler-case (r7rs:eval text) (error (e) (princ-to-string e)))))
+	(check (format nil "modulo cons ~A, ~:[without~;with~] the pass: ~A" name on got) (equal got expected))
+	(check (format nil "modulo cons ~A: ~D loops" name qsx::*modcons-loops*)
+	       (= qsx::*modcons-loops* (if on loops 0)))))
+    (setf qsx::*modcons* :unset)))
+
+(r7rs:eval "(import (rnrs))")
+
+(modcons "append" 1
+	 "(define (app a b) (if (null? a) b (cons (car a) (app (cdr a) b))))
+	  (list (app '() '()) (app '() 5) (app '(1) '(2)) (app '(1 2 3) 4) (length (app (vector->list (make-vector 100000 0)) '())))"
+	 "(() 5 (1 2) (1 2 3 . 4) 100000)")
+(modcons "filtering, through let, and, begin and several pairs at once" 1
+	 "(define seen '())
+	  (define (f l)
+	    (cond ((null? l) '())
+		  ((not (pair? l)) (list 'end l))
+		  ((> (car l) 3) (let* ((x (cdr l)) (y (car l))) (cons y (cons* 'a 'b (cons (- y) (f x))))))
+		  ((= (car l) 1) (cons 1 2))
+		  ((= (car l) 2) (begin (set! seen (cons 'two seen)) (f (cdr l))))
+		  (else (cons (begin (set! seen (cons (car l) seen)) 'n) (begin (set! seen (cons 'then seen)) (f (cdr l)))))))
+	  (list (map f '(() (1) (2 2) (2 4 3 5 . 6) (3 0 4 1 9))) (reverse seen))"
+	 "((() (1 . 2) () (4 a b -4 n 5 a b -5 end 6) (n n 4 a b -4 1 . 2)) (two two two 3 then 3 then 0 then))")
+(modcons "calling itself elsewhere too" 2
+	 "(define (copy x) (if (pair? x) (cons (copy (car x)) (copy (cdr x))) x))
+	  (define (flat x) (cond ((null? x) '()) ((pair? (car x)) (append (flat (car x)) (flat (cdr x)))) (else (cons (car x) (flat (cdr x))))))
+	  (define t '((1 (2 . 3)) (4) 5 . 6))
+	  (list (copy t) (equal? (copy t) t) (eq? (copy t) t) (flat '((1 (2)) 3 ((4) 5))))"
+	 "(((1 (2 . 3)) (4) 5 . 6) #t #f (1 2 3 4 5))")
+(modcons "with a named let, inlined twice" 2
+	 "(define (iota* n) (let loop ((i 0)) (if (= i n) '() (cons i (loop (+ i 1))))))
+	  (list (iota* 0) (iota* 5))"
+	 "(() (0 1 2 3 4))")
+(modcons "not with other arguments, not assigned" 0
+	 "(define (f l . r) (if (null? l) r (cons (car l) (f (cdr l) (car l)))))
+	  (define (g l) (if (null? l) '() (cons (car l) (g (cdr l)))))
+	  (define h g)
+	  (set! g (lambda (l) 'new))
+	  (list (f '(1 2)) (h '(1 2)))"
+	 "((1 2 2) (1 . new))")
+;; an unknown procedure can capture a continuation, which called again
+;; returns another list; so can the recursion itself
+(modcons "not where a continuation can be captured" 0
+	 "(define k #f) (define n 0) (define lists '())
+	  (define (m f l) (if (null? l) '() (cons (f (car l)) (m f (cdr l)))))
+	  (define (get x) (if (= x 3) (call/cc (lambda (c) (set! k c) x)) x))
+	  (define (go l) (if (null? l) '() (cons (car l) (go (begin (get (car l)) (cdr l))))))
+	  (let ((l (m (if (vector-ref (vector #t) 0) get car) '(1 2 3 4))))
+	    (set! lists (cons l lists))
+	    (set! n (+ n 1))
+	    (if (< n 3) (k (* n 10)) (list lists (go '(3 4)))))"
+	 "(((1 2 20 4) (1 2 10 4) (1 2 3 4)) (3 4))")
+(let ((loops 0))
+  (setf qsx::*modcons* t qsx::*modcons-loops* 0)
+  (check "modulo cons: a procedure keeps its arity"
+	 (search "argument" (string-downcase
+			     (handler-case (princ-to-string
+					    (r7rs:eval "(let () (define (app a b) (if (null? a) b (cons (car a) (app (cdr a) b)))) (define v (vector app)) ((vector-ref v 0) '(1)))"))
+			       (error (e) (princ-to-string e))))))
+  (setq loops qsx::*modcons-loops*)
+  (check "modulo cons: one that is passed about" (= loops 1))
+  (setf qsx::*modcons* :unset))
+
 ;;; cpspecialize: copies of a procedure for the procedures passed to it
 
 (defparameter *big*

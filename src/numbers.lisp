@@ -274,7 +274,8 @@ compute an exact one in single floats."
       `(let ((,x ,a) (,y ,b))
          (cond ((and (typep ,x 'fixnum) (typep ,y 'fixnum)) (,op ,x ,y))
                ((and (typep ,x 'double-float) (typep ,y 'double-float)) (,op ,x ,y))
-               (t (,generic ,x ,y)))))))
+               ;; one value, known to be (docs/deep-recursion.md)
+               (t (values (,generic ,x ,y))))))))
 
 ;;; The out-of-line cases: CL's generic operation, except for two
 ;;; inexact complex numbers, where SBCL's generic one dispatches and
@@ -387,7 +388,7 @@ compute an exact one in single floats."
 		    `(let ,(mapcar #'list vars (list ,@lambda-list))
 		       (if (and ,@(mapcar (lambda (v) `(typep ,v 'fixnum)) vars))
 			   ,(sublis (mapcar #'cons ',lambda-list vars) ',fixnums)
-			   ,(sublis (mapcar #'cons ',lambda-list vars) ',form))))))))
+			   (values ,(sublis (mapcar #'cons ',lambda-list vars) ',form)))))))))
   (def-integer-op scheme-quotient (a b) (integer-division #'exact-truncate a b) (values (exact-truncate a b)))
   (def-integer-op scheme-remainder (a b) (integer-division #'rem a b) (rem a b))
   (def-integer-op scheme-modulo (a b) (integer-division #'mod a b) (mod a b))
@@ -447,7 +448,7 @@ isn't compiled inline for."
   "(OP A B), A and B variables: fixnums and flonums here, others by COMPARE2."
   `(cond ((and (typep ,a 'fixnum) (typep ,b 'fixnum)) (,op ,a ,b))
 	 ((and (typep ,a 'double-float) (typep ,b 'double-float)) (compare-flonums ',op ,a ,b))
-	 (t (compare2 ',op ,a ,b))))
+	 (t (values (compare2 ',op ,a ,b)))))
 
 (defmacro def-compare (name op)
   `(progn
@@ -474,7 +475,7 @@ isn't compiled inline for."
 			       (list ',op x y))
 			 (list (list 'and (list 'typep x ''double-float) (list 'typep y ''double-float))
 			       (list 'flonum-compare ',op x y))
-			 (list t (list 'compare2 '',op x y)))))))))
+			 (list t (list 'values (list 'compare2 '',op x y))))))))))
 
 (def-compare scheme= =)
 (def-compare scheme< <)

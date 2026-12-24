@@ -1409,6 +1409,7 @@ the command line and exits; DROP-LAST skips it.)"
   (install-inline-primitives)
   (install-cptypes-primitives)
   (install-cpdx-primitives)
+  (install-cpmodcons-primitives)
   *host*)
 
 ;;; Inline primitives.  A host primitive that isn't one of the

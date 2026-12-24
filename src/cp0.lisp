@@ -939,6 +939,8 @@ pass doesn't know."
 			  (when (and (>= level 2) (specialize-p))
 			    (setq out (cp-specialized out)))
 			  (note-library-inlines out)
+			  (when (and (>= level 2) (modcons-p))
+			    (setq out (cpmodcons out)))
 			  (when (>= level 2)
 			    (setq out (cpdx (cpcommonize (cptypes out)))))
 			  (incf (first *cp0-stats*))
