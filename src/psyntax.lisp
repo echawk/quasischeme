@@ -401,6 +401,9 @@ a mode's DEFPRIMs add to the end of that list.")
     ;; and the optimizer's own, which it emits and then analyzes again
     ;; (src/cptypes.lisp)
     (dolist (name '("%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "%cp-assume-flonum" "%cp-flonum-result" "%cp-assume-index" "%cp-assume-fixnum"
+		    ;; src/cpunpack.lisp
+		    "%cp-unpacking" "%cp-unpacking-count!" "%cp-unpacking-stop!" "%cp-unpack?" "%cp-unpack!" "%cp-unpacked" "%cp-unpacked-run"
+		    "%cp-unpacked-length" "%cp-unpacked-ref" "%cp-unpacked-set!"
 		    ;; EXPOSE-RECORDS (src/cplibrary.lisp)
 		    "r7rs:record-ref" "r7rs:record-set!" "r7rs:record?" "r7rs:make-record"
 		    "make-record-type-descriptor" "make-record-constructor-descriptor"
@@ -1626,6 +1629,7 @@ the command line and exits; DROP-LAST skips it.)"
   (install-cptypes-primitives)
   (install-cpdx-primitives)
   (install-cpmodcons-primitives)
+  (install-cpunpack-primitives)
   *host*)
 
 ;;; Inline primitives.  A host primitive that isn't one of the

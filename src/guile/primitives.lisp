@@ -288,6 +288,8 @@ past the range of doubles."
 	(t (host-call "log" z))))
 
 (defguile "log" (z) (guile-log "log" z))
+;; inexact of an exact 0 too, unlike sin's and the host's
+(defguile "exp" (z) (if (exact-zero-p z) 1d0 (host-call "exp" z)))
 (defguile "log10" (z)
   (let ((l (guile-log "log10" z)))
     (if (or (nan-p l) (and (floatp l) (sb-ext:float-infinity-p l)))

@@ -400,6 +400,111 @@ LOOPS procedures are made loops."
   (check "modulo cons: one that is passed about" (= loops 1))
   (setf qsx::*modcons* :unset))
 
+;;; ------------------------------------------------------------------
+;;; cpunpack: loops over vectors of flonums, on unboxed copies
+
+(defun unpacked (name nests runs program expected)
+  "Check PROGRAM's value, with the pass and without, and that with it NESTS
+nests have an unpacked version, and RUNS times one ran."
+  (let ((text (format nil "(let ((value (let () ~A))) (call-with-string-output-port (lambda (port) (write value port))))"
+		      program)))
+    (dolist (on '(t nil))
+      (setf qsx::*unpack* on qsx::*unpacked-nests* 0 qsx::*unpackings* 0)
+      (let ((got (handler-case (r7rs:eval text) (error (e) (princ-to-string e)))))
+	;; CCL writes a flonum's exponent with an E
+	(check (format nil "unpacked vectors ~A, ~:[without~;with~] the pass: ~A" name on got) (string-equal got expected))
+	(check (format nil "unpacked vectors ~A: ~D nests, ~D runs" name qsx::*unpacked-nests* qsx::*unpackings*)
+	       (and (= qsx::*unpacked-nests* (if on nests 0)) (= qsx::*unpackings* (if on runs 0))))))
+    (setf qsx::*unpack* :unset)))
+
+(defparameter *sweeps*
+  ;; K sweeps over V, each element half of it and the one before
+  "(define (sweeps v k)
+     (let ((n (vector-length v)))
+       (let outer ((j 0))
+	 (if (< j k)
+	     (begin
+	       (let inner ((i 1))
+		 (if (< i n)
+		     (begin (vector-set! v i (* 0.5 (+ (vector-ref v i) (vector-ref v (- i 1)))))
+			    (inner (+ i 1)))))
+	       (outer (+ j 1)))))))
+   (define (ramp n x) (let ((v (make-vector n x))) (let loop ((i 0)) (if (= i n) v (begin (vector-set! v i (+ x i)) (loop (+ i 1)))))))
+   (define (ends v) (let ((n (vector-length v))) (list n (vector-ref v 0) (vector-ref v 1) (vector-ref v (- n 1)))))
+   (define (handled thunk f) (call/cc (lambda (k) (with-exception-handler (lambda (e) (k (f))) thunk))))")
+
+(unpacked "swept" 1 3
+	  (concatenate 'string *sweeps*
+		       "(define a (ramp 100 0.5)) (define b (ramp 100 0.5)) (define c (ramp 10 1.5))
+			(sweeps a 1) (sweeps b 40) (sweeps c 40)
+			(list (ends a) (ends b) (ends c))")
+	  "((100 0.5 1.0 98.5) (100 0.5 0.5000000000009095 59.50000037054405) (10 1.5 1.5000000000009095 1.5000023928833137))")
+;; the empty one too, with nothing to copy
+(unpacked "that hold more than flonums, or special ones" 1 2
+	  (concatenate 'string *sweeps*
+		       "(define a (ramp 100 1)) (define b (ramp 100 0.0)) (define c (vector))
+			(vector-set! b 3 +inf.0) (vector-set! b 0 -0.0) (vector-set! b 97 (- +inf.0 +inf.0))
+			(sweeps a 10) (sweeps b 10) (sweeps c 1000)
+			(list (vector-ref a 0) (vector-ref a 99) (vector-ref b 0) (vector-ref b 3) (vector-ref b 60) (nan? (vector-ref b 98)))")
+	  "(1 90.0 -0.0 +inf.0 +inf.0 #t)")
+;; an element that's out of range, and another error: the handler sees the
+;; vector as far as it was written
+(let ((program "(define (f v k bad zero)
+		  (let outer ((j 0))
+		    (if (< j k)
+			(let inner ((i 0))
+			  (if (< i (vector-length v))
+			      (begin (vector-set! v i (+ 1.0 (vector-ref v i)))
+				     (if (and (= j 7) (= i 33)) (begin (vector-set! v bad 5.0) (quotient i zero)))
+				     (inner (+ i 1)))
+			      (outer (+ j 1)))))))
+		(define (try bad zero)
+		  (define v (ramp 80 0.0))
+		  (list (handled (lambda () (f v 10 bad zero) 'done) (lambda () (ends v)))
+			(vector-ref v 33) (vector-ref v 34)))
+		(list (try 80 1) (try -1 1) (try 'a 1) (try 2 0) (try 2 1))"))
+  (unpacked "with an error" 1 5 (concatenate 'string *sweeps* program)
+	    "(((80 8.0 9.0 86.0) 41.0 41.0) ((80 8.0 9.0 86.0) 41.0 41.0) ((80 8.0 9.0 86.0) 41.0 41.0) ((80 8.0 9.0 86.0) 41.0 41.0) (done 43.0 44.0))"))
+(unpacked "one of them twice, and a number of any kind" 1 5
+	  (concatenate 'string *sweeps*
+		       "(define (add u w a k)
+			  (do ((j 0 (+ j 1))) ((= j k))
+			    (do ((i 0 (+ i 1))) ((= i (vector-length u)))
+			      (vector-set! w i (+ (* a (vector-ref u i)) (vector-ref w (- (vector-length w) i 1)))))))
+			(define a (ramp 70 1.0)) (define b (ramp 70 2.0)) (define c (ramp 70 3.0)) (define d (ramp 70 4.0))
+			(add a a 0.25 6) (add b c 0.25 6) (add c d 1/4 6) (add d d 0 6) (add d b 0.0 6)
+			(list (ends a) (ends b) (ends c) (ends d))")
+	  "((70 475.132080078125 469.76611328125 573.53515625) (70 71.0 70.0 71.0) (70 163.75 163.0 181.5) (70 590.875 587.25 590.875))")
+;; what isn't known to be a flonum is tested, at a turn of the outer loop
+(unpacked "with a number that may be anything" 1 3
+	  (concatenate 'string *sweeps*
+		       "(define any (vector 0.25 1/4 1.0+2.0i 0.5))
+			(define (add u a s k)
+			  (let outer ((j 0) (s s))
+			    (if (= j k)
+				s
+				(begin
+				  (do ((i 0 (+ i 1))) ((= i (vector-length u)))
+				    (vector-set! u i (* s (+ (* a (vector-ref u i)) (vector-ref u (- (vector-length u) i 1))))))
+				  (outer (+ j 1) (* s a))))))
+			(define (try a s) (let* ((v (ramp 70 1.0)) (s (add v (vector-ref any a) (vector-ref any s) 6))) (cons s (list (vector-ref v 0) (vector-ref v 1)))))
+			(list (try 0 0) (try 1 0) (try 0 3) (try 0 1) (try 2 0))")
+	  "((6.103515625e-5 2.3989052472090207e-13 2.36961626349678e-13) (6.103515625e-5 2.3989052472090207e-13 2.36961626349678e-13) (1.220703125e-4 2.8412614112589135e-11 2.8079632477702454e-11) (6.103515625e-5 2.3989052472090207e-13 2.36961626349678e-13) (29.25+11.0i 448946.3778283596+1583383.0526714325i 430641.9952008724+1573383.3737607002i))")
+(unpacked "nowhere another procedure, or vector, may see them" 0 0
+	  (concatenate 'string *sweeps*
+		       "(define (f v g k)
+			  (do ((j 0 (+ j 1))) ((= j k))
+			    (do ((i 0 (+ i 1))) ((= i (vector-length v)))
+			      (vector-set! v i (* 0.5 (g i))))))
+			(define (h m k)
+			  (do ((j 0 (+ j 1))) ((= j k))
+			    (do ((i 0 (+ i 1))) ((= i (vector-length m)))
+			      (vector-set! (vector-ref m i) 0 (* 0.5 (vector-ref (vector-ref m i) 0))))))
+			(define a (ramp 70 1.0)) (define b (ramp 70 1.0)) (define m (vector a b a))
+			(f a (vector-ref (vector (lambda (i) (vector-ref a (- 69 i)))) (if (vector? a) 0 1)) 9) (h m 50)
+			(list (ends a) (ends b))")
+	  "((70 4.2129717533470784e-34 5.2642822265625e-4 2.6702880859375e-4) (70 8.881784197001252e-16 2.0 70.0))")
+
 ;;; cpspecialize: copies of a procedure for the procedures passed to it
 
 (defparameter *big*
