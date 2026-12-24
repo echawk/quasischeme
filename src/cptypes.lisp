@@ -274,7 +274,9 @@ argument type is within, else DEFAULT."
 
 (defun type-primitive-as (name standard)
   "Take calls of primitive NAME, a mode's own, as STANDARD's in this file."
-  (setf (gethash name *typed-names*) standard))
+  (pushnew name *mode-primitive-names* :test #'string=)
+  (setf *primitive-symbols* nil		; made again with NAME
+	(gethash name *typed-names*) standard))
 
 (defun standard-operator (op types)
   "OP, a call's operator, or the standard primitive it's typed as, if on

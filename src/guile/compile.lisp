@@ -968,33 +968,47 @@ passing safe procedures in MASK's positions calls frameless
   (cond ((atom site) (let ((w (resolve-site-for-guard site))) (and w (gvariable-safe-p w))))
 	((stringp (cdr site))
 	 (let ((w (resolve-site-for-guard (car site))))
+	   (when w (setf (gvariable-asked w) t))
 	   (and w (member (gvariable-value w) (fast-list-procedures (cdr site)) :test #'eq))))
 	(t (destructuring-bind (s kind mask nargs) site
 	     (declare (ignore kind))
 	     (site-parametric-p s mask nargs)))))
 
 (defun gvariable-safe-p-slowly (v x)
+  ;; noted before the value is read: a change after this is counted
+  (unless (gvariable-asked v)
+    (setf (gvariable-asked v) t)
+    (setq x (gvariable-value v)))
   (let ((epoch *procedure-epoch*))
-    (if (member v *safety-in-progress* :test #'eq)
-	t
-	(let ((safe (and (functionp x)
-			 (or (gethash x (safe-primitive-functions))
-			     (gethash x qsx::*safe-functions*)
-			     (raising-procedure-p x)
+    (cond
+      ((and (eq x (gvariable-safe-for v)) (gvariable-safe-alone v))
+       (setf (gvariable-safe-epoch v) epoch)
+       (gvariable-safe v))
+      ((member v *safety-in-progress* :test #'eq) t)
+      (t
+       (let* ((alone (or (not (functionp x))
+			 (gethash x (safe-primitive-functions))
+			 (gethash x qsx::*safe-functions*)
+			 (raising-procedure-p x)))
+	      (safe (and (functionp x)
+			 (or alone
 			     (let ((sites (gethash x *guarded-procedures*)))
 			       (and sites
 				    (let ((*safety-in-progress* (cons v *safety-in-progress*)))
 				      (every #'guard-site-holds-p sites)))))
 			 t)))
-	  ;; kept only if nothing changed meanwhile, and not while judging a
-	  ;; cycle (what it found assumed something)
-	  ;; what to call, for the call this check precedes, always
-	  (let ((entry (and safe (gethash x qsx::*frameless-entries*))))
-	    (setf (gvariable-safe-f v) (if entry (car entry) x)
-		  (gvariable-safe-nargs v) (if entry (cdr entry) -1)))
-	  (when (and (null *safety-in-progress*) (= epoch *procedure-epoch*))
-	    (setf (gvariable-safe v) safe (gvariable-safe-for v) x (gvariable-safe-epoch v) epoch))
-	  safe))))
+	 ;; what to call, for the call this check precedes, always; what was
+	 ;; found of another value goes with it
+	 (setf (gvariable-safe-alone v) nil)
+	 (let ((entry (and safe (gethash x qsx::*frameless-entries*))))
+	   (setf (gvariable-safe-f v) (if entry (car entry) x)
+		 (gvariable-safe-nargs v) (if entry (cdr entry) -1)))
+	 ;; kept only if nothing changed meanwhile, and not while judging a
+	 ;; cycle (what it found assumed something)
+	 (when (and (= epoch *procedure-epoch*) (or alone (null *safety-in-progress*)))
+	   (setf (gvariable-safe v) safe (gvariable-safe-for v) x (gvariable-safe-epoch v) epoch
+		 (gvariable-safe-alone v) (and alone t)))
+	 safe)))))
 
 (declaim (inline gvariable-safe-p))
 (defun gvariable-safe-p (v)
@@ -1023,6 +1037,7 @@ F mask nargs), F the procedure itself (mask 0, nargs -1) if it's safe,
 its parametric F if its guards hold, else NIL (mask -1).  Kept on V
 (GVARIABLE-PARAMETRIC-FOR) as GVARIABLE-SAFE-P keeps its answer; F
 always, for the call the check precedes."
+  (setf (gvariable-asked v) t)
   (let ((x (gvariable-value v))
 	(epoch *procedure-epoch*))
     (multiple-value-bind (f mask nargs)
@@ -1111,7 +1126,7 @@ is taken as downward (procedures that pass it to each other).")
   "Whether SITE's variable holds a procedure whose parameter I is
 downward, as are the parameters it passes it to."
   (let* ((v (resolve-site-for-guard site))
-	 (x (and v (gvariable-value v))))
+	 (x (and v (progn (setf (gvariable-asked v) t) (gvariable-value v)))))
     (and (functionp x)
 	 (let ((entry (gethash x qsx::*downward-functions*)))
 	   (and entry (nth i (car entry))
@@ -1244,7 +1259,9 @@ is (%guile-set! 'site value) or defines the same variable
 				 ("%guile-=" "=") ("%guile-sub2" "-") ("%guile-quotient" "quotient")
 				 ("%guile-remainder" "remainder") ("%guile-modulo" "modulo")
 				 ("%guile-/" "/") ("%guile-inexact" "exact->inexact") ("%guile-sqrt" "sqrt")
-				 ("%guile-abs" "abs") ("%guile-positive?" "positive?") ("%guile-negative?" "negative?"))
+				 ("%guile-abs" "abs") ("%guile-positive?" "positive?") ("%guile-negative?" "negative?")
+				 ("%guile-bv-length" "bytevector-length") ("%guile-bv-u8-ref" "bytevector-u8-ref")
+				 ("%guile-bv-u8-set!" "bytevector-u8-set!"))
 	do (qsx::type-primitive-as name standard))
   (qsx:defhost "%guile-downward-p" (site i) (bool (site-downward-p site i)))
   (qsx:defhost "%guile-note-guarded" (f sites)
