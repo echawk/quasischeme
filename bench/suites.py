@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 BUILD = os.path.join(ROOT, "build", "suites")
 NATIVE = os.path.join(HERE, "chez-native")
+HAWK_NATIVE = os.path.join(HERE, "hawk-native")
 SUITES = {
     "chicken": ("https://github.com/mario-goulart/chicken-benchmarks",
                 "1d9734c6dff9923650183b5a1f750b7dcd8a9fcc"),
@@ -116,6 +117,11 @@ def form_end(text, start):
             if depth == 0:
                 return m.end()
     raise ValueError("unbalanced")
+
+
+def r7rs_token(m):
+    t = m.group()
+    return {"[": "(", "]": ")"}.get(t) or (f"|{t}|" if re.fullmatch(r"\d+[a-z]", t) else t)
 
 
 def names_in(text):
@@ -213,6 +219,8 @@ def systems(args):
     return {
         "quasischeme": lambda f: [args.quasischeme, f],
         "chez": lambda f: [chez, "--optimize-level", "2", "--libdirs", NATIVE, "--program", f],
+        "hawk": lambda f: [os.environ.get("HAWK", "hawk"), "-I", HAWK_NATIVE,
+                           "-A", os.environ.get("HAWK_LIBS", "/usr/local/share/hawk"), f],
     }
 
 
@@ -226,9 +234,11 @@ def run(args):
         prog = os.path.join(BUILD, name.replace("/", "-") + ".scm")
         scheme = program(name, text, args.seconds)
         for system in [args.system] if args.system else list(table):
-            # Chez reads only R6RS's symbols in a file without this
+            # Chez reads only R6RS's symbols in a file without this; the
+            # others only R7RS's, and Hawk no brackets
             with open(prog, "w") as f:
-                f.write(("#!chezscheme\n" if system == "chez" else "") + scheme)
+                f.write("#!chezscheme\n" + scheme if system == "chez"
+                        else TOKEN.sub(r7rs_token, scheme))
             best = None
             for _ in range(args.runs):
                 try:
@@ -267,7 +277,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["setup", "run", "table"])
     ap.add_argument("names", nargs="*")
-    ap.add_argument("--system", choices=["quasischeme", "chez"])
+    ap.add_argument("--system", choices=["quasischeme", "chez", "hawk"])
     ap.add_argument("--results", default=os.path.join(HERE, "suites-results.json"))
     ap.add_argument("--quasischeme", default=os.path.join(ROOT, "bin", "quasischeme"))
     ap.add_argument("--chez")

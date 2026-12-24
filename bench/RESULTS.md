@@ -295,6 +295,92 @@ chicken: 62 programs, geometric mean 1.12x, median 1.17x, 22 at most 1x, 9 over 
 
 bglstone: 15 programs, geometric mean 1.28x, median 1.26x, 6 at most 1x, 2 over 2x
 
+## Against Hawk (December 2026)
+
+[Hawk](https://github.com/djwatson/hawk) (commit 3e98803, November 2026) is
+a tracing JIT: it interprets a program, and compiles the loops and
+recursions it finds hot for the types it sees in them. Its times include
+that compiling. The same x86-64 machine as above, 2026-12-24, two programs
+at a time, each program on the three in turn, the better of two runs
+(r7rs-benchmarks) or the fastest within half a second (the others). It was
+built with clang 18, without `preserve_none`, which its interpreter would
+use from clang 19 on.
+
+| suite | programs | Hawk vs Chez Scheme | Quasischeme vs Chez Scheme | Quasischeme vs Hawk | faster than Hawk |
+|---|---:|---:|---:|---:|---:|
+| r7rs-benchmarks | 57 | 0.57× | 0.90× | 1.58× | 7 |
+| chicken-benchmarks | 60 | 0.53× | 0.86× | 1.61× | 11 |
+| bglstone | 14 | 0.68× | 1.04× | 1.54× | 4 |
+
+Hawk ahead: strings, a quarter of the size of ours and Chez's (`string`
+11×); a vector of flonums stored as such (`fft` 8×); flonums that stay
+unboxed from call to call (`ray` 4×, `nucleic`, `fibfp`); returns from
+deep recursion (`ack` 4×); ports (`cat`, `sum1`). Hawk behind:
+continuations (`ctak`, `fibc`), `fib`, `mbrot`. Hawk has no bitwise
+operations, so two of Chicken's programs and one of Bigloo's don't run.
+
+r7rs-benchmarks, seconds, farthest from Hawk first:
+
+| benchmark | Hawk | Chez Scheme | Quasischeme | vs Hawk | vs Chez Scheme |
+|---|---:|---:|---:|---:|---:|
+| string | 0.16 | 2.20 | 1.74 | 10.79× | 0.79× |
+| fft | 0.16 | 1.95 | 1.31 | 8.04× | 0.67× |
+| ack | 1.94 | 2.48 | 8.02 | 4.14× | 3.24× |
+| ray | 0.57 | 2.20 | 2.33 | 4.07× | 1.06× |
+| sum1 | 0.25 | 0.97 | 0.91 | 3.58× | 0.93× |
+| cat | 1.01 | 1.99 | 3.09 | 3.05× | 1.55× |
+| deriv | 0.79 | 1.07 | 2.35 | 2.96× | 2.19× |
+| cpstak | 2.11 | 3.63 | 6.05 | 2.86× | 1.67× |
+| puzzle | 0.96 | 2.33 | 2.37 | 2.46× | 1.02× |
+| browse | 0.90 | 1.27 | 2.20 | 2.43× | 1.72× |
+| nucleic | 0.98 | 1.85 | 2.34 | 2.38× | 1.27× |
+| mbrotZ | 3.20 | 4.54 | 7.39 | 2.31× | 1.63× |
+| paraffins | 2.08 | 6.39 | 4.57 | 2.20× | 0.71× |
+| bv2string | 0.57 | 1.02 | 1.22 | 2.17× | 1.20× |
+| fibfp | 1.08 | 2.27 | 2.33 | 2.16× | 1.03× |
+| triangl | 0.81 | 2.16 | 1.74 | 2.15× | 0.81× |
+| read1 | 0.70 | 0.78 | 1.42 | 2.02× | 1.82× |
+| maze | 0.56 | 0.88 | 1.13 | 2.00× | 1.28× |
+| simplex | 1.01 | 2.23 | 2.01 | 1.99× | 0.90× |
+| scheme | 1.87 | 2.35 | 3.65 | 1.95× | 1.56× |
+| slatex | 1.45 | 1.98 | 2.78 | 1.92× | 1.41× |
+| equal | 0.60 | 0.59 | 0.95 | 1.59× | 1.60× |
+| pnpoly | 1.55 | 4.65 | 2.47 | 1.59× | 0.53× |
+| graphs | 1.63 | 2.13 | 2.56 | 1.57× | 1.20× |
+| nboyer | 1.38 | 2.11 | 2.15 | 1.56× | 1.02× |
+| wc | 1.18 | 1.71 | 1.78 | 1.51× | 1.04× |
+| mperm | 3.96 | 8.99 | 5.90 | 1.49× | 0.66× |
+| divrec | 2.86 | 2.26 | 4.25 | 1.48× | 1.88× |
+| conform | 1.57 | 1.94 | 2.25 | 1.44× | 1.16× |
+| lattice | 2.36 | 3.14 | 3.39 | 1.43× | 1.08× |
+| nqueens | 5.01 | 6.02 | 6.99 | 1.40× | 1.16× |
+| matrix | 1.22 | 1.29 | 1.69 | 1.38× | 1.30× |
+| primes | 0.91 | 0.83 | 1.22 | 1.35× | 1.48× |
+| takl | 2.21 | 3.79 | 2.84 | 1.28× | 0.75× |
+| sboyer | 0.75 | 1.05 | 0.95 | 1.27× | 0.91× |
+| dynamic | 2.39 | 2.20 | 2.98 | 1.25× | 1.36× |
+| diviter | 1.84 | 1.84 | 2.28 | 1.24× | 1.24× |
+| parsing | 1.76 | 2.75 | 2.18 | 1.24× | 0.79× |
+| compiler | 2.37 | 2.25 | 2.93 | 1.24× | 1.30× |
+| quicksort | 3.16 | 4.29 | 3.88 | 1.23× | 0.91× |
+| gcbench | 0.83 | 0.83 | 1.01 | 1.21× | 1.22× |
+| earley | 1.79 | 3.56 | 2.13 | 1.19× | 0.60× |
+| array1 | 2.35 | 5.64 | 2.79 | 1.19× | 0.49× |
+| destruc | 1.82 | 2.25 | 2.09 | 1.15× | 0.93× |
+| peval | 1.93 | 2.01 | 2.18 | 1.13× | 1.08× |
+| tail | 0.71 | 2.53 | 0.78 | 1.09× | 0.31× |
+| pi | 0.19 | 0.45 | 0.21 | 1.07× | 0.45× |
+| mazefun | 1.94 | 2.22 | 1.97 | 1.01× | 0.89× |
+| ntakl | 2.20 | 3.79 | 2.21 | 1.01× | 0.58× |
+| sum | 1.42 | 3.03 | 1.42 | 1.00× | 0.47× |
+| tak | 1.84 | 1.56 | 1.78 | 0.97× | 1.14× |
+| mbrot | 0.70 | 5.56 | 0.68 | 0.96× | 0.12× |
+| chudnovsky | 0.12 | 0.20 | 0.10 | 0.84× | 0.50× |
+| sumfp | 0.42 | 3.73 | 0.35 | 0.84× | 0.09× |
+| fib | 4.14 | 3.61 | 3.42 | 0.82× | 0.95× |
+| fibc | 0.36 | 0.47 | 0.20 | 0.54× | 0.42× |
+| ctak | 0.56 | 0.57 | 0.11 | 0.20× | 0.19× |
+
 ## History
 
 Late October 2026, from 1.37× Chez's time (full continuations) to the

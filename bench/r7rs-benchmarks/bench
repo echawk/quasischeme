@@ -368,6 +368,13 @@ quasischeme_exec ()
     time "${QUASISCHEME}" "$1" < "$2"
 }
 
+# QUASISCHEME: Hawk (github.com/djwatson/hawk), a tracing JIT.  It compiles
+# as it runs, so its times include its compiling the traces.
+hawk_exec ()
+{
+    time "${HAWK:-hawk}" "$1" < "$2"
+}
+
 # QUASISCHEME: Quasischeme's other modes run the same programs: R6RS
 # (expanded by psyntax), Chez Scheme and Guile take them as they are;
 # Racket and R5RS get a prelude of the R7RS names they lack.
@@ -1035,6 +1042,13 @@ for system in $systems ; do
                CHEZ_LIBDIRS="${CHEZ_NATIVE_LIBDIRS:-$(cd .. && pwd)/chez-native}"
                COMP=chez_comp
                EXEC=chez_exec
+               EXTENSION="scm"
+               EXTENSIONCOMP="scm"
+               ;;
+
+        hawk) NAME='Hawk'
+               COMP=quasischeme_comp
+               EXEC=hawk_exec
                EXTENSION="scm"
                EXTENSIONCOMP="scm"
                ;;
