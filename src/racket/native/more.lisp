@@ -341,31 +341,31 @@ Applied while the call's extent lasts, it returns from it; else it
 replaces the current continuation up to the nearest prompt tagged TAG,
 which stays, with its frames (and calls a thunk there, for
 call-in-continuation), as Racket's non-composable continuations do."
-  (let* ((frames (qsx::frames-inside prompt))
-	 (winders (ldiff qsx::*winders* (svref prompt 4)))
-	 (outside (assoc tag *prompt-marks*))
-	 (marks (if outside (ldiff (current-marks) (cdr outside)) '()))
-	 (catch-tag (list 'delimited-continuation))
-	 (live (list t)))
-    (flet ((k (&rest values)
-	     (if (car live)
-		 (throw catch-tag (values-list values))
-		 (let ((here (qsx::find-prompt tag)))
-		   (unless here
-		     (raise-exn "exn:fail:contract:continuation"
-				(format nil "continuation application: no corresponding prompt in the current continuation~%  tag: ~A"
-					(with-output-to-string (s) (print-value tag s :display)))))
-		   (qsx::abort-to-prompt/keep
-		    here
-		    (lambda ()
-		      (let ((qs-r6rs::*marks* (append marks (current-marks))))
-			(qsx::compose-continuation frames winders values))))))))
-      (setf (gethash #'k *delimited-continuations*) t)
-      (unwind-protect
-	   (block done
-	     (multiple-value-call #'qsx::call-in-or-values
-	       (catch catch-tag (return-from done (funcall proc #'k)))))
-	(setf (car live) nil)))))
+  (multiple-value-bind (frames end) (capture-inside prompt)
+    (let* ((winders (ldiff qsx::*winders* (svref prompt 4)))
+           (outside (assoc tag *prompt-marks*))
+           (marks (if outside (ldiff (current-marks) (cdr outside)) '()))
+           (catch-tag (list 'delimited-continuation))
+           (live (list t)))
+      (flet ((k (&rest values)
+               (if (car live)
+                   (throw catch-tag (values-list values))
+                   (let ((here (qsx::find-prompt tag)))
+                     (unless here
+                       (raise-exn "exn:fail:contract:continuation"
+                                  (format nil "continuation application: no corresponding prompt in the current continuation~%  tag: ~A"
+                                          (with-output-to-string (s) (print-value tag s :display)))))
+                     (qsx::abort-to-prompt/keep
+                      here
+                      (lambda ()
+                        (let ((qs-r6rs::*marks* (append marks (current-marks))))
+                          (reenter-inside here frames end winders values))))))))
+        #-sbcl (setf (gethash #'k *delimited-continuations*) t)
+        (unwind-protect
+             (block done
+               (multiple-value-call #'qsx::call-in-or-values
+                 (catch catch-tag (return-from done (funcall proc #'k)))))
+          (setf (car live) nil))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Load forms for the rest of the values compiled code may hold as

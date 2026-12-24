@@ -171,6 +171,11 @@ this program, so, as PATH, which doesn't return."
       (uiop:quit 1)))
   (sb-posix:unsetenv "QUASISCHEME_RACKET_SAVE_AGAIN")
   (sb-posix:unsetenv "QUASISCHEME_RACKET_SAVE_CORE")
+  ;; the image keeps the size that threads' stacks have now, which its main
+  ;; thread then has: a gigabyte, as Racket's recursion is bounded by memory
+  ;; alone (what isn't used isn't touched), not what the command line
+  ;; lowered the threads' to (its start lowers theirs once more)
+  #+sbcl (setf (qs::thread-stack-size) (* 1024 1024 1024))
   (uiop:dump-image path :executable t))
 
 (defun linklet-eval (text)

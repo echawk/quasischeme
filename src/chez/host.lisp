@@ -21,6 +21,14 @@
 much faster than fork for a process of a large heap, a few ms rather
 than a few hundred.")
 
+(defun spawn-options ()
+  "RUN-PROGRAM's arguments for posix_spawn.  The environment is given:
+without it SBCL's posix_spawn starts the process with none (gcc then can't
+find its own cc1)."
+  #+sbcl (list* :environment (sb-ext:posix-environ)
+		(and *posix-spawn-p* '(:use-posix-spawn t)))
+  #-sbcl '())
+
 (defprim "chez:system" (command)
   ;; sh -c, its standard streams the process's own, written after what
   ;; is already ours
@@ -28,7 +36,7 @@ than a few hundred.")
   #+sbcl (sb-ext:process-exit-code
 	  (apply #'sb-ext:run-program "/bin/sh" (list "-c" command)
 		 :input t :output t :error t :wait t
-		 (and *posix-spawn-p* '(:use-posix-spawn t))))
+		 (spawn-options)))
   #-sbcl (nth-value 2 (uiop:run-program (list "/bin/sh" "-c" command)
 					:input :interactive :output :interactive
 					:error-output :interactive :ignore-error-status t)))
@@ -55,7 +63,7 @@ than a few hundred.")
   ;; Values: the process's standard input, output and error, and its id
   (let* ((process #+sbcl (apply #'sb-ext:run-program "/bin/sh" (list "-c" command)
 				:input :stream :output :stream :error :stream :wait nil
-				(and *posix-spawn-p* '(:use-posix-spawn t)))
+				(spawn-options))
 		  #-sbcl (uiop:launch-program (list "/bin/sh" "-c" command)
 					      :input :stream :output :stream :error-output :stream
 					      :element-type '(unsigned-byte 8)))
@@ -1303,6 +1311,22 @@ the parameters of src/chez/records.scm.")
   "Record-type descriptor -> its name in *RECORD-READERS*.")
 (defvar *record-writers* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key))
 
+;;; Without a reader's name, a record is written with its type's unique
+;;; name, #[#{point k9...-0} 1 2], and so can be read again: in Chez a
+;;; generative type's uid is a gensym.
+
+(defvar *chez-record-uids* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :key)
+  "Generative record-type descriptor -> the gensym that is its uid in Chez.")
+(defvar *chez-record-types* (trivial-garbage:make-weak-hash-table :test 'eq :weakness :value)
+  "uid -> record-type descriptor, of those written.")
+
+(defun chez-rtd-uid (rtd)
+  (let ((uid (or (rtd-uid rtd)
+		 (gethash rtd *chez-record-uids*)
+		 (setf (gethash rtd *chez-record-uids*) (make-symbol (symbol-name (rtd-name rtd)))))))
+    (setf (gethash uid *chez-record-types*) rtd)
+    uid))
+
 (defun record-reader-name-p (x) (and (qs:scheme-symbol-p x) (not (eq x qs:false))))
 
 (defprim "chez:record-reader" (x &optional (y nil y-p))
@@ -1329,7 +1353,8 @@ the parameters of src/chez/records.scm.")
 	(t (r6rs-assertion-violation "record-reader" "invalid arguments" (list x y)))))
 
 (defun read-record-literal (elements)
-  (let ((rtd (and (consp elements) (gethash (car elements) *record-readers*))))
+  (let ((rtd (and (consp elements) (or (gethash (car elements) *record-readers*)
+				       (gethash (car elements) *chez-record-types*)))))
     (unless rtd
       (qs:scheme-error "#[...]: no record type is named ~S" (if (consp elements) (car elements) elements)))
     ;; the record is made before its labels are resolved, so a field can't
@@ -1355,11 +1380,13 @@ unspecified value too: #<void>."
     (let* ((rtd (record-rtd obj))
 	   (writer (loop for r = rtd then (rtd-parent r) while r
 			 thereis (gethash r *record-writers*))))
-      (if writer
-	  (funcall writer obj port (lambda (x p) (declare (ignore p)) (funcall recur x)))
-	  (progn
+      (cond
+	(writer (funcall writer obj port (lambda (x p) (declare (ignore p)) (funcall recur x))))
+	((rtd-opaque rtd) (format port "#<~A>" (qs:scheme-symbol-name (rtd-name rtd))))
+	(t
 	    (write-string "#[" port)
-	    (funcall recur (rtd-name rtd))
+	    ;; the name as a symbol alone, a gensym's syntax with it
+	    (funcall qs:*scheme-write* (or (gethash rtd *record-reader-names*) (chez-rtd-uid rtd)) port)
 	    (loop for x across (record-values obj)
 		  do (write-char #\Space port) (funcall recur x))
 	    (write-string "]" port)))
@@ -1652,14 +1679,13 @@ and a count."
       (iterator (mark-frames (marks-of set "continuation-marks->iterator"))))))
 (setq qsx::*continuation-hook*
       ;; a call/cc in tail position of a mark's body (in its frame) has the
-      ;; continuation of the whole: without that frame's marks
+      ;; continuation of the whole: without that frame's marks.  Most have
+      ;; none, and need no place in the table (which takes a lock).
       (lambda (k frame)
-	(when qs:*chez-reader*
-	  (setf (gethash k *continuation-marks*)
-		(let ((top (car *marks*)))
-		  (if (and top (= frame (car top)))
-		      (remove frame *marks* :key #'car)
-		      *marks*))))))
+	(when (and qs:*chez-reader* *marks*)
+	  (let* ((top (car *marks*))
+		 (marks (if (= frame (car top)) (remove frame *marks* :key #'car) *marks*)))
+	    (when marks (setf (gethash k *continuation-marks*) marks))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Engines
@@ -2348,6 +2374,8 @@ Elsewhere than SBCL, from how the Lisp prints X (its shortest digits)."
 			(write-char #\e s)
 			(when (and exponent-sign (plusp e)) (write-char #\+ s))
 			(format s "~D" e)))))))))
+
+(setq qs::*chez-flonum-string* 'chez-flonum-string)
 
 (defun chez-real-string (x radix exponent-sign)
   (cond ((integerp x) (chez-digits x radix))

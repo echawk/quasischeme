@@ -502,10 +502,14 @@ docs/interop.md): named by inverting case, like a Scheme symbol, so
 
 (defun print-photon (photon stream escape?)
   (declare (ignore escape?))
-  (let ((z (photon-string-or-function photon)))
-    (if (stringp z)
-	(princ z stream)
-	(funcall z stream))))
+  (let ((z (photon-string-or-function photon))
+	;; a constant of compiled code that is written to a file: as its name
+	(name (and *print-readably*
+		   (find-if (lambda (v) (and (boundp v) (eq (symbol-value v) photon)))
+			    '(unspecific unassigned eof-object bwp-object)))))
+    (cond (name (format stream "#.~S" name))
+	  ((stringp z) (princ z stream))
+	  (t (funcall z stream)))))
 
 ; Miscellaneous objects
 

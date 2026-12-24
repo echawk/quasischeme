@@ -214,6 +214,8 @@ if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
 two
 three" sh -c "echo zero | $PS --racket $tmp/sys.rkt"
   printf '#lang racket/base\n(define b (box 1))\n(set-box! b 2)\n(define i (box-immutable 3))\n(list (unbox b) (immutable? b) (immutable? i) (equal? i (box-immutable 3)) (with-handlers ([exn:fail:contract? (lambda (e) "no")]) (set-box! i 4) "yes") (box-cas! b 2 5) (unbox b))\n' > $tmp/box.rkt
+  printf '#lang racket/base\n(define (up n) (if (= n 0) 0 (+ 1 (up (- n 1)))))\n(up 4000000)\n' > $tmp/deep.rkt
+  check "racket: recursion as deep as memory" "4000000" $PS --racket $tmp/deep.rkt
   check "racket: boxes" "'(2 #f #t #t \"no\" #t 5)" $PS --racket $tmp/box.rkt
   exe_check "--compile racket" '#("a" "b c" "--help")' 7 pr.rkt --racket
 fi
@@ -415,6 +417,83 @@ done
 # iconv's spellings of encodings that SBCL names otherwise
 if [ $guile = yes ]; then
 check "guile: Shift-JIS" "(97 130 160) 97,12354,98" $PS --guile -c '(use-modules (ice-9 iconv) (rnrs bytevectors)) (display (bytevector->u8-list (string->bytevector (string #\a (integer->char #x3042)) "SHIFT-JIS"))) (display " ") (display (string-join (map (lambda (c) (number->string (char->integer c))) (string->list (bytevector->string (u8-list->bytevector (list 97 130 160 98)) "SHIFT-JIS"))) ","))'
+fi
+
+# a process that Chez's system or process starts has our environment
+echo '(system "echo $CLI_TEST_VAR") (let ([p (process "echo $CLI_TEST_VAR")]) (display (get-line (car p))))' > $tmp/env.ss
+check "chez: system's environment" "here
+here" env CLI_TEST_VAR=here $PS --chez --script $tmp/env.ss
+
+if [ $guile = yes ]; then
+# in code compiled with GOOPS loaded, arithmetic is in line and still finds
+# methods added to it, before and after; a literal bytevector is read-only
+cat > $tmp/goops.scm <<'EOF'
+(use-modules (oop goops) (rnrs bytevectors))
+(define-class <n> () (v #:init-keyword #:v #:getter v))
+(define (add a b) (+ a b 1))
+(define (at x i) (max x i))
+(define (try thunk) (catch #t thunk (lambda (key . rest) key)))
+(define (all) (list (add 1 2) (add 1.5 2) (add most-positive-fixnum 1) (try (lambda () (add (make <n> #:v 4) 5)))
+                    (= 2 2.0) (< 1 2) (zero? 0.0) (1+ 1/2) (odd? 3) (equal? '(1) (list 1)) (modulo -7 2)
+                    (try (lambda () (vector-ref (vector 1 2) 2))) (try (lambda () (at (make <n> #:v 4) 0)))))
+(write (all)) (newline)
+(define-method (+ (a <n>) (b <number>)) (+ (v a) b))
+(define-method (max (a <n>) (b <number>)) (list (v a) b))
+(write (all)) (newline)
+(define (put! b) (bytevector-u8-set! b 0 7) b)
+(write (list (put! (make-bytevector 2 1)) (put! (bytevector-copy #vu8(1 2))) (put! (make-bytevector 1 0)))) (newline)
+;; a struct called runs its first field's procedure, a later one too
+(define g (make <applicable-struct> #:procedure (lambda (x) (list 'one x))))
+(write (g 1)) (slot-set! g 'procedure (lambda (x y) (list 'two x y))) (write (g 1 2)) (newline)
+EOF
+check "guile: arithmetic with GOOPS" "(4 4.5 2305843009213693953 wrong-type-arg #t #t #t 3/2 #t #t 1 out-of-range wrong-type-arg)
+(4 4.5 2305843009213693953 10 #t #t #t 3/2 #t #t 1 out-of-range (4 0))
+(#vu8(7 1) #vu8(7 2) #vu8(7))
+(one 1)(two 1 2)" $PS --guile $tmp/goops.scm
+
+check "guile: load-extension of a missing file" "misc-error" $PS --guile -c '(display (catch #t (lambda () (load-extension "no-such-library" "init")) (lambda (key . rest) key)))'
+fi
+
+# #:name is a gensym in Chez, not a Lisp keyword
+check "chez: #:name" "(#t #t #f)" $PS --chez --script /dev/stdin <<'EOF'
+(write (list (gensym? '#:name) (string=? (symbol->string '#:name) "name") (eq? '#:name 'name)))
+EOF
+
+# a record is written with its type's unique name, and read back
+check "chez: records written and read" "(1 #t #t)
+#[pt 1 (2)]
+#<po>" $PS --chez --script /dev/stdin <<'EOF'
+(define-record-type pt (fields x y))
+(define p (make-pt 1 '(2)))
+(define s (with-output-to-string (lambda () (write p))))
+(write (list (pt-x (read (open-input-string s))) (gensym? (record-type-uid (record-rtd p)))
+             (string=? (substring s 0 7) "#[#{pt "))) (newline)
+(record-reader 'pt (record-rtd p)) (write p) (newline)
+(define-record-type po (opaque #t) (fields x))
+(write (make-po 1))
+EOF
+
+check "chez: number->string of flonums" '("1000000000.0" "1e10" "1e-7" "-1.5" "+nan.0" "1.5+2.0i")' $PS --chez --script /dev/stdin <<'EOF'
+(write (map number->string (list 1e9 1e10 1e-7 -1.5 +nan.0 1.5+2.0i)))
+EOF
+
+# a library whose code quotes the unspecified value is compiled once: what
+# a (void) or a one-armed if folds to
+mkdir -p $tmp/cached/uns
+cat > $tmp/cached/uns/one.sls <<'EOF'
+(library (uns one) (export f) (import (rnrs))
+  (define (f x) (let ([y (if #f #f)]) (if x (list y y) (assert x)))))
+EOF
+echo '(import (rnrs) (uns one)) (display (length (f 1)))' > $tmp/cached/one.sps
+check "a quoted unspecified value in a cached library" "2 1" sh -c "QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/cached/cache; export QUASISCHEME_LIBRARY_CACHE_DIRECTORY; printf '%s ' \$($PS --chez --libdirs $tmp/cached --program $tmp/cached/one.sps); find $tmp/cached/cache -name '*.fasl' | wc -l | tr -d ' '"
+
+if [ $guile = yes ]; then
+# a process that spawn starts has our environment, unless it's given one
+check "guile: spawn's environment" "here--" env CLI_TEST_VAR=here $PS --guile -c '(define (run . more) (waitpid (apply spawn "/bin/sh" (quote ("sh" "-c" "printf %s- $CLI_TEST_VAR")) more))) (run) (run #:environment (list))'
+check "guile: the standard ports are files" "(0 1 2 #t)" $PS --guile -c '(write (list (fileno (current-input-port)) (fileno (current-output-port)) (fileno (current-error-port)) (file-port? (current-output-port))))'
+
+# display of a GOOPS instance is display's generic, not write's
+check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
 fi
 
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
