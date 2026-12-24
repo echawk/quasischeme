@@ -36,6 +36,15 @@ layout, so neither a chaperone (CSTRUCT) nor applicable."
   #+sbcl `(sb-kernel:%instancep ,x)
   #-sbcl `(progn ,x t))
 
+(defmacro %plain-rbox-p (x)
+  "Whether X, a variable, is a mutable box and no chaperone: of exactly
+RBOX's layout, neither a CBOX nor an IMMUTABLE-RBOX."
+  #+sbcl
+  `(and (sb-kernel:%instancep ,x)
+	(eq (sb-kernel:%instance-layout ,x)
+	    (load-time-value (sb-kernel:find-layout 'rbox) t)))
+  #-sbcl `(and (rbox-p ,x) (not (cbox-p ,x)) (not (immutable-rbox-p ,x))))
+
 (defparameter *racket-inline-primitives*
   `(("add1" (z) (typecase z (fixnum (+ z 1)) (double-float (+ z 1d0)) (t :call)))
     ("sub1" (z) (typecase z (fixnum (- z 1)) (double-float (- z 1d0)) (t :call)))
@@ -43,6 +52,10 @@ layout, so neither a chaperone (CSTRUCT) nor applicable."
     ("box?" (x) (if (rbox-p x) t qs:false))
     ("unbox" (b) (if (and (rbox-p b) (not (cbox-p b))) (rbox-value b) :call))
     ("unsafe-unbox*" (b) (if (and (rbox-p b) (not (cbox-p b))) (rbox-value b) :call))
+    ,@(loop for name in '("set-box!" "set-box*!" "unsafe-set-box!" "unsafe-set-box*!")
+	    collect `(,name (b x) (if (%plain-rbox-p b)
+				      (progn (setf (rbox-value (%known rbox b)) x) *void*)
+				      :call)))
     ("mpair?" (x) (if (mpair-p x) t qs:false))
     ("mcar" (p) (if (mpair-p p) (mpair-car p) :call))
     ("mcdr" (p) (if (mpair-p p) (mpair-cdr p) :call))

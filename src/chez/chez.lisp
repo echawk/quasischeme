@@ -537,6 +537,19 @@ calls with those are still open-coded."
 				       (qs-r6rs::bool (not (qs-r6rs::rtd-opaque (qs-r6rs::record-rtd x))))
 				       (funcall old x)))))
 			   '(1 1))
+    ;; (current-output-port port) sets it, as any Chez parameter
+    (loop for (name . variable) in '(("current-input-port" . *standard-input*)
+				     ("current-output-port" . *standard-output*)
+				     ("current-error-port" . *error-output*))
+	  do (let ((name name) (variable variable))
+	       (extend-host-procedure name
+				      (lambda (old)
+					(lambda (&optional (port nil port-p))
+					  (cond ((not port-p) (funcall old))
+						((streamp port) (set variable port) qs:unspecific)
+						(t (qs:scheme-error "~A: not a port: ~S" name port))))))
+	       ;; what PARAMETERIZE* knows it by
+	       (push (cons (qsx:host-ref name) variable) *port-parameters*)))
     (extend-host-procedure "call-with-output-file" #'call-with-output)
     (extend-host-procedure "with-output-to-file" #'with-output)
     ;; (rnrs eval)'s eval is psyntax's: with one argument, or the
@@ -704,6 +717,15 @@ its source (src/core.lisp), the file named NAME in its descriptor."
 (defun load-file-at-chez-top-level (path &optional library (name (namestring path)))
   "Load PATH's forms one by one at Chez's top level (see
 EVAL-AT-CHEZ-TOP-LEVEL), annotated with their source in the Chez mode."
+  #+sbcl
+  (let ((mode (ignore-errors (sb-posix:stat-mode (sb-posix:stat (uiop:native-namestring path))))))
+   (when (and mode (not (sb-posix:s-isreg mode)))
+     ;; a pipe is read once, and what follows reads a file more than once
+     (return-from load-file-at-chez-top-level
+       (uiop:with-temporary-file (:stream out :pathname copy)
+	 (with-open-file (in path) (uiop:copy-stream-to-stream in out))
+	 (finish-output out)
+	 (load-file-at-chez-top-level copy library name)))))
   (when (qsx::compiled-file-p path)
     (return-from load-file-at-chez-top-level (qsx::load-compiled-file path)))
   (let ((*include-directory* (make-pathname :name nil :type nil :defaults (pathname path)))

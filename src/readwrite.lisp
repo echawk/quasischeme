@@ -19,13 +19,15 @@
 (defun skip-script-header (stream)
   "Skip a first line #! /... or #!/... -- SRFI 22's script prelude, R6RS's
 script header -- which isn't Scheme.  STREAM, a file stream, is at its
-start."
+start; it may be a pipe, which has no positions."
   (let ((start (file-position stream))
 	(chars (loop repeat 3 collect (read-char stream nil nil))))
     (if (and (eql (first chars) #\#) (eql (second chars) #\!)
 	     (member (third chars) '(#\Space #\/)))
 	(read-line stream nil)
-	(file-position stream start))))
+	(if start
+	    (file-position stream start)
+	    (dolist (c (reverse chars)) (when c (unread-char c stream)))))))
 
 (defun scheme-write-using-commonlisp-printer (obj port)
   (write-internal obj port t))

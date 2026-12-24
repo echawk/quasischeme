@@ -53,14 +53,25 @@ can't write (LilyPond's is its installation's), ~/.cache/."
 ones are pruned."
   (qsx::cache-generation (guile-cache-parent) (qsx::build-signature)))
 
-(defun cache-fasl (file)
+(defvar *load-digest* 0
+  "A digest of the script and the files given to load so far (names and
+dates): the code of the next one can depend on macros they define.")
+
+(defun cache-fasl (file &optional kind)
+  "The fasl of FILE, KIND being *CACHEABLE-LOAD*.  A file given to load is
+compiled for the module it is loaded into, after the files loaded before."
   (let ((true (probe-file file)))
     (and true
-	 (merge-pathnames
-	  (format nil "~36R.fasl"
-		  (qsx::fnv-1a (format nil "~A ~A ~A ~A" (namestring true) (file-write-date true)
-				       (qsx::build-signature) qsx::*full-continuations*)))
-	  (guile-cache-directory)))))
+	 (let* ((name (namestring true)) (date (file-write-date true))
+		(key (qsx::fnv-1a (format nil "~A ~A ~A ~A~@[ ~A~]" name date
+					  (qsx::build-signature) qsx::*full-continuations*
+					  (and (eq kind :load)
+					       (format nil "~D ~S" *load-digest*
+						       (and (module-p* *current-module*)
+							    (mapcar #'princ-to-string (module-slot *current-module* +module-name+)))))))))
+	   (when (member kind '(:load :script))
+	     (setq *load-digest* (qsx::fnv-1a (format nil "~D ~A ~A" *load-digest* name date))))
+	   (merge-pathnames (format nil "~36R.fasl" key) (guile-cache-directory))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Load forms for the literals of compiled code
@@ -144,7 +155,17 @@ ones are pruned."
   (dir nil)				; the chunks' directory, made at the first
   (fasls '())				; the chunks, newest first
   (count 0)
+  (last-form nil)			; is the form being evaluated the file's last?
+  (complete nil)			; the last form has its chunk
   (failed nil))				; NIL, or why the file can't be cached
+
+(defun note-last-form (cache last-p)
+  "The form of CACHE's file that is evaluated next is its last, or not."
+  (setf (incremental-cache-last-form cache) last-p))
+
+(defun cache-complete-p (cache)
+  "Has every form of the file its chunk, whether or not they all returned?"
+  (incremental-cache-complete cache))
 
 (defun chunk-directory (cache)
   (or (incremental-cache-dir cache)
@@ -210,6 +231,7 @@ being its INCREMENTAL-CACHE: from a chunk fasl, unless it can't be."
 	(progn (setf (incremental-cache-failed kept) t)
 	       (eval-translated forms))
 	(progn (push fasl (incremental-cache-fasls kept))
+	       (when (incremental-cache-last-form kept) (setf (incremental-cache-complete kept) t))
 	       (let ((*chunk-values* (list *unspecified*)))
 		 (handler-bind ((warning #'muffle-warning))
 		   (load fasl))
@@ -301,11 +323,10 @@ hours)."
 	  (values output warnings-p failure-p)
 	  (let ((qsx::*compact-frames* t)) (try))))))
 
-(defun load-cached (filename)
-  "Load FILENAME's fasl if there is one: true if so."
-  (let ((fasl (cache-fasl filename)))
-    (when (and fasl (probe-file fasl))
-      (when *trace-cache* (format *trace-output* "~&;; from the cache ~A~%" filename))
-      (handler-bind ((warning #'muffle-warning))
-	(load fasl))
-      t)))
+(defun load-cached (filename fasl)
+  "Load FILENAME's FASL if it is there: true if so."
+  (when (probe-file fasl)
+    (when *trace-cache* (format *trace-output* "~&;; from the cache ~A~%" filename))
+    (handler-bind ((warning #'muffle-warning))
+      (load fasl))
+    t))

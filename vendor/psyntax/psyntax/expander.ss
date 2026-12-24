@@ -893,8 +893,11 @@
 
   (define parse-define-syntax
     (lambda (x)
-      ;;; FIXME: (define-syntax (f stx) ---) is not supported yet
+      ;;; QUASISCHEME: (define-syntax (id x) b b* ...), as Chez Scheme
+      ;;; allows, is (define-syntax id (lambda (x) b b* ...)).
       (syntax-match x ()
+        ((_ (id v) b b* ...) (and (id? id) (id? v))
+         (values id (cons* (bless 'lambda) (list v) b b*)))
         ((_ id val) (id? id) (values id val)))))
 
   ;;; scheme-stx takes a symbol and if it's in the 
@@ -3263,47 +3266,62 @@
         loc)))
   
   (define chi-top-set!
-    (lambda (e)
+    (lambda (e r mr)
       (syntax-match e ()
         ((_ id rhs) (id? id)
          (let ((loc (gen-global-var-binding id e)))
-           (let ((rhs (chi-expr rhs '() '())))
+           (let ((rhs (chi-expr rhs r mr)))
              (values loc rhs)))))))
   
   (define chi-top*
-    (lambda (e* init*)
+    ;; QUASISCHEME: R and MR hold the macros of let-syntax forms around E*
+    (lambda (e* init* r mr)
       (cond
         ((null? e*) init*)
         (else
          (let ((e (car e*)))
-           (let-values (((type value kwd) (syntax-type e '())))
+           (let-values (((type value kwd) (syntax-type e r)))
              (case type
                ((define)
                 (let-values (((id rhs) (parse-define e)))
                   (let ((loc (gen-global-var-binding id e)))
-                    (let ((rhs (chi-rhs rhs '() '())))
-                      (chi-top* (cdr e*) (cons (cons loc rhs) init*))))))
+                    (let ((rhs (chi-rhs rhs r mr)))
+                      (chi-top* (cdr e*) (cons (cons loc rhs) init*) r mr)))))
                ((set!)
-                (let-values (((loc rhs) (chi-top-set! e)))
-                  (chi-top* (cdr e*) (cons (cons loc rhs) init*))))
+                (let-values (((loc rhs) (chi-top-set! e r mr)))
+                  (chi-top* (cdr e*) (cons (cons loc rhs) init*) r mr)))
                ((define-syntax)
                 (let-values (((id rhs) (parse-define-syntax e)))
                   (let ((loc (gen-global-macro-binding id e)))
-                    (let ((expanded-rhs (expand-transformer rhs '())))
+                    (let ((expanded-rhs (expand-transformer rhs mr)))
                       (let ((b (make-eval-transformer expanded-rhs)))
                         (set-global-macro-binding! (id->sym id) loc b)
-                        (chi-top* (cdr e*) init*))))))
+                        (chi-top* (cdr e*) init* r mr))))))
                ;; QUASISCHEME: was "not supported yet at top level".  The
-               ;; REPL top level has no lexical environment to extend, so
-               ;; this expands it as an expression (CHI-EXPR handles
-               ;; let-syntax): everything but definitions in its body.
+               ;; body is spliced (R6RS 11.18), its definitions global
                ((let-syntax letrec-syntax)
-                (chi-top* (cdr e*)
-                   (cons (cons #f (chi-expr e '() '())) init*)))
+                (syntax-match e ()
+                  ((_ ((xlhs* xrhs*) ...) xbody* ...)
+                   (begin
+                     (unless (valid-bound-ids? xlhs*)
+                       (stx-error e "invalid identifiers"))
+                     (let* ((xlab* (map gen-label xlhs*))
+                            (xrib (make-full-rib xlhs* xlab*))
+                            (xb* (map (lambda (x)
+                                       (make-eval-transformer
+                                         (expand-transformer
+                                           (if (eq? type 'let-syntax) x (add-subst xrib x))
+                                           mr)))
+                                     xrhs*))
+                            (xr (map cons xlab* xb*)))
+                       (chi-top* (cdr e*)
+                         (chi-top* (map (lambda (x) (add-subst xrib x)) xbody*)
+                                   init* (append xr r) (append xr mr))
+                         r mr))))))
                ((begin)
                 (syntax-match e ()
                   ((_ x* ...)
-                   (chi-top* (append x* (cdr e*)) init*))))
+                   (chi-top* (append x* (cdr e*)) init* r mr))))
                ;; QUASISCHEME: (import <import set> ...) at the REPL adds
                ;; the bindings to the interaction library, shadowing
                ;; earlier ones (R7RS 5.2).  (The original only had the
@@ -3318,7 +3336,7 @@
                                 ((and (symbol? spec) (assq spec (top-level-modules))) => cdr)
                                 (else spec)))
                             (stx->datum imp*)))
-                     (chi-top* (cdr e*) init*)))))
+                     (chi-top* (cdr e*) init* r mr)))))
                ;; QUASISCHEME: (define-property id key expr) at top level:
                ;; ID's name in the interaction library gets a new label,
                ;; bound as the old one is, with the property
@@ -3330,13 +3348,13 @@
                      (unless old (stx-error id "unbound identifier"))
                      (unless lib (stx-error e "invalid context for definition"))
                      (let ((b (label->binding old '()))
-                           (value (eval-core (expanded->core (expand-transformer expr '()))))
+                           (value (eval-core (expanded->core (expand-transformer expr mr))))
                            (new (gen-label id)))
                        (hashtable-set! property-table new
                          (cons old (list (cons key-label value))))
                        (extend-library-subst! lib (id->sym id) new)
                        (extend-library-env! lib new b)
-                       (chi-top* (cdr e*) init*))))))
+                       (chi-top* (cdr e*) init* r mr))))))
                ;; QUASISCHEME: Chez's (alias new old) at top level: NEW's
                ;; name in the interaction library is OLD's label
                ((alias)
@@ -3345,16 +3363,16 @@
                    (let ((label (id->label old)) (lib (interaction-library)))
                      (unless (and label lib) (stx-error e "invalid alias"))
                      (extend-library-subst! lib (id->sym new) label)
-                     (chi-top* (cdr e*) init*)))))
+                     (chi-top* (cdr e*) init* r mr)))))
                ;; QUASISCHEME: Chez's module at top level (chi-top-module)
                ((module)
                 (chi-top-module e)
-                (chi-top* (cdr e*) init*))
+                (chi-top* (cdr e*) init* r mr))
                ;; QUASISCHEME: Chez's library as a top-level form, so
                ;; that a macro can produce one (top-level-library-expander)
                ((library)
                 (top-level-library-expander e)
-                (chi-top* (cdr e*) init*))
+                (chi-top* (cdr e*) init* r mr))
                ;; QUASISCHEME: Chez's (meta define id expr) at top level:
                ;; evaluated now, and an ordinary global besides
                ((meta)
@@ -3363,18 +3381,19 @@
                    (let-values (((id rhs) (parse-define def)))
                      (let ((loc (gen-global-var-binding id e)))
                        (set-symbol-value! loc
-                         (eval-core (expanded->core (chi-rhs rhs '() '()))))
-                       (chi-top* (cdr e*) init*))))))
+                         (eval-core (expanded->core (chi-rhs rhs r mr))))
+                       (chi-top* (cdr e*) init* r mr))))))
                ((global-macro global-macro!)
-                (chi-top* (cons (chi-global-macro value e '()) (cdr e*)) init*))
+                (chi-top* (cons (chi-global-macro value e r) (cdr e*)) init* r mr))
                ((local-macro local-macro!)
-                (chi-top* (cons (chi-local-macro value e '()) (cdr e*)) init*))
+                (chi-top* (cons (chi-local-macro value e r) (cdr e*)) init* r mr))
                ((macro macro!)
-                (chi-top* (cons (chi-macro value e '()) (cdr e*)) init*))
+                (chi-top* (cons (chi-macro value e r) (cdr e*)) init* r mr))
                (else
                 (chi-top* (cdr e*)
-                   (cons (cons #f (chi-expr e '() '()))
-                      init*))))))))))
+                   (cons (cons #f (chi-expr e r mr))
+                      init*)
+                   r mr)))))))))
   
 ;;; QUASISCHEME: the bindings of import specs IMP* added to the
   ;;; interaction library, shadowing earlier ones.
@@ -4284,7 +4303,7 @@
                           (vis-collector (make-collector))
                           (interaction-library
                            (find-library-by-name (interaction-library-name))))
-             (chi-top* (list (mkstx x top-mark* '())) '()))))
+             (chi-top* (list (mkstx x top-mark* '())) '() '() '()))))
       (let ((forms (map (lambda (b)
                           (let ((e (expanded->core (cdr b))))
                             (if (car b) (list 'define (car b) e) e)))
@@ -4310,7 +4329,7 @@
                               (vis-collector vtc)
                               (interaction-library
                                (find-library-by-name (interaction-library-name))))
-                 (chi-top* (list (mkstx x top-mark* '())) '()))))
+                 (chi-top* (list (mkstx x top-mark* '())) '() '() '()))))
           (for-each invoke-library (rtc))
           (unless (null? init*)
             (for-each eval-binding (reverse (cdr init*)))

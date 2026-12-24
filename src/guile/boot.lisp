@@ -630,7 +630,16 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
   (let ((v (obarray-variable (ssym "%load-path"))))
     (if v (gvariable-value v) '())))
 
-(defun search-load-path (filename &optional (extensions '("" ".scm")))
+(defun load-extensions (filename)
+  "What to try after FILENAME: %load-extensions, which -x adds to, or
+nothing if it ends in one of them."
+  (let* ((v (obarray-variable (ssym "%load-extensions")))
+	 (extensions (or (and v (remove-if-not #'stringp (gvariable-value v))) '(".scm" ""))))
+    (if (some (lambda (e) (and (plusp (length e)) (uiop:string-suffix-p filename e))) extensions)
+	'("")
+	extensions)))
+
+(defun search-load-path (filename &optional (extensions (load-extensions filename)))
   (let ((name (uiop:parse-native-namestring filename)))
     (if (uiop:absolute-pathname-p name)
         (and (probe-file name) name)
@@ -648,8 +657,14 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
 (defvar *cache-ready* nil "Set once Guile has booted (cache.lisp).")
 (defvar *cacheable-load* nil
   "True in PRIMITIVE-LOAD of a module from the load path, or of the script
-LOAD-FILE runs, which are cached (as guile auto-compiles them); a file
-loaded otherwise (load) is evaluated as read, as Guile's evaluator does.")
+LOAD-FILE runs, or of a file given to load, which are cached (as guile
+auto-compiles them); one given to primitive-load is evaluated as read, as
+Guile's evaluator does.  :SCRIPT or :LOAD for the latter two.")
+(defvar *auto-compile* nil
+  "Is a file given to load compiled into the cache?  The command line says
+so, unless --no-auto-compile or GUILE_AUTO_COMPILE=0 does otherwise.")
+(defvar *vicinity-load* nil
+  ":LOAD in load-in-vicinity (load), till it calls primitive-load.")
 
 (defun top-level-form-start (text i)
   "The index in TEXT, from I, past whitespace and line comments."
@@ -708,6 +723,8 @@ primitive-load, written in Scheme, does)."
 	     (when *trace-loads*
 	       (let ((text (with-output-to-string (s) (guile-write form s))))
 		 (format *trace-output* "~&;;   ~A~%" (subseq text 0 (min 100 (length text))))))
+	     (when kept
+	       (note-last-form kept (= (top-level-form-start text (file-position stream)) (length text))))
 	     (setq value
 		   (let ((frame (vector :resume nil 'continue-load filename text (file-position stream)
 					start line line-start)))
@@ -789,7 +806,10 @@ continuation captured in it)."
 otherwise form by form, each compiled into the cache as it runs."
   (when *trace-loads* (format *trace-output* "~&;; loading ~A~%" filename))
   (let* ((*interpret-eval* nil)		; compiled, even from an eval
-	 (cacheable (and *cacheable-load* (guile-cache-p)))
+	 (fasl (and *cacheable-load* (guile-cache-p)
+		    ;; a reader of the program's own isn't in the key
+		    (not (functionp (fluid-value *current-reader*)))
+		    (cache-fasl filename *cacheable-load*)))
 	 (value *unspecified*)		; the last form's, as Guile's primitive-load returns
 	 (*cacheable-load* nil)
 	 (*current-load-file* filename)
@@ -797,9 +817,9 @@ otherwise form by form, each compiled into the cache as it runs."
 	 (*curly-infix* nil)
 	 (*bracket-lists* nil))
     (prog1
-     (if (and cacheable (load-cached filename))
+     (if (and fasl (load-cached filename fasl))
       *unspecified*
-      (let ((kept (and cacheable (make-incremental-cache filename)))
+      (let ((kept (and fasl (make-incremental-cache filename)))
 	    (done nil))
 	(unwind-protect
 	     (progn
@@ -810,9 +830,10 @@ otherwise form by form, each compiled into the cache as it runs."
 			       (subseq s 0 (read-sequence s in)))))
 		   (setq value (load-forms filename text 0 0 0 0 kept *unspecified*))))
 	       (setq done t))
-	  ;; the chunks: the file's fasl if it loaded, gone either way
+	  ;; the chunks: the file's fasl if it loaded, gone either way.  A
+	  ;; script that ends in (exit) never does, but is all there.
 	  (when kept
-	    (finish-incremental-cache kept (and done (cache-fasl filename)))))
+	    (finish-incremental-cache kept (and (or done (cache-complete-p kept)) fasl))))
 	value))
       ;; its gensyms and the like are garbage now, unless kept
       (qs::maybe-sweep-symbols))))
@@ -1174,7 +1195,9 @@ not with Guile's behaviour.")
 			     (eval-tree-il tree))))
     (def "eval" (lambda (x module) (call-with-interpreted-eval (lambda () (guile-eval x module)))))
     (def "primitive-load"
-         (lambda (name) (primitive-load (namestring (uiop:parse-native-namestring name)))))
+         (lambda (name)
+	   (let ((*cacheable-load* (and *auto-compile* *vicinity-load*)) (*vicinity-load* nil))
+	     (primitive-load (namestring (uiop:parse-native-namestring name))))))
     (def "primitive-load-path" #'primitive-load-path)
     (def "%search-load-path"
          (lambda (name)
@@ -1185,7 +1208,7 @@ not with Guile's behaviour.")
     (def "write" (lambda (x &optional (port *standard-output*)) (guile-write x port) *unspecified*))
     (def "display" (lambda (x &optional (port *standard-output*)) (guile-display x port) *unspecified*))
     (def "simple-format" #'simple-format)
-    (def "format" #'simple-format)
+    (def "format" #'root-format)
     (def "gensym" (gethash "gensym" *guile-primitives*))
     (def "memoize-expression" (lambda (x) x))
     ;; until boot-9 defines its own, for errors while booting
@@ -1215,31 +1238,85 @@ struct dirent layout by it)."
 		((uiop:os-windows-p) "w64-mingw32")
 		(t "unknown-unknown"))))
 
-(defun simple-format (destination message &rest args)
-  "Guile's simple-format: ~A and ~S (and ~%, ~~)."
+(defun simple-format-string (message args unsupported)
+  "MESSAGE with ARGS for its ~A and ~S (and ~%, ~~), as Guile's
+simple-format makes it; any other directive calls UNSUPPORTED with its
+character."
   (let ((out (make-string-output-stream)))
-    (loop with i = 0
-	  while (< i (length message))
-	  do (let ((c (char message i)))
-	       (if (and (char= c #\~) (< (1+ i) (length message)))
-		   (let ((d (char message (1+ i))))
-		     (case (char-downcase d)
-		       (#\a (guile-display (pop args) out))
-		       (#\s (guile-write (pop args) out))
-		       (#\% (terpri out))
-		       (#\~ (write-char #\~ out))
-		       (t (write-char c out) (write-char d out)))
-		     (incf i 2))
-		   (progn (write-char c out) (incf i)))))
-    (let ((string (get-output-stream-string out)))
-      (cond ((eq destination qs:false) string)
-	    ((eq destination qs:true) (write-string string *standard-output*) *unspecified*)
-	    (t (write-string string destination) *unspecified*)))))
+    (flet ((next-argument (directive)
+	     (if args
+		 (pop args)
+		 (guile-error (ssym "misc-error") "simple-format" "FORMAT: Missing argument for ~~~A"
+			      (list directive)))))
+      (loop with i = 0
+	    while (< i (length message))
+	    do (let ((c (char message i)))
+		 (if (and (char= c #\~) (< (1+ i) (length message)))
+		     (let ((d (char message (1+ i))))
+		       (case (char-downcase d)
+			 (#\a (guile-display (next-argument d) out))
+			 (#\s (guile-write (next-argument d) out))
+			 (#\% (terpri out))
+			 (#\~ (write-char #\~ out))
+			 (t (funcall unsupported d)))
+		       (incf i 2))
+		     (progn (write-char c out) (incf i)))))
+      (when args
+	(guile-error (ssym "misc-error") "simple-format" "FORMAT: ~A superfluous arguments"
+		     (list (length args)))))
+    (get-output-stream-string out)))
+
+(defun formatted (destination string)
+  (cond ((eq destination qs:false) string)
+	((eq destination qs:true) (write-string string *standard-output*) *unspecified*)
+	(t (write-string string destination) *unspecified*)))
+
+(defun simple-format (destination message &rest args)
+  "Guile's simple-format."
+  (formatted destination
+	     (simple-format-string message args
+				   (lambda (directive)
+				     (guile-error (ssym "misc-error") "simple-format"
+						  "FORMAT: Unsupported format option ~~~A - use (ice-9 format) instead"
+						  (list directive))))))
+
+(defun error-message-string (message args)
+  "An error's MESSAGE with its ARGS, whatever they are."
+  (let ((directives (loop for i from 0 below (1- (length message))
+			  when (char= (char message i) #\~)
+			    count (find (char message (incf i)) "asAS"))))
+    (simple-format-string message
+			  (loop repeat directives collect (if args (pop args) qs:false))
+			  #'identity)))
+
+(defvar *full-format* nil "(ice-9 format)'s format, once that module is loaded.")
+
+(defun root-format (destination message &rest args)
+  "The root module's format: simple-format, till (ice-9 format) is loaded
+and makes itself that, as a side effect that modules rely on.  The binary
+has loaded it, but it is slow, so it gets only what simple-format can't do."
+  (let ((string (block simple
+		  (simple-format-string message (if *full-format* (copy-list args) args)
+					(lambda (directive)
+					  (if *full-format*
+					      (return-from simple nil)
+					      (apply #'simple-format qs:false message (list directive))))))))
+    (if string
+	(formatted destination string)
+	(apply *full-format* destination message args))))
 
 ;;; ------------------------------------------------------------------
 ;;; Boot
 
 (defvar *booted* nil)
+
+(defun install-load ()
+  "Guile's load is boot-9's load-in-vicinity, which compiles the file and
+keeps its .go; here its call of primitive-load does (*VICINITY-LOAD*)."
+  (let ((load-in-vicinity (root-value "load-in-vicinity")))
+    (obarray-define (ssym "load-in-vicinity")
+		    (lambda (&rest args)
+		      (let ((*vicinity-load* :load)) (apply load-in-vicinity args))))))
 
 (defun boot (&key (verbose nil))
   "Load Guile's boot-9.scm, once."
@@ -1257,6 +1334,7 @@ struct dirent layout by it)."
 	(primitive-load-path "ice-9/boot-9"))
       ;; what loads from here on is cached (cache.lisp)
       (setq *cache-ready* t)
+      (install-load)
       ;; the modules (cl PACKAGE) (interop.lisp)
       (funcall 'install-cl-modules)
       (when verbose
@@ -1292,7 +1370,7 @@ boot); the last form's values."
   "Load the Guile source file PATH at the current top level."
   (boot)
   ;; compiled into the cache, as guile auto-compiles the script it's given
-  (let ((*cacheable-load* t))
+  (let ((*cacheable-load* :script))
     (call-with-guile-catch (lambda () (primitive-load (namestring (merge-pathnames path)))))))
 
 (defvar *quit-code* nil)

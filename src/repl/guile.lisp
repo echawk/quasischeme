@@ -172,10 +172,10 @@ form imports are there for the rest): the reader hook, ,mode, and the completer.
     (setq *guile-completer* (qsg:eval-string *guile-setup*)
 	  *guile-hooks-installed* t)
     ;; the REPL's modules load (ice-9 format), which makes itself the root
-    ;; module's format: a program's format is simple-format, as in Guile
-    ;; without the REPL (ice-9 format's took 90,000 instructions for
-    ;; (format #f "~a" n)); a module that uses (ice-9 format) has its own
-    (qsg:eval-string "(module-set! the-root-module 'format simple-format)")))
+    ;; module's format: root-format is as good, and quick (ice-9 format's
+    ;; took 90,000 instructions for (format #f "~a" n))
+    (setq qsg::*full-format* (qsg:eval-string "(@ (ice-9 format) format)"))
+    (funcall (qsg:eval-string "(lambda (f) (module-set! the-root-module 'format f))") #'qsg::root-format)))
 
 (defun guile-completions (prefix)
   (let ((names (ignore-errors (funcall *guile-completer* prefix))))

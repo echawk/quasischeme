@@ -1447,12 +1447,23 @@ identity; or NIL."
 	(t (arg-error who "(or/c path? string-no-nuls? bytes-no-nuls?)" x))))
 
 (defun subprocess-stream-arg (who x direction)
-  "The Lisp stream (or T) to hand run-program for the port X (a file-stream port), or :stream if X is #f."
+  "What to hand run-program for the port X, a file-stream port or #f: a
+Lisp stream on its file, T (the process inherits it) for one of the host's
+own, stdin, stdout or stderr, or :STREAM, a new pipe, for #f."
   (cond ((not (truthy x)) :stream)
-	((and (routport-p x) (eq (routport-kind x) :file)) (file-outport-stream x))
-	((and (rinport-p x) (eq (rinport-kind x) :host)) t)
-	((and (eq direction :output) (not (routport-p x)) (not (rinport-p x))) t)
-	(t (racket-error who "contract violation~%  expected: (or/c (and/c output-port? file-stream-port?) #f)~%  given: ~A" (written x)))))
+	((and (eq direction :output) (routport-p x) (eq (routport-kind x) :file)) (file-outport-stream x))
+	((and (eq direction :input) (rinport-p x) (rpath-p (rinport-name x)))
+	 ;; a file's port holds its bytes: the process reads on in the file
+	 (let ((stream (open (uiop:parse-native-namestring (rpath-string (rinport-name x)))
+			     :element-type '(unsigned-byte 8))))
+	   (file-position stream (+ (rinport-base x) (rinport-pos x)))
+	   stream))
+	((or (gethash x *console-ports*)
+	     (and (rinport-p x) (eq (rinport-kind x) :host))
+	     (and (streamp x) (if (eq direction :input) (input-stream-p x) (output-stream-p x))))
+	 t)
+	(t (racket-error who "contract violation~%  expected: (or/c (and/c ~A? file-stream-port?) #f)~%  given: ~A"
+			 (if (eq direction :input) "input-port" "output-port") (written x)))))
 
 (defnative "subprocess" (stdout stdin stderr &rest more) ()
   ;; an optional group argument, #f or 'new, comes before the command
@@ -1476,18 +1487,22 @@ identity; or NIL."
 						(and (plusp (length d)) d)))
 	     (error (e)
 	       (racket-error "subprocess" "process creation failed~%  system error: ~A" e)))))
+    (when (and (streamp in-s) (rinport-p stdin)) (close in-s))
     (let ((s (make-subprocess* process cmd)))
       (values s
-	      (and (eq out-s :stream)
-		   (let ((stream (sb-ext:process-output process)))
-		     (new-lazy-inport (rsym "subprocess") :host
-				      (fd-filler (sb-sys:fd-stream-fd stream) stream))))
-	      (and (eq in-s :stream)
-		   (make-file-outport cmd (sb-sys:fd-stream-fd (sb-ext:process-input process))))
-	      (and (eq err-s :stream)
-		   (let ((stream (sb-ext:process-error process)))
-		     (new-lazy-inport (rsym "subprocess") :host
-				      (fd-filler (sb-sys:fd-stream-fd stream) stream))))))))
+	      (if (eq out-s :stream)
+		  (let ((stream (sb-ext:process-output process)))
+		    (new-lazy-inport (rsym "subprocess") :host
+				     (fd-filler (sb-sys:fd-stream-fd stream) stream)))
+		  qs:false)
+	      (if (eq in-s :stream)
+		  (make-file-outport cmd (sb-sys:fd-stream-fd (sb-ext:process-input process)))
+		  qs:false)
+	      (if (eq err-s :stream)
+		  (let ((stream (sb-ext:process-error process)))
+		    (new-lazy-inport (rsym "subprocess") :host
+				     (fd-filler (sb-sys:fd-stream-fd stream) stream)))
+		  qs:false)))))
 
 (defnative "subprocess?" (x) (:leaf t) (bool (subprocess-p x)))
 (defnative "subprocess-pid" (s) (:leaf t)
