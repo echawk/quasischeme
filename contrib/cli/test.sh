@@ -422,6 +422,7 @@ echo '(system "echo $CLI_TEST_VAR") (let ([p (process "echo $CLI_TEST_VAR")]) (d
 check "chez: system's environment" "here
 here" env CLI_TEST_VAR=here $PS --chez --script $tmp/env.ss
 
+if [ $guile = yes ]; then
 # in code compiled with GOOPS loaded, arithmetic is in line and still finds
 # methods added to it, before and after; a literal bytevector is read-only
 cat > $tmp/goops.scm <<'EOF'
@@ -449,6 +450,7 @@ check "guile: arithmetic with GOOPS" "(4 4.5 2305843009213693953 wrong-type-arg 
 (one 1)(two 1 2)" $PS --guile $tmp/goops.scm
 
 check "guile: load-extension of a missing file" "misc-error" $PS --guile -c '(display (catch #t (lambda () (load-extension "no-such-library" "init")) (lambda (key . rest) key)))'
+fi
 
 # #:name is a gensym in Chez, not a Lisp keyword
 check "chez: #:name" "(#t #t #f)" $PS --chez --script /dev/stdin <<'EOF'
@@ -483,8 +485,10 @@ EOF
 echo '(import (rnrs) (uns one)) (display (length (f 1)))' > $tmp/cached/one.sps
 check "a quoted unspecified value in a cached library" "2 1" sh -c "QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/cached/cache; export QUASISCHEME_LIBRARY_CACHE_DIRECTORY; printf '%s ' \$($PS --chez --libdirs $tmp/cached --program $tmp/cached/one.sps); find $tmp/cached/cache -name '*.fasl' | wc -l | tr -d ' '"
 
+if [ $guile = yes ]; then
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
+fi
 
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it
