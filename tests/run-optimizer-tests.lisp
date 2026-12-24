@@ -592,6 +592,11 @@ expressions are made twice (T: some)."
 				   (first test)))
 		(second test))))
 
+;;; every mode's primitives are the optimizer's to know (QSM-0.48)
+(check "R6RS's primitives known" (every (lambda (name) (qsx::primitive-symbol-p (s name))) '("fl*" "fx+" "f64vector-ref" "bitwise-and" "car")))
+(progn (qsx::type-primitive-as "%test-less" "<")
+       (check "a mode's own primitives known" (let ((qsx::*vi* (make-hash-table))) (equal (qsx::typed-name (list (s "%test-less") 1 2)) "<"))))
+
 ;;; what integers can be (QSM-0.47): each result and each comparison of
 ;;; numbers at the ends of the ranges is within what's worked out
 (let* ((most most-positive-fixnum) (limit qsx::+index-limit+)

@@ -17,3 +17,17 @@ those too.
 
 The table has them now. It's made again when a mode has added primitives
 since.
+
+Guile mode's own subtraction and comparisons were missing from it as well, so
+what QSM-0.46 says of them (`type-primitive-as`) did nothing yet. In one
+process, seconds before and after:
+
+| | before | after |
+|---|---:|---:|
+| `sumfp` | 0.39 | 0.08 |
+| `fft` | 0.14 | 0.08 |
+| `triangl` | 0.52 | 0.30 |
+| `conform` | 1.48 | 0.87 |
+| `nucleic` | 0.89 | 0.55 |
+| `scheme` | 0.90 | 0.57 |
+| `simplex` | 0.74 | 0.64 |
