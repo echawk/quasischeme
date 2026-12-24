@@ -1679,14 +1679,13 @@ and a count."
       (iterator (mark-frames (marks-of set "continuation-marks->iterator"))))))
 (setq qsx::*continuation-hook*
       ;; a call/cc in tail position of a mark's body (in its frame) has the
-      ;; continuation of the whole: without that frame's marks
+      ;; continuation of the whole: without that frame's marks.  Most have
+      ;; none, and need no place in the table (which takes a lock).
       (lambda (k frame)
-	(when qs:*chez-reader*
-	  (setf (gethash k *continuation-marks*)
-		(let ((top (car *marks*)))
-		  (if (and top (= frame (car top)))
-		      (remove frame *marks* :key #'car)
-		      *marks*))))))
+	(when (and qs:*chez-reader* *marks*)
+	  (let* ((top (car *marks*))
+		 (marks (if (= frame (car top)) (remove frame *marks* :key #'car) *marks*)))
+	    (when marks (setf (gethash k *continuation-marks*) marks))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Engines
