@@ -155,7 +155,7 @@
 
 (define (pretty-print x . port)
   (let ((p (if (pair? port) (car port) (current-output-port))))
-    (write x p)
+    (%chez:pretty-write x p)	; quoted forms as 'x
     (newline p)))
 
 (define-syntax fluid-let

@@ -785,6 +785,9 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
 (defvar *scheme-read*)
 (defvar *scheme-write*)
 (defvar *scheme-display*)
+(defvar *abbreviate-quotes* nil
+  "Whether Chez mode's write gives (quote a) as 'a, as Chez's pretty-print
+does (and display always).")
 (defvar *scheme-write-shared*)
 (defvar *scheme-write-simple*)
 

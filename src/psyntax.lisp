@@ -156,7 +156,8 @@ as long as the process runs, as no package lets go of a symbol."
     (qs:true? (or (and (qs:numeric-vector-tag x) t) (qs:keyword-object-p x)
 		  (typep x 'qs-r6rs::record) (eq x qs:eof-object))))
   (defhost "pretty-print" (x &optional (port *standard-output*))
-    (funcall qs:*scheme-write* x port) (terpri port) qs:unspecific))
+    (let ((qs::*abbreviate-quotes* t)) (funcall qs:*scheme-write* x port))
+    (terpri port) qs:unspecific))
 
 (defparameter *closed-primitives* '("assv" "for-each")
   "Primitives whose host binding is one of the translator's integrated

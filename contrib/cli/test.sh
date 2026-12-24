@@ -517,6 +517,16 @@ check "chez: records written and read" "(1 #t #t)
 (write (make-po 1))
 EOF
 
+check "chez: quoted forms, displayed and written" "'a | (quote a)
+\`(a ,b ,@c) | (quasiquote (a (unquote b) (unquote-splicing c)))
+#'a | (syntax a)
+(quote a b) | (quote a b)
+(1 #('b)) | (1 #((quote b)))
+'(3 . 4)" $PS --chez --script /dev/stdin <<'EOF'
+(for-each (lambda (x) (printf "~a | ~s\n" x x)) (list ''a '`(a ,b ,@c) '#'a '(quote a b) '(1 #('b))))
+(pretty-print ''(3 . 4))
+EOF
+
 check "chez: number->string of flonums" '("1000000000.0" "1e10" "1e-7" "-1.5" "+nan.0" "1.5+2.0i")' $PS --chez --script /dev/stdin <<'EOF'
 (write (map number->string (list 1e9 1e10 1e-7 -1.5 +nan.0 1.5+2.0i)))
 EOF

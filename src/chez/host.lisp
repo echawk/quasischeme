@@ -2471,6 +2471,15 @@ as part of it are \\x<hex>;."
 
 ;;; The writer
 
+(defun quote-prefix (x)
+  "What Chez's display and pretty-print write for the car of X, a list of
+two such as (quote a), or NIL."
+  (when (and (symbolp (car x)) (consp (cdr x)) (null (cddr x)))
+    (cdr (assoc (qs:scheme-symbol-name (car x))
+		'(("quote" . "'") ("quasiquote" . "`") ("unquote" . ",") ("unquote-splicing" . ",@")
+		  ("syntax" . "#'") ("quasisyntax" . "#`") ("unsyntax" . "#,") ("unsyntax-splicing" . "#,@"))
+		:test #'string=))))
+
 (defun chez-write-datum (obj stream display old)
   "OBJ on STREAM as Chez's write (DISPLAY: display) does; OLD, the host's
 writer of that kind, for what this doesn't know."
@@ -2508,8 +2517,11 @@ writer of that kind, for what this doesn't know."
 			  (when (cp-vector-length cp) (format stream "~D" (length x)))
 			  (out tag) (out "(")
 			  (sequence-body x n depth)))))
-	     (pr-list (x depth)
+	     (pr-list (x depth &aux (prefix (and (or display qs::*abbreviate-quotes*)
+						 (not (labelled-p (cdr x)))
+						 (quote-prefix x))))
 	       (cond ((and level (> depth level)) (out "(...)"))
+		     (prefix (out prefix) (pr (cadr x) (1+ depth)))
 		     (t (out "(")
 			(let ((count 0) (tail x))
 			  (loop
@@ -2556,6 +2568,10 @@ writer of that kind, for what this doesn't know."
 			(if name (format stream "#<procedure ~A>" name) (out "#<procedure>"))))
 		     (t (funcall old x stream)))))
       (pr obj 1)))
+  qs:unspecific)
+
+(defprim "chez:pretty-write" (x port)
+  (let ((qs::*abbreviate-quotes* t)) (funcall qs:*scheme-write* x port))
   qs:unspecific)
 
 (defvar *chez-writers-installed* nil)
