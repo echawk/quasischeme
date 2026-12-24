@@ -457,18 +457,24 @@ classes among them, are printed with it.")
 global's one load, not a special variable's lookup.")
 
 (defvar *procedure-epoch* 0
-  "Counts the assignments of top-level variables that held or now hold a
-procedure: what GVARIABLE-SAFE-P (src/guile/compile.lisp) found of a
-variable stands while this hasn't changed.")
+  "Counts the changes of top-level variables that held or now hold a
+procedure and were asked about it (GVARIABLE-ASKED): what
+GVARIABLE-SAFE-P (src/guile/compile.lisp) found of a variable stands while
+this hasn't changed.")
 (declaim (type fixnum *procedure-epoch*))
 
 (defstruct (gvariable (:constructor make-gvariable (&optional (%value +unbound+))) (:copier nil))
   %value
+  ;; true once something was found of the value, which other findings may
+  ;; rest on
+  (asked nil)
   ;; whether the value is a procedure that can't capture a continuation,
   ;; as found for SAFE-FOR in SAFE-EPOCH (GVARIABLE-SAFE-P)
   (safe-for +unbound+)
   (safe-epoch -1 :type fixnum)
   (safe nil)
+  ;; true if it stands whatever other variables hold
+  (safe-alone nil)
   ;; what a call that finds it safe calls: its F, if it's a guarded W
   ;; (QSX::*FRAMELESS-ENTRIES*), else the procedure
   (safe-f nil)
@@ -492,7 +498,11 @@ variable stands while this hasn't changed.")
 (declaim (inline gvariable-value))
 (defun gvariable-value (v) (gvariable-%value v))
 (defun (setf gvariable-value) (x v)
-  (when (or (functionp x) (functionp (gvariable-%value v)))
+  (when (let ((old (gvariable-%value v)))
+	  (and (not (eq x old))
+	       (or (functionp x) (functionp old))
+	       ;; one just defined may be what a finding missed
+	       (or (gvariable-asked v) (eq old +unbound+))))
     (setq *procedure-epoch* (logand (1+ *procedure-epoch*) most-positive-fixnum)))
   (setf (gvariable-%value v) x))
 
