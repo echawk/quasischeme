@@ -20,7 +20,8 @@ since.
 
 Guile mode's own subtraction and comparisons were missing from it as well, so
 what QSM-0.46 says of them (`type-primitive-as`) did nothing yet. In one
-process, seconds before and after:
+process, as plain Guile scripts, seconds before and after (programs that
+import `(scheme base)` gain less, and `simplex` loses: notes/QSM-0.46.md):
 
 | | before | after |
 |---|---:|---:|
@@ -31,3 +32,7 @@ process, seconds before and after:
 | `nucleic` | 0.89 | 0.55 |
 | `scheme` | 0.90 | 0.57 |
 | `simplex` | 0.74 | 0.64 |
+
+Guile mode also asked again about every procedure it had judged safe each time
+any variable changed. Now only a change of a variable that such a judgement
+looked at counts: 8% off `compiler`.

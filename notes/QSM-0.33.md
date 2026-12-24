@@ -24,4 +24,17 @@ of a local procedure whose calls all end in such, so that SBCL returns
 from the local procedure in registers. Seven small programs were within 3%
 of the same without it.
 
-FIGURES
+## Times
+
+Seconds, r7rs-benchmarks, everything merged on 2026-12-24 included:
+
+| | before | after | Chez Scheme | Hawk |
+|---|---:|---:|---:|---:|
+| `ack` | 8.02 | 3.69 | 2.41 | 1.70 |
+| `divrec` | 4.25 | 2.38 | 2.40 | 2.54 |
+| `paraffins` | 4.57 | 3.75 | 5.89 | 1.90 |
+| `deriv` | 2.35 | 1.92 | 1.06 | 1.40 |
+| `diviter` | 2.28 | 2.12 | 1.89 | 1.77 |
+
+`cpmodcons` is what `divrec` gains from. `deriv` and `paraffins` make their
+lists by other means.

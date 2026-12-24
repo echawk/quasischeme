@@ -40,7 +40,27 @@ Nanoseconds a call, in R7RS mode and in Guile mode:
 
 Whole programs, seconds:
 
-FIGURES44
+R7RS mode:
+
+| | before | after | Chez Scheme | Hawk |
+|---|---:|---:|---:|---:|
+| `string` | 1.74 | 2.33 | 3.37 | 0.25 |
+| `bv2string` | 1.22 | 0.60 | 1.01 | 0.52 |
+| `cat` | 3.09 | 2.50 | 1.91 | 0.94 |
+| `wc` | 1.78 | 1.53 | 1.44 | 1.09 |
+| `sum1` | 0.91 | 0.54 | 1.02 | 0.28 |
+| `read1` | 1.42 | 1.44 | 0.72 | 0.69 |
+
+Guile mode:
+
+| | before | after | Guile 3.0.9 |
+|---|---:|---:|---:|
+| `string` | 2.65 | 2.55 | 0.25 |
+| `bv2string` | 1.38 | 1.16 | 2.89 |
+| `cat` | 17.16 | 10.50 | 43.61 |
+| `wc` | 9.78 | 5.00 | 17.98 |
+| `sum1` | 10.50 | 11.69 | 8.37 |
+| `read1` | 18.41 | 16.67 | 10.57 |
 
 `string` copies half a million characters at a time. Its time is the copy's,
 and four bytes a character is four times Guile's one (Latin-1) or Hawk's

@@ -23,8 +23,27 @@ and the optimizer took them for unknown procedures.
 
 ## Times
 
-FIGURES46
+Seconds, `--guile`, r7rs-benchmarks as R7RS programs, with QSM-0.48 (what
+is said above of types had no effect before it):
+
+| | before | after | Guile 3.0.9 |
+|---|---:|---:|---:|
+| `sumfp` | 3.92 | 0.74 | 28.80 |
+| `mbrot` | 6.05 | 1.93 | 2.00 |
+| `fft` | 1.84 | 0.89 | 4.49 |
+| `ray` | 8.41 | 5.28 | 8.29 |
+| `nucleic` | 6.54 | 5.94 | 8.26 |
+| `fibfp` | 2.29 | 2.70 | 13.66 |
+| `triangl` | 5.32 | 5.59 | 4.46 |
+| `conform` | 8.25 | 8.28 | 5.37 |
+| `simplex` | 5.49 | 8.34 | 6.26 |
+
+56 programs: 0.53 times Guile's time on average, from 0.60; faster than Guile
+on 43. `simplex` got slower, 6.5 s against 5.1 when the two are run in turn:
+not yet explained. `triangl` and `conform` gain in a plain Guile script but not
+here: a program that imports `(scheme base)` runs `triangl` in 5.0 s, one that
+doesn't in 3.3.
 
 A script's top-level procedures still call each other through variables,
 which another module may set. Guile itself makes a declarative module's
-bindings known to the compiler; quasischeme doesn't yet (QSM-0.49).
+bindings known to the compiler; quasischeme doesn't yet.

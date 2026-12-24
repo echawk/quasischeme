@@ -92,24 +92,25 @@ dependencies on the board.
 2026-12-24). The ratios are times Chez's time on x86-64, December 2026;
 what each would help is a guess from profiles until it's measured. On the
 same machine Hawk, a tracing JIT, takes 0.57 times Chez's time on
-r7rs-benchmarks and quasischeme 0.90 (bench/RESULTS.md, "Against Hawk").
+r7rs-benchmarks and quasischeme took 0.90 when this was written, 0.75 since
+the tickets marked done here (bench/RESULTS.md, "Against Hawk").
 
 | Work | Ticket | Expected to help |
 |---|---|---|
 | Specialize a procedure on the procedures passed to it | QSM-0.32, done | Chicken's `integ` takes a twentieth of its time, Bigloo's `sieve` 20% less, `matrix` 17%, `dfa` and Chicken's `graphs` 8 to 10%. `cpstak` makes a new procedure for each call, so nothing is known there, and `queens` spends its time in a loop that calls none |
-| Deep recursion | QSM-0.33 (docs/deep-recursion.md) | the largest gap: `ack` (3.1), `bague` (2.5), `nfa` (2.2), `divrec` (1.8). SBCL's frames are large, and a component's procedures share one size |
+| Deep recursion | QSM-0.33 (docs/deep-recursion.md), done | `ack` is at 1.5, from 3.1, and `divrec` at 1.0, from 1.8. SBCL's frames are large, and a component's procedures share one size |
 | Allocation: pairs, vectors and records on the stack when they don't outlive a call | QSM-0.34 | short-lived data in any program; cpdx has closures and rest lists only |
 | Allocation: the cost of making and collecting what must be on the heap | QSM-0.35 | `deriv` (2.2), `dderiv` (2.3), `binarytrees` (2.0), `browse` (1.8). Mostly SBCL's own cost |
 | Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | tried and left out: nothing gained for sure (notes/QSM-0.36.md) |
 | Unboxed complex numbers in loops | QSM-0.37, done | `mbrotZ` takes a third of its time |
-| Read numbers from ports faster | QSM-0.38 | `read1` (1.8), and `sum1` in Racket mode (2.4 times Racket CS's) |
-| Common subexpressions | QSM-0.39 | tried by hand and left out: nothing on `fft`, 1 to 2% on `simplex` (notes/QSM-0.47.md) |
-| Loop-invariant motion | QSM-0.40 | tried by hand and left out, as the line above |
-| Copies of a procedure for flonum arguments, results included | QSM-0.42 | Hawk keeps flonums unboxed from call to call: `ray` takes 4.1 times Hawk's time, `nucleic` 2.4, `fibfp` 2.2, `simplex` 2.0 |
-| Vectors of flonums stored unboxed | QSM-0.43 | Hawk stores a vector's flonums unboxed when it holds only those: `fft` takes 8 times Hawk's time (0.7 times Chez's) |
+| Read numbers from ports faster | QSM-0.38, done | `sum1` takes 40% less time, and in Racket mode an eighth of it; `read1` hasn't changed (2.0) |
+| Common subexpressions | QSM-0.39, left out | tried by hand and left out: nothing on `fft`, 1 to 2% on `simplex` (notes/QSM-0.47.md) |
+| Loop-invariant motion | QSM-0.40, left out | tried by hand and left out, as the line above |
+| Copies of a procedure for flonum arguments, results included | QSM-0.42, done | `ray` takes 1.8 times Hawk's time, from 4.1, `nucleic` 1.2, from 2.4, and `fibfp` 0.55, from 2.2 |
+| Vectors of flonums stored unboxed | QSM-0.43 (docs/flonum-vectors.md, the design) | Hawk stores a vector's flonums unboxed when it holds only those: `fft` takes 5 times Hawk's time (0.34 times Chez's) |
 | What range an integer is in; vectors of numbers open-coded | QSM-0.47, done | `fft` written with an f64vector: 0.21 s from 0.76. Nothing on ordinary vectors |
-| Strings: copying, appending, comparing | QSM-0.44 | `string` takes 11 times Hawk's time |
-| Ports: characters and lines | QSM-0.45 | `cat` takes 3 times Hawk's time, `sum1` 3.6, `read1` 2.0 |
+| Strings: copying, appending, comparing | QSM-0.44, done | `bv2string` takes half its time; `string` doesn't change (9 times Hawk's time): a character is four bytes |
+| Ports: characters and lines | QSM-0.45, done | `cat` takes 2.7 times Hawk's time, from 3.1, `sum1` 1.9, from 3.6 |
 | Tail calls that take no stack on ECL and ABCL | QSM-3.2 | very long loops through unknown procedures, which now run out of stack there |
 | The `quasischeme` command on ECL and CCL | QSM-3.5 | today it's a saved SBCL image |
 | Guile and Racket modes on ECL and CCL | QSM-3.6 | today they need SBCL |
