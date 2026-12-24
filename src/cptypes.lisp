@@ -206,7 +206,8 @@ argument type is within, else DEFAULT."
   (def ("bitwise-ior" "bitwise-xor" "bitwise-not") (ts)
     (if (every (lambda (b) (subtype-p b +fix+)) ts) +fix+ +int+))
   (def "bitwise-arithmetic-shift" (ts) (declare (ignore ts)) +int+)
-  (def ("length" "vector-length" "string-length" "bytevector-length" "bytevector-u8-ref" "char->integer")
+  (def "%cp-unpacked-ref" (ts) +flo+)
+  (def ("length" "vector-length" "%cp-unpacked-length" "string-length" "bytevector-length" "bytevector-u8-ref" "char->integer")
       (ts) +length+)
   (def ("fx+" "fx-" "fx*" "fxquotient" "fxremainder" "fxmodulo" "fxand" "fxior" "fxxor" "fxnot"
 	"fxabs" "fxmax" "fxmin" "fxdiv" "fxmod" "fxarithmetic-shift" "fxarithmetic-shift-left"
@@ -299,7 +300,7 @@ subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
 (defparameter *argument-facts*
   (let ((h (make-hash-table :test 'equal)))
     (dolist (entry `((("vector-ref" "vector-set!" "string-ref" "string-set!" "bytevector-u8-ref"
-			"bytevector-u8-set!"
+			"bytevector-u8-set!" "%cp-unpacked-ref" "%cp-unpacked-set!"
 			,@(loop for (tag) in (append qs:numeric-vector-types '(("chez:fl")))
 				collect (format nil "~Avector-ref" tag)
 				collect (format nil "~Avector-set!" tag)))
@@ -316,6 +317,9 @@ subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
 ;;; ------------------------------------------------------------------
 ;;; The state of an analysis
 
+(defvar *unpacked-stores* :none
+  "While WITH-UNPACKED-LOOPS (src/cpunpack.lisp) looks at a form: ((w . type) ...),
+what each %cp-unpacked-set! stores; or :NONE.")
 (defvar *known*)	; variable -> its lambda, for known procedures that don't escape
 (defvar *ptypes*)	; parameter of a known procedure -> type (this iteration's)
 (defvar *ptypes-next*)	; ... joined from the calls seen this iteration
@@ -796,6 +800,9 @@ flonums and complex numbers of two, and it is open-coded on those
 	   ;; a known procedure's call: its parameters get these types
 	   (loop for p in (cadr (gethash op *known*)) for type in types
 		 do (setf (gethash p *ptypes-next*) (logior (gethash p *ptypes-next* 0) type))))
+	 (when (and name (listp *unpacked-stores*) (string= name "%cp-unpacked-set!"))
+	   ;; what's stored, and where (WITH-UNPACKED-LOOPS)
+	   (push (cons (fourth args) (third types)) *unpacked-stores*))
 	 (when name
 	   (setq *after-facts* (append (call-facts name args) *after-facts*)))
 	 (let ((decided (and name
@@ -1113,6 +1120,7 @@ types to a fixed point; FORM's known-procedure candidates returned."
 
 (defun cptypes (form)
   "FORM, cp0's output, with the types found told to SBCL (see above)."
+  (setq form (with-unpacked-loops form))	; src/cpunpack.lisp
   (multiple-value-bind (lambdas escapes) (known-candidates form)
     (multiple-value-bind (form clones) (add-clones form lambdas escapes)
       ;; the clones' variables, and the known procedures again
@@ -1814,7 +1822,7 @@ arguments (see above)."
 
 (defparameter *flonum-result-primitives*
   '("fl+" "fl-" "fl*" "fl/" "flabs" "flmax" "flmin" "flfloor" "flceiling" "flround"
-    "fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref" "%cp-assume-flonum" "%cp-the-flonum"
+    "fltruncate" "flsqrt" "fixnum->flonum" "f64vector-ref" "chez:flvector-ref" "%cp-unpacked-ref" "%cp-assume-flonum" "%cp-the-flonum"
     "%cp-flonum-result" "%cp-real-part" "%cp-imag-part"))
 
 (defparameter *complex-result-primitives*
@@ -1822,7 +1830,7 @@ arguments (see above)."
     "%cp-make-rectangular" "%cp-assume-complex" "%cp-the-complex"))
 
 (defparameter *fixnum-result-primitives*
-  '("length" "vector-length" "string-length" "bytevector-length" "char->integer"
+  '("length" "vector-length" "%cp-unpacked-length" "string-length" "bytevector-length" "char->integer"
     "fx+" "fx-" "fx*" "fxquotient" "fxremainder" "fxmodulo" "fxand" "fxior" "fxxor" "fxnot"
     "fxabs" "fxmax" "fxmin" "fxdiv" "fxmod" "fxarithmetic-shift" "fxarithmetic-shift-left"
     "fxarithmetic-shift-right" "bytevector-u8-ref" "%cp-assume-fixnum" "%cp-the-fixnum"

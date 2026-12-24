@@ -432,6 +432,13 @@ calls with those are still open-coded."
 				   (unless (funcall type x)
 				     (wrong-argument name x (if (eq type 'characterp) "character" "string"))))
 				 (apply old a more)))))
+  ;; none of these calls a procedure of the program's, but vector-sort!: a
+  ;; call of one is no call site (src/continuations.lisp)
+  (let ((names (mapcar (lambda (name) (concatenate 'string "chez:" name))
+		       (append '("vector" "string") (remove "vector-sort!" (mapcar #'car *chez-checked-mutators*) :test #'string=)
+			       *chez-empty-constructors* (mapcar #'car *chez-checked-comparisons*)))))
+    (qsx::register-primitive-names names)
+    (qsx::register-inert-primitives names))
   (flet ((iterator (name kind for-each)
 	   (let ((old (qsx:host-ref name)))
 	     (chez-rename name (lambda (f s &rest more)

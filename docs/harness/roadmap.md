@@ -107,7 +107,7 @@ the tickets marked done here (bench/RESULTS.md, "Against Hawk").
 | Common subexpressions | QSM-0.39, left out | tried by hand and left out: nothing on `fft`, 1 to 2% on `simplex` (notes/QSM-0.47.md) |
 | Loop-invariant motion | QSM-0.40, left out | tried by hand and left out, as the line above |
 | Copies of a procedure for flonum arguments, results included | QSM-0.42, done | `ray` takes 1.8 times Hawk's time, from 4.1, `nucleic` 1.2, from 2.4, and `fibfp` 0.55, from 2.2 |
-| Vectors of flonums stored unboxed | QSM-0.43 (docs/flonum-vectors.md, the design) | Hawk stores a vector's flonums unboxed when it holds only those: `fft` takes 5 times Hawk's time (0.34 times Chez's) |
+| Vectors of flonums, unboxed while a nest of loops runs | QSM-0.43 (docs/flonum-vectors.md), done | `fft` takes 1.8 times Hawk's time, from 4.9 |
 | What range an integer is in; vectors of numbers open-coded | QSM-0.47, done | `fft` written with an f64vector: 0.21 s from 0.76. Nothing on ordinary vectors |
 | Strings: copying, appending, comparing | QSM-0.44, done | `bv2string` takes half its time; `string` doesn't change (9 times Hawk's time): a character is four bytes |
 | Ports: characters and lines | QSM-0.45, done | `cat` takes 2.7 times Hawk's time, from 3.1, `sum1` 1.9, from 3.6 |
@@ -703,7 +703,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.40 | Loop-invariant motion | Only once a program is found that it helps. | bench |
 | QSM-0.41 | Compare with Hawk | (1) Hawk built and timed beside Chez and quasischeme on one machine, on every suite in `bench/`; (2) what its design suggests is on the roadmap; (3) the scripts run it. | `bench ... hawk`; `python3 bench/suites.py run --system hawk` |
 | QSM-0.42 | Flonum copies of procedures | A procedure that isn't a loop, called with flonums, has a copy whose parameters and result are unboxed. | tests/run-optimizer-tests.lisp; `fibfp`, `ray`, `nucleic` |
-| QSM-0.43 | Vectors of flonums, unboxed | A design first: a vector's representation can't change in place in Common Lisp. | design note; `fft` |
+| QSM-0.43 | Vectors of flonums, unboxed | Done: a vector's representation can't change in place in Common Lisp, so loops work on copies. | docs/flonum-vectors.md; `fft` |
 | QSM-0.44 | String operations | `string-append`, `substring` and the like cost what the copy costs. | `string` |
 | QSM-0.45 | Port operations | Reading and writing characters costs less per character. | `cat`, `wc`, `sum1`, `read1` |
 | QSM-0.46 | Guile mode's arithmetic through the optimizer | The types and versions of src/cptypes.lisp fire on Guile code. | tests/guile-numbers; `mbrot`, `nucleic`, `pnpoly` in Guile mode |
@@ -835,6 +835,7 @@ program tests; CI green on the host matrix.
 | QSM-6.12 | Every NaN `eqv?` to every other | `(eqv? (/ 0. 0.) +nan.0)` is `#t`, as in Guile and Racket; also in `equal?`, `memv`, `case` and hash tables. | `tests/run-library-tests.lisp`; `tests/racket/programs/nan-eqv.rkt` |
 | QSM-6.13 | A library's first compilation, cheaper | `compile-file` is given the library's code from memory, and debug information isn't compressed. Nanopass and its tests: 46 s into an empty cache, from 53. The half asked for would need less code: its largest library is 23 MB of Lisp. | `bench/real-world/run.py run nanopass`, with an empty cache |
 | QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | `(srfi srfi-1)`'s C half (`length+`, `concatenate`, `count` ...) is there for Guile 3.0.9 and before; `simplex` in Guile mode takes what it did before QSM-0.48. | `contrib/cli/test.sh`; `bench/r7rs-benchmarks` |
+| QSM-6.15 | Compiled code of whole programs is kept | A second run of an unchanged R7RS or R6RS program takes the compiled code of the first, as Chez mode's loaded files do (QSM-6.9). | `contrib/cli/test.sh`; `dynamic` starts in under 0.5 s the second time |
 
 **Gate 6 demo:** SRFI 272's test passes, the audit table is complete,
 corpus numbers are against the baseline; CI green on the host matrix.

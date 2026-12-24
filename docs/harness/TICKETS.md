@@ -77,7 +77,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.40 | Loop-invariant motion | — | done | Tried by hand, left out: notes/QSM-0.47.md |
 | QSM-0.41 | Compare with Hawk | QSM-0.24 | done | |
 | QSM-0.42 | Flonum copies of procedures | QSM-0.30 | done | From QSM-0.41 |
-| QSM-0.43 | Vectors of flonums, unboxed | — | todo | From QSM-0.41; the design is written: docs/flonum-vectors.md |
+| QSM-0.43 | Vectors of flonums, unboxed | — | done | From QSM-0.41. src/cpunpack.lisp: loops work on unboxed copies; `fft` takes 0.23 s, from 0.62 |
 | QSM-0.44 | String operations | — | done | From QSM-0.41 |
 | QSM-0.45 | Port operations | — | done | From QSM-0.41 |
 | QSM-0.46 | Guile mode's arithmetic through the optimizer | QSM-0.42 | done | Its own `-` and comparisons hid the types |
@@ -183,6 +183,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.12 | Every NaN `eqv?` to every other | | done | Found by QSM-6.5 |
 | QSM-6.13 | A library's first compilation, cheaper | | done | Found by QSM-6.9 |
 | QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | | done | Found by QSM-0.41 |
+| QSM-6.15 | Compiled code of whole programs is kept | | todo | Found by QSM-6.9: `quasischeme prog.scm` compiles the program at every run (`dynamic` 2.7 s) |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)
