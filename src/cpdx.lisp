@@ -180,7 +180,7 @@ or (the default) both."
   (dolist (name '("%cp-dx" "%cp-dx-rest"))
     (host-set! name (if (string= name "%cp-dx") (lambda (x) x) (lambda (x) (declare (ignore x)) qs:unspecific)))
     (let ((name name))
-      (setf (compiler-macro-function (location (sym name)))
+      (set-compiler-macro (location (sym name))
 	    (lambda (form env)
 	      (declare (ignore env))
 	      ;; what STACK-ALLOCATE-MARKED didn't take: the value, or nothing

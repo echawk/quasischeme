@@ -40,6 +40,16 @@
 (defvar *shared-primitives* '()
   "Host primitives that are R5RS's own (integrated) bindings; see MAKE-HOST.")
 
+(defun set-compiler-macro (name function)
+  "Make FUNCTION, of a form and an environment, NAME's compiler macro."
+  #-egcl (setf (compiler-macro-function name) function)
+  ;; Evergreen 0.1 has the reader but not the writer
+  #+egcl (progn
+	   (eval `(define-compiler-macro ,name (&whole form &environment env &rest arguments)
+		    (declare (ignore arguments))
+		    (funcall ,function form env)))
+	   function))
+
 (defun location (name)
   "The CL symbol holding the host global NAME (a Scheme symbol)."
   (qsl:tr "PROGRAM-VARIABLE-LOCATION" (qsl:tr "PROGRAM-ENV-ENSURE-DEFINED" *host* name)))
@@ -1648,8 +1658,8 @@ body), one for each number of arguments it's inlined at."
   (let ((names (remove-duplicates (mapcar #'first *inline-primitives*) :test #'string=)))
     (dolist (name names)
       (let ((global (location (sym name))))
-	(setf (get global 'inline-primitive) t
-	      (compiler-macro-function global)
+	(setf (get global 'inline-primitive) t)
+	(set-compiler-macro global
 	      (inline-primitive-expander
 	       global
 	       (loop for (n . entry) in *inline-primitives*
@@ -1657,7 +1667,7 @@ body), one for each number of arguments it's inlined at."
   ;; R7RS define-record-type's constructor, (r7rs:make-record rtd (vector
   ;; x ...)): the record made at once, without the vector
   (let ((global (location (sym "r7rs:make-record"))))
-    (setf (compiler-macro-function global)
+    (set-compiler-macro global
 	  (lambda (form env)
 	    (declare (ignore env))
 	    (let ((args (cdr form)))

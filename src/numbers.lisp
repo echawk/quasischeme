@@ -402,8 +402,9 @@ compute an exact one in single floats."
   "(OP A B), A and B variables holding flonums, false of a NaN.  CCL 1.13
 compiles =, < and <= so that they're true of one (x86's COMISD sets the
 flags of both equal and below), and > and >= right, so there it's asked
-with those."
-  #-ccl `(,op ,a ,b)
+with those.  Evergreen 0.1 signals an error for one, whatever the traps."
+  #-(or ccl egcl) `(,op ,a ,b)
+  #+egcl (if (eq op '/=) `(not (compare-flonums '= ,a ,b)) `(compare-flonums ',op ,a ,b))
   #+ccl (ecase op
 	  ((> >=) `(,op ,a ,b))
 	  (< `(> ,b ,a))

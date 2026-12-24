@@ -1085,7 +1085,7 @@ arguments (see above)."
 		      (op (if (string= kind "the") 'the #+sbcl 'sb-ext:truly-the #-sbcl 'the)))
 		 (push full names)
 		 (host-set! full (lambda (x) x))
-		 (setf (compiler-macro-function (location (sym full)))
+		 (set-compiler-macro (location (sym full))
 		       (lambda (form env)
 			 (declare (ignore env))
 			 (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) 2))
@@ -1107,8 +1107,8 @@ arguments (see above)."
 	       (push name names)
 	       (host-set! name function)
 	       ;; for (truep (%cp-flonum? x)): the test itself, not its boolean
-	       (setf (get global 'inline-primitive) t
-		     (compiler-macro-function global)
+	       (setf (get global 'inline-primitive) t)
+	       (set-compiler-macro global
 		     (lambda (form env)
 		       (declare (ignore env))
 		       (if (and (consp form) (not (eq (car form) 'funcall)))

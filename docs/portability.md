@@ -51,6 +51,7 @@ aren't kept to by the baseline.
 | | R5RS | R7RS | R6RS | the rest |
 |---|---:|---:|---:|---|
 | [Miser](https://github.com/coalton-lang/miser) (bytecode and a JIT) | 189/189 | 978/978 | 8902/8902 | everything but 2 of the 85 library tests |
+| [Evergreen](https://github.com/atgreen/evergreen) 0.1.0, 2f6e813 (native x86-64) | 189/189 | 976 of 978 | 6746 of 6853 without `base`, which doesn't finish | continuations 75, interop 116, reports 993, syntax-case 17: all; 83 of 85 library tests, 70 of 71 optimizer tests; the thread tests (SRFI 18) and the core language's don't finish |
 | [Miricl](https://github.com/ak-coram/miricl) 0.674.1 (WebAssembly, Node.js 26) | 189/189 | 976 of 978 | not run | not run |
 | [emacs-cl](https://github.com/echawk/emacs-cl) (Emacs 29.3, byte-compiled) | 183 of 188 | | | only the translator's own front end (`--classic`) was tried, which passes the same 183 on SBCL |
 
@@ -63,10 +64,24 @@ aren't kept to by the baseline.
   float-features and cffi were small stand-ins, with no foreign calls. Its
   `mapcar` refuses a circular list, which is R7RS's two failures. The first
   program takes a minute and a half to start.
+- **Evergreen** has forks of the libraries we use at github.com/atgreen
+  (branches `egcl` and `egcl-support`); float-features was a small
+  stand-in. Its `(loop for x on list do ...)` signals an error on a dotted
+  list, where the standard's stops at the last atom: we walk code that way
+  in many places, so its loop was mended here
+  (`compiler/bootstrap/control.lisp`, `:while (consp tail)`) before
+  anything ran. What still fails: it signals an error for any comparison
+  with a NaN and for making a single float of an infinity or a NaN,
+  whatever the traps say (`flonum-compare` asks about NaNs first there),
+  and it has few kinds of typed arrays, so SRFI 4's and 160's vectors
+  aren't told apart. Its `(setf compiler-macro-function)` is missing:
+  `set-compiler-macro`, `src/psyntax.lisp`. It compiles the whole system
+  in 19 seconds.
 - **emacs-cl** has no trivial-features, trivial-garbage, float-features,
   bordeaux-threads or cffi; the first three were stand-ins.
-- **Clasp** wasn't built: it needs LLVM and fetches some seventy projects.
-  **Evergreen** builds with three Rust libraries; not built yet.
+- **Clasp** wasn't built: it needs LLVM and fetches some seventy projects,
+  a lot to install for one more check. Skipped for now, by the human's word
+  of 2026-12-24 (QSM-3.9).
 
 ## Tail calls and deep recursion
 
