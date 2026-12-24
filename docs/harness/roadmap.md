@@ -100,7 +100,7 @@ r7rs-benchmarks and quasischeme 0.90 (bench/RESULTS.md, "Against Hawk").
 | Deep recursion | QSM-0.33 (docs/deep-recursion.md) | the largest gap: `ack` (3.1), `bague` (2.5), `nfa` (2.2), `divrec` (1.8). SBCL's frames are large, and a component's procedures share one size |
 | Allocation: pairs, vectors and records on the stack when they don't outlive a call | QSM-0.34 | short-lived data in any program; cpdx has closures and rest lists only |
 | Allocation: the cost of making and collecting what must be on the heap | QSM-0.35 | `deriv` (2.2), `dderiv` (2.3), `binarytrees` (2.0), `browse` (1.8). Mostly SBCL's own cost |
-| Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | a little, everywhere |
+| Inline by the size a call has after it's optimized, as Chez's cp0 does | QSM-0.36 | tried and left out: nothing gained for sure (notes/QSM-0.36.md) |
 | Unboxed complex numbers in loops | QSM-0.37 | `mbrotZ` (1.7) |
 | Read numbers from ports faster | QSM-0.38 | `read1` (1.8), and `sum1` in Racket mode (2.4 times Racket CS's) |
 | Common subexpressions | QSM-0.39 | no benchmark points at it yet; SBCL has no general pass |

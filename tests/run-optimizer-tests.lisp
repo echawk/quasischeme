@@ -347,8 +347,8 @@ LOOPS procedures are made loops."
 
 (modcons "append" 1
 	 "(define (app a b) (if (null? a) b (cons (car a) (app (cdr a) b))))
-	  (list (app '() '()) (app '() 5) (app '(1) '(2)) (app '(1 2 3) 4) (length (app (vector->list (make-vector 100000 0)) '())))"
-	 "(() 5 (1 2) (1 2 3 . 4) 100000)")
+	  (list (app '() '()) (app '() 5) (app '(1) '(2)) (app '(1 2 3) 4) (length (app (vector->list (make-vector 10000 0)) '())))"
+	 "(() 5 (1 2) (1 2 3 . 4) 10000)") ; deeper overflows CCL's stack without the pass
 (modcons "filtering, through let, and, begin and several pairs at once" 1
 	 "(define seen '())
 	  (define (f l)

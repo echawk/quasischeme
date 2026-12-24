@@ -70,7 +70,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.33 | Deep recursion | — | done | Brought back by the human on 2026-12-24 |
 | QSM-0.34 | Pairs, vectors and records on the stack | QSM-0.32 | todo | |
 | QSM-0.35 | Cheaper allocation | — | todo | |
-| QSM-0.36 | Inline by the size after optimizing | QSM-0.32 | todo | |
+| QSM-0.36 | Inline by the size after optimizing | QSM-0.32 | done | Tried, left out: notes/QSM-0.36.md |
 | QSM-0.37 | Unboxed complex numbers | — | todo | |
 | QSM-0.38 | Reading numbers from ports | — | todo | |
 | QSM-0.39 | Common subexpressions | — | todo | Waits for a program it helps |
