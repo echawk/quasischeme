@@ -5,32 +5,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 250.1,
-     "memory_mb": 151,
-     "run": 20082.2,
-     "total": 20391.3
+     "load": 253.4,
+     "memory_mb": 150,
+     "run": 27592.8,
+     "total": 27936.1
     },
     "first": {
-     "load": 232.2,
-     "memory_mb": 151,
-     "run": 19512.3,
+     "load": 368.9,
+     "memory_mb": 150,
+     "run": 27407.3,
      "status": "ok",
-     "total": 19800.8
+     "total": 28361.2
     }
    },
    "qs": {
     "best": {
-     "load": 12711.0,
-     "memory_mb": 647,
-     "run": 28487.3,
-     "total": 41217.1
+     "load": 234.9,
+     "memory_mb": 321,
+     "run": 33719.7,
+     "total": 34017.8
     },
     "first": {
-     "load": 12127.4,
-     "memory_mb": 709,
-     "run": 28108.7,
+     "load": 229.6,
+     "memory_mb": 323,
+     "run": 37591.7,
      "status": "ok",
-     "total": 40253.5
+     "total": 37851.4
     },
     "same_output": true
    }
@@ -68,6 +68,39 @@
      "run": 5122.6,
      "status": "ok",
      "total": 5205.8
+    },
+    "same_output": true
+   }
+  }
+ },
+ "dataframe": {
+  "commit": "10dfc2ad880ed1f3f7d84335da493e1c5ff76040",
+  "own": "chez",
+  "record": {
+   "chez": {
+    "best": {
+     "memory_mb": 60,
+     "run": 838.0,
+     "total": 991.5
+    },
+    "first": {
+     "memory_mb": 60,
+     "run": 861.0,
+     "status": "ok",
+     "total": 1032.7
+    }
+   },
+   "qs": {
+    "best": {
+     "memory_mb": 194,
+     "run": 2002.0,
+     "total": 2109.9
+    },
+    "first": {
+     "memory_mb": 225,
+     "run": 2128.0,
+     "status": "ok",
+     "total": 3984.7
     },
     "same_output": true
    }
@@ -144,6 +177,105 @@
      "total": 12563.6
     },
     "same_output": true
+   }
+  }
+ },
+ "guile-png": {
+  "commit": "de914ee8f9243f704227418e2c947c4dfe4516af",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "load": 37.8,
+     "memory_mb": 34,
+     "run": 3184.5,
+     "total": 3236.3
+    },
+    "first": {
+     "load": 0.3,
+     "memory_mb": 79,
+     "run": 3032.3,
+     "status": "ok",
+     "total": 17372.2
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 346.4,
+     "memory_mb": 206,
+     "run": 4116.9,
+     "total": 4508.5
+    },
+    "first": {
+     "load": 43942.2,
+     "memory_mb": 487,
+     "run": 6022.8,
+     "status": "ok",
+     "total": 50352.4
+    },
+    "same_output": true
+   }
+  }
+ },
+ "guile-smc": {
+  "commit": "63b8ad850ecf8ae6aed6c84d255ac3b45c7e6fd9",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "memory_mb": 46,
+     "total": 589.4
+    },
+    "first": {
+     "memory_mb": 59,
+     "status": "ok",
+     "total": 11642.5
+    }
+   },
+   "qs": {
+    "best": {
+     "memory_mb": 171,
+     "total": 760.8
+    },
+    "first": {
+     "memory_mb": 494,
+     "status": "ok",
+     "total": 37493.0
+    },
+    "same_output": false
+   }
+  }
+ },
+ "harlan": {
+  "commit": "3afd95b1c3ad02a354481774585e866857a687b8",
+  "own": "chez",
+  "record": {
+   "chez": {
+    "best": {
+     "memory_mb": 331,
+     "run": 1498.0,
+     "total": 11660.2
+    },
+    "first": {
+     "memory_mb": 331,
+     "run": 1831.0,
+     "status": "ok",
+     "total": 12843.0
+    }
+   },
+   "qs": {
+    "best": {
+     "memory_mb": 333,
+     "run": 8494.0,
+     "total": 9423.3
+    },
+    "first": {
+     "memory_mb": 1774,
+     "run": 8468.0,
+     "status": "ok",
+     "total": 185282.7
+    },
+    "same_output": false
    }
   }
  },
@@ -249,6 +381,43 @@
      "run": 2685.6,
      "status": "ok",
      "total": 2765.1
+    },
+    "same_output": true
+   }
+  }
+ },
+ "mescc": {
+  "commit": "7ddae0854e46ebfa18c13ab37e64839a7b86ea88aeed366a8d017efd11dae86e",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "load": 13.2,
+     "memory_mb": 28,
+     "run": 1572.9,
+     "total": 1628.2
+    },
+    "first": {
+     "load": 0.1,
+     "memory_mb": 106,
+     "run": 1837.3,
+     "status": "ok",
+     "total": 30351.3
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 104.3,
+     "memory_mb": 189,
+     "run": 1279.1,
+     "total": 1424.4
+    },
+    "first": {
+     "load": 29088.2,
+     "memory_mb": 519,
+     "run": 1354.1,
+     "status": "ok",
+     "total": 30753.7
     },
     "same_output": true
    }
@@ -408,32 +577,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 9.7,
+     "load": 8.3,
      "memory_mb": 44,
-     "run": 1031.2,
-     "total": 1061.2
+     "run": 885.2,
+     "total": 906.3
     },
     "first": {
      "load": 0.1,
-     "memory_mb": 90,
-     "run": 1045.0,
+     "memory_mb": 99,
+     "run": 863.5,
      "status": "ok",
-     "total": 14715.8
+     "total": 13691.1
     }
    },
    "qs": {
     "best": {
-     "load": 59.5,
-     "memory_mb": 181,
-     "run": 612.3,
-     "total": 717.6
+     "load": 53.6,
+     "memory_mb": 178,
+     "run": 592.9,
+     "total": 692.7
     },
     "first": {
-     "load": 14304.7,
-     "memory_mb": 441,
-     "run": 612.9,
+     "load": 12896.8,
+     "memory_mb": 446,
+     "run": 641.3,
      "status": "ok",
-     "total": 15238.6
+     "total": 18267.1
     },
     "same_output": true
    }
@@ -445,33 +614,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 3520.4,
+     "load": 3656.0,
      "memory_mb": 569,
-     "run": 471.7,
-     "total": 4044.7
+     "run": 572.5,
+     "total": 4284.2
     },
     "first": {
-     "load": 235389.7,
-     "memory_mb": 1776,
-     "run": 25954.4,
+     "load": 226721.3,
+     "memory_mb": 1554,
+     "run": 21478.2,
      "status": "ok",
-     "total": 261677.3
+     "total": 248317.4
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 560.6,
-     "memory_mb": 183,
-     "run": 156.0,
-     "total": 874.9
+     "load": 541.2,
+     "memory_mb": 182,
+     "run": 163.9,
+     "total": 871.8
     },
     "first": {
-     "load": 39868.0,
-     "memory_mb": 440,
-     "run": 173.3,
+     "load": 43438.7,
+     "memory_mb": 437,
+     "run": 162.3,
      "status": "ok",
-     "total": 40254.5
+     "total": 43829.5
     }
    }
   }
@@ -482,33 +651,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 3626.4,
-     "memory_mb": 550,
-     "run": 487.2,
-     "total": 4191.8
+     "load": 3477.3,
+     "memory_mb": 570,
+     "run": 453.2,
+     "total": 4032.0
     },
     "first": {
-     "load": 118083.8,
-     "memory_mb": 2010,
-     "run": 127313.6,
+     "load": 104660.5,
+     "memory_mb": 1832,
+     "run": 115473.8,
      "status": "ok",
-     "total": 245531.0
+     "total": 220268.0
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 600.0,
-     "memory_mb": 166,
-     "run": 123.6,
-     "total": 871.4
+     "load": 608.5,
+     "memory_mb": 164,
+     "run": 125.0,
+     "total": 898.9
     },
     "first": {
-     "load": 6262.6,
-     "memory_mb": 313,
-     "run": 2138.2,
+     "load": 6693.9,
+     "memory_mb": 325,
+     "run": 2689.8,
      "status": "ok",
-     "total": 8600.9
+     "total": 9605.5
     }
    }
   }
@@ -519,33 +688,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 3669.3,
-     "memory_mb": 2434,
-     "run": 10529.6,
-     "total": 14366.4
+     "load": 4286.3,
+     "memory_mb": 2441,
+     "run": 11152.5,
+     "total": 15621.5
     },
     "first": {
-     "load": 39493.9,
-     "memory_mb": 3000,
-     "run": 17228.0,
+     "load": 37263.9,
+     "memory_mb": 2819,
+     "run": 19542.1,
      "status": "ok",
-     "total": 56864.3
+     "total": 56951.5
     },
-    "same_output": false
+    "same_output": true
    },
    "racket": {
     "best": {
-     "load": 539.1,
-     "memory_mb": 4350,
-     "run": 2811.3,
-     "total": 3562.7
+     "load": 661.5,
+     "memory_mb": 4349,
+     "run": 4080.3,
+     "total": 5033.1
     },
     "first": {
-     "load": 7203.6,
-     "memory_mb": 4407,
-     "run": 2798.5,
+     "load": 11913.6,
+     "memory_mb": 4405,
+     "run": 3640.9,
      "status": "ok",
-     "total": 10264.7
+     "total": 16102.5
     }
    }
   }
@@ -556,33 +725,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 1005.3,
-     "memory_mb": 245,
-     "run": 2106.5,
-     "total": 3158.4
+     "load": 955.6,
+     "memory_mb": 255,
+     "run": 1808.4,
+     "total": 2818.3
     },
     "first": {
-     "load": 15272.8,
-     "memory_mb": 706,
-     "run": 2133.0,
+     "load": 19898.9,
+     "memory_mb": 724,
+     "run": 1894.9,
      "status": "ok",
-     "total": 18776.9
+     "total": 28230.6
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 123.6,
-     "memory_mb": 97,
-     "run": 397.2,
-     "total": 674.3
+     "load": 115.4,
+     "memory_mb": 96,
+     "run": 330.9,
+     "total": 612.3
     },
     "first": {
-     "load": 4772.9,
-     "memory_mb": 184,
-     "run": 406.5,
+     "load": 6524.3,
+     "memory_mb": 183,
+     "run": 335.1,
      "status": "ok",
-     "total": 5450.1
+     "total": 7487.4
     }
    }
   }
@@ -629,24 +798,24 @@
   "record": {
    "guile": {
     "best": {
-     "memory_mb": 28,
-     "total": 102.6
+     "memory_mb": 25,
+     "total": 87.6
     },
     "first": {
-     "memory_mb": 74,
+     "memory_mb": 66,
      "status": "ok",
-     "total": 4635.3
+     "total": 4341.9
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 153,
-     "total": 204.4
+     "memory_mb": 152,
+     "total": 198.5
     },
     "first": {
      "memory_mb": 262,
      "status": "ok",
-     "total": 8038.1
+     "total": 7240.6
     },
     "same_output": true
    }
@@ -678,6 +847,39 @@
      "total": 227494.7
     },
     "same_output": true
+   }
+  }
+ },
+ "scheme-to-c": {
+  "commit": "18f6cd26f61ff67adade5ae024d66a226d9ed5c4",
+  "own": "chez",
+  "record": {
+   "chez": {
+    "best": {
+     "memory_mb": 168,
+     "run": 2025.0,
+     "total": 4400.2
+    },
+    "first": {
+     "memory_mb": 168,
+     "run": 3839.0,
+     "status": "ok",
+     "total": 7206.5
+    }
+   },
+   "qs": {
+    "best": {
+     "memory_mb": 186,
+     "run": 2058.0,
+     "total": 2371.4
+    },
+    "first": {
+     "memory_mb": 998,
+     "run": 2350.0,
+     "status": "ok",
+     "total": 47299.4
+    },
+    "same_output": false
    }
   }
  },

@@ -346,10 +346,11 @@ also = [["eholk/elegant-weapons", "ce51432c614cdba5d2f12c7b5451af01095257a4", "e
 own = "chez"
 changed = 2015
 kind = "compiler"
-about = "Harlan, a language for GPUs: its compiler, on 165 of its test programs"
-# not the three whose closures' types come in another order: Chez's map
-# calls its procedure on the third element first
-prepare = "grep -L 'xfail\\|fail' test/*.kfc | grep -v 'bench-raytrace\\|interp-lambda[56]' | sort > programs"
+about = "Harlan, a language for GPUs: its compiler, on 160 of its test programs"
+# not the eight for which it writes other, equivalent code, by the order in
+# which map's calls and a call's arguments are evaluated
+prepare = "grep -L 'xfail\\|fail' test/*.kfc | grep -v 'raytrace\\|interp-lambda[56]\\|kernel-even-odd\\|kernel-fact\\|self-app' | sort > programs"
+ignore = [["^(?!test/).*\n", ""]]
 run.chez = "{chez} --libdirs .:external/nanopass-framework --program {drivers}/harlan.ss $(cat programs)"
 run.qs = "{qs} --chez --libdirs .:external/nanopass-framework --program {drivers}/harlan.ss $(cat programs)"
 
@@ -365,6 +366,7 @@ about = "Guile-SMC, a compiler of state machines from PlantUML: Guile-ICS's cale
 # its log names procedures' arguments, and states in a hash table's order
 ignore = [[";;;     #<procedure.*\n", ""]]
 prepare = "sh $DRIVERS/guile-smc.sh"
+note = "yes, in another order"
 run.guile = "sh {drivers}/guile-smc-run.sh {guile}"
 run.qs = "sh {drivers}/guile-smc-run.sh {qs} --guile"
 
