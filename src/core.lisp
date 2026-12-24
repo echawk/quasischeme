@@ -859,6 +859,71 @@ procedure's (car, as REVISED^4-SCHEME::CAR or .CAR)."
 		     (let ((*package* scheme-package))
 		       (format port "~S defined." name))))))
 
+;; EQV? is EQL, but that every NaN is EQV? to every other, as in Chez,
+;; Guile and Racket: EQL compares their bits, and amd64's (/ 0. 0.) has a
+;; sign that +nan.0 hasn't.  Only a NaN is tested further, so the rest
+;; costs EQL and, where that fails, a look at the first object's type.
+
+(declaim (inline float-nan-p*))
+(defun float-nan-p* (x)
+  (declare (type double-float x))
+  #+sbcl (/= x x) #-sbcl (float-features:float-nan-p x))
+
+(defun nan-eqv-p (a b)
+  "Whether A and B, not EQL, are EQV? for the NaNs in them."
+  (typecase a
+    (double-float (and (typep b 'double-float) (float-nan-p* a) (float-nan-p* b)))
+    ((complex double-float)
+     (and (typep b '(complex double-float))
+	  (flet ((same (x y) (or (eql x y) (nan-eqv-p x y))))
+	    (and (same (realpart a) (realpart b)) (same (imagpart a) (imagpart b))))))))
+
+(declaim (inline scheme-eqv-p scheme-memv scheme-assv nan-key))
+(defun scheme-eqv-p (a b)
+  ;; B first: it's the constant, as case expands
+  (or (eql a b)
+      (and (typep b '(or double-float (complex double-float)))
+	   (typep a '(or double-float (complex double-float)))
+	   (nan-eqv-p a b))))
+
+(defun scheme-memv (obj list)
+  (if (typep obj '(or double-float (complex double-float)))
+      (member obj list :test #'scheme-eqv-p)
+      (member obj list)))
+
+(defun scheme-assv (obj list)
+  (if (typep obj '(or double-float (complex double-float)))
+      (assoc obj list :test #'scheme-eqv-p)
+      (assoc obj list)))
+
+;; (memv x '(datum ...)), as case expands, whose data hold no such number:
+;; EQL alone, and no test of X
+(flet ((plain-constant-p (list key)
+	 (and (consp list) (eq (car list) 'quote) (listp (second list))
+	      (ignore-errors (notany (lambda (d) (typep (funcall key d) '(or double-float (complex double-float))))
+				     (second list))))))
+  (setf (compiler-macro-function 'scheme-memv)
+	(lambda (form env)
+	  (declare (ignore env))
+	  (if (and (eq (car form) 'scheme-memv) (= (length form) 3) (plain-constant-p (third form) #'identity))
+	      `(member ,(second form) ,(third form))
+	      form))
+	(compiler-macro-function 'scheme-assv)
+	(lambda (form env)
+	  (declare (ignore env))
+	  (if (and (eq (car form) 'scheme-assv) (= (length form) 3) (plain-constant-p (third form) #'car))
+	      `(assoc ,(second form) ,(third form))
+	      form))))
+
+(defun one-nan (x)
+  (typecase x
+    (double-float (if (float-nan-p* x) float-features:double-float-nan x))
+    (t (complex (one-nan (realpart x)) (one-nan (imagpart x))))))
+
+(defun nan-key (x)
+  "X as the key of an EQL table: one NaN for all."
+  (if (typep x '(or double-float (complex double-float))) (one-nan x) x))
+
 ; EQUAL?
 
 ; Differs from Common Lisp EQUAL in that it descends into vectors.
@@ -932,7 +997,7 @@ STRING='s dispatch on its arguments' kinds and its bounds."
 			    (and (simple-vector-p b) (= (length a) (length b))
 				 (loop for x across a for y across b
 				       always (or (eq x y) (walk x y))))))
-			 ((typep a 'double-float) (return (eql a b)))
+			 ((typep a 'double-float) (return (scheme-eqv-p a b)))
 			 ((and (typep a '(simple-array character (*))) (typep b '(simple-array character (*))))
 			  (return (character-strings-equal a b)))
 			 ;; not EQ (a fixnum may be an object elsewhere: ABCL's are)
@@ -959,7 +1024,7 @@ STRING='s dispatch on its arguments' kinds and its bounds."
 	(walk obj1 obj2)))))
 
 (defun equal-step (obj1 obj2 recur)
-  (cond ((eql obj1 obj2) t)
+  (cond ((scheme-eqv-p obj1 obj2) t)
 	;; boxes are equal? when their contents are, as in Chez and Racket
 	((box-p obj1)
 	 (and (box-p obj2) (funcall recur (box-contents obj1) (box-contents obj2))))
@@ -1001,7 +1066,7 @@ STRING='s dispatch on its arguments' kinds and its bounds."
 	 (and (typep obj2 '(simple-array * (*)))
 	      (equal (array-element-type obj1) (array-element-type obj2))
 	      (= (length obj1) (length obj2))
-	      (every #'eql obj1 obj2)))
+	      (every #'scheme-eqv-p obj1 obj2)))
 	(*equal-extension* (funcall *equal-extension* obj1 obj2 recur))
         (t nil)))
 

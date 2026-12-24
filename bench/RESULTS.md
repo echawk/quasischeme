@@ -403,7 +403,8 @@ that, one run beside another program. Programs that allocate a lot
 (`destruc`, `kanren`, `graphs`) took a third longer after the restart, with
 no change in the code.
 
-In Guile mode `simplex` is slower than it was, 6.5 s from 5.1.
+In Guile mode `simplex` was slower than before these, 6.5 s from 5.1; since
+QSM-6.14 it takes 4.8 (6.2 the same day without it).
 
 ## History
 

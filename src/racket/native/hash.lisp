@@ -46,7 +46,7 @@
 		      (logand (* (incf *identity-counter*) 2654435761) most-positive-fixnum))))))))
 
 (defun eqv-hash (x)
-  (if (and (numberp x) (not (typep x 'fixnum))) (logand (sxhash x) most-positive-fixnum) (eq-hash x)))
+  (if (and (numberp x) (not (typep x 'fixnum))) (logand (sxhash (qs:nan-key x)) most-positive-fixnum) (eq-hash x)))
 
 (declaim (inline mix))
 (defun mix (h x)
@@ -61,9 +61,8 @@
   (equal* a b))
 
 (defun racket-eqv (a b)
-  (or (eql a b)
-      ;; eqv? on numbers: exactness and value (and NaN is eqv? to itself)
-      (and (floatp a) (floatp b) (sb-ext:float-nan-p a) (sb-ext:float-nan-p b))))
+  (or (qs:scheme-eqv-p a b)
+      (and (typep a 'single-float) (typep b 'single-float) (sb-ext:float-nan-p a) (sb-ext:float-nan-p b))))
 
 (sb-ext:define-hash-table-test racket-equal racket-equal-hash)
 (sb-ext:define-hash-table-test racket-eqv eqv-hash)

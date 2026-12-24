@@ -3978,9 +3978,11 @@ compile in 4 GB; with 400, link-objects still did.")
   (<= (loop for a in (cdr call) when (lambda-form-p a) sum (tree-size a))
       *guard-lambda-arguments-limit*))
 
-(defparameter *self-call-size-limit* 4000
+(defparameter *self-call-size-limit* 8000
   "The biggest procedure, in conses, whose calls of itself are guarded:
-it is compiled twice.")
+it is compiled twice.  At 4,000, r7rs-benchmarks' simplex, 3,421 before its
+loops have fixnum versions (src/cptypes.lisp) and 4,431 after, was left a
+state machine by them, and took 23% longer in Guile mode.")
 
 (defun self-call-barrier (f &rest args)
   "F called with ARGS in a barrier frame.  Out of line: the barrier's
