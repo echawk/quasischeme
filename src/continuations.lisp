@@ -1441,12 +1441,14 @@ The names are unique ones, bound nowhere in FORM."
 (declaim (notinline force-machine))
 (defun force-machine (lazy)
   "LAZY's function, compiled.  Two threads may both compile it: either's
-will do."
-  (or (lazy-machine-function lazy)
-      (setf (lazy-machine-function lazy)
-	    (call-with-full-policy (lambda ()
-	       (compile-lifted (call-through-variables (lazy-machine-source lazy)
-						       (lazy-machine-procedures lazy))))))))
+will do.  Its source isn't kept."
+  (let ((source (lazy-machine-source lazy)))
+    (or (lazy-machine-function lazy)
+	(prog1 (setf (lazy-machine-function lazy)
+		     (call-with-full-policy
+		      (lambda ()
+			(compile-lifted (call-through-variables source (lazy-machine-procedures lazy))))))
+	  (setf (lazy-machine-source lazy) nil)))))
 
 (defmacro %return (x) `(return-from %machine ,x))
 
@@ -1500,14 +1502,18 @@ program's exit), which a compilation unit would report as aborted."
   #-sbcl (funcall thunk))
 
 (defmacro %lifted (lambda)
-  "LAMBDA, a closed procedure, compiled on its own (its own component).
-Compiled with EVAL or COMPILE, it's COMPILE-LIFTED's: one too big for
-SBCL (past arm64's branch reach) is compiled again with frames pushed
-out of line, or interpreted.  In COMPILE-FILE (the Guile mode's module
-cache) the file is compiled again so (src/guile/cache.lisp)."
-  (if *compile-file-truename*
-      `(load-time-value (locally (declare ,*full-policy*) ,lambda) t)
-      `(load-time-value (compile-lifted '(locally (declare ,*full-policy*) ,lambda)) t)))
+  "LAMBDA, a closed procedure, compiled on its own (its own component),
+when it's first called (LAZY-RESUMPTION-P).  Compiled with EVAL or
+COMPILE, it's COMPILE-LIFTED's: one too big for SBCL (past arm64's
+branch reach) is compiled again with frames pushed out of line, or
+interpreted.  In COMPILE-FILE (the Guile mode's module cache) the file is
+compiled again so (src/guile/cache.lisp)."
+  (cond (*compile-file-truename*
+	 `(load-time-value (locally (declare ,*full-policy*) ,lambda) t))
+	((lazy-resumption-p)
+	 (let ((lazy (make-lazy-machine :source `(locally (declare ,*full-policy*) ,lambda))))
+	   `(the function (or (lazy-machine-function ',lazy) (force-machine ',lazy)))))
+	(t `(load-time-value (compile-lifted '(locally (declare ,*full-policy*) ,lambda)) t))))
 
 (defun compile-lifted (form)
   "The function FORM, a closed lambda expression, evaluates to: compiled,

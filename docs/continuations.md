@@ -829,8 +829,12 @@ assigns rules the machine out; the entries stay in it, as they all did
 before. They also stay in code compiled to a file (the library caches),
 where the source would have to be stored and read at each start.
 
+A body too long for one Lisp function is cut into chunks, each compiled on
+its own (`%lifted`). A chunk waits for its first call in the same way.
+
 With r7rs-benchmarks' `compiler` as a script of top-level definitions, all
 of it is evaluated in 5.9 s, from 11.1 (2.7 with `--continuations=escape`).
+Minlog, a proof assistant, loads in 25.8 s, from 65.9 (11.4).
 `QUASISCHEME_LAZY_RESUMPTION=0` turns it off.
 
 ## Frames for Lisp code
