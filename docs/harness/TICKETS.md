@@ -83,6 +83,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.46 | Guile mode's arithmetic through the optimizer | QSM-0.42 | done | Its own `-` and comparisons hid the types |
 | QSM-0.47 | Integer ranges, and cheaper vectors of numbers | QSM-0.42 | done | From docs/flonum-vectors.md |
 | QSM-0.48 | The optimizer knows R6RS's primitives in every mode | QSM-0.42 | done | It knew only R7RS's |
+| QSM-0.49 | Slow calls found by profiling every benchmark | QSM-0.48 | done | `puzzle` takes 0.62 of its time, `parsing` 0.68, the 57 r7rs-benchmarks 0.95 on average |
 | GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.31 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
@@ -183,14 +184,15 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.12 | Every NaN `eqv?` to every other | | done | Found by QSM-6.5 |
 | QSM-6.13 | A library's first compilation, cheaper | | done | Found by QSM-6.9 |
 | QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | | done | Found by QSM-0.41 |
-| QSM-6.15 | Compiled code of whole programs is kept | | todo | Found by QSM-6.9: `quasischeme prog.scm` compiles the program at every run (`dynamic` 2.7 s) |
-| QSM-6.16 | Racket: marks and module prompts when a continuation is entered again | | todo | Found by QSM-6.5 |
+| QSM-6.15 | Compiled code of whole programs is kept | | done | Found by QSM-6.9. `dynamic` takes 2.9 s in all from its second run on, from 4.8 |
+| QSM-6.16 | Files with any name | | done | Found by QSM-0.49. A `*`, `?` or `[` in a name was Lisp's wildcard |
 | QSM-6.17 | Racket: a failed check names its procedure | Claude | done | Found by QSM-6.5; an index out of range still names none |
 | QSM-6.18 | `case-lambda` without a rest list | | todo | Found by QSM-6.5 |
 | QSM-6.19 | Compiled Racket code loads faster | Claude | done | Found by QSM-6.5; a .zo kept no key for linklets that quote a gensym |
 | QSM-6.20 | Racket: big modules and keyword calls compiled as small ones | Claude | done | Found by QSM-6.5 |
 | QSM-6.21 | Guile's `compile-file`, natively | | todo | Found by QSM-6.5 |
 | QSM-6.22 | Chez: empty pattern tails, exact zeros, environments | | todo | Found by QSM-6.5 |
+| QSM-6.23 | Racket: marks and module prompts when a continuation is entered again | | todo | Found by QSM-6.5 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)

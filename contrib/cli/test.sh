@@ -341,7 +341,7 @@ printf '(import (rnrs) (nl)) (write n)\n' > $tmp/nl.sps
 for i in cold cached; do
   check "a library with a NaN, $i" "(+nan.0 (1 +nan.0 2.5 +inf.0 -0.0))" env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/ncache $PS --r6rs -L $tmp/nanlib $tmp/nl.sps
 done
-check "a library with a NaN is cached" "1" sh -c "find $tmp/ncache -name '*.fasl' | wc -l | tr -d ' '"
+check "a library with a NaN is cached" "1" sh -c "find $tmp/ncache -name '*.fasl' ! -path '*/code-*' | wc -l | tr -d ' '"
 
 # The port parameters take a port to set, as Chez's do
 printf '(define p (open-output-string))\n(define old (current-output-port))\n(current-output-port p)\n(display "in")\n(parameterize ([current-output-port old]) (display "out "))\n(current-output-port old)\n(display (get-output-string p))\n' > $tmp/port.ss
@@ -595,6 +595,69 @@ check "chez: kept code, another macro" "(((1 6 a \"s\" #\c 1.5 (b . #(1 2))) (2 
 for f in $(find $tmp/kept/cache -name '*.fasl'); do head -c 3000 $f > $tmp/kept/cut; cp $tmp/kept/cut $f; done
 check "chez: kept code cut short" "yes" sh -c 'case $("$@" 2>&1) in "(((1 6"*) echo yes;; esac' sh env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/kept/cache $PS --chez --script $tmp/kept/main.ss
 check "chez: nowhere to keep code" "yes" sh -c 'case $("$@" 2>&1) in "(((1 6"*) echo yes;; esac' sh env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=/dev/null/x $PS --chez --script $tmp/kept/main.ss
+
+# a program's compiled code is kept too, one as big as makes it many
+# forms by its pieces: the second run compiles nothing; a procedure first
+# called in the third is compiled then; and a changed program is
+for size in 5 700; do
+  cat > $tmp/kept/program.scm <<'S'
+(import (scheme base) (scheme write) (scheme process-context) (scheme eval))
+(define k #f) (define n 0) (define log '())
+(define (note x) (set! log (cons x log)))
+(define table '(1 "two" #\3 4.5 (six . #(7 8))))
+(define (only-later x) (list 'later x table))
+(define (undefined-first) (letrec ((a (lambda () b)) (b (a))) b))
+S
+  i=0; while [ $i -lt $size ]; do
+    echo "(define (p$i x) (cond ((assv x '((1 . a) (2 . b))) => cdr) ((< x 0) (list x $i \"s$i\")) (else (let loop ((i 0) (s x)) (if (= i 3) s (loop (+ i 1) (+ s i $i)))))))"
+    i=$((i+1)); done >> $tmp/kept/program.scm
+  cat >> $tmp/kept/program.scm <<'S'
+(define v (+ 1 (call/cc (lambda (c) (set! k c) 1))))
+(note v)
+(set! n (+ n 1))
+(if (< n 3) (k (* n 10)))
+(note (map (lambda (p) (p 5)) (list p1 p2 p3)))
+(note (eval '(let ((x 2)) (* x 21)) (environment '(scheme base))))
+(if (pair? (cdr (command-line))) (note (only-later 5)))
+(write (reverse log))
+(guard (e (#t (display (error-object-message e)))) (undefined-first))
+S
+  program() { env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/kept/cache2 $PS $tmp/kept/program.scm "$@" 2>&1; }
+  entries() { find $tmp/kept/cache2 -name '*.fasl' -path '*/code-*' | wc -l | tr -d ' '; }
+  first=$(program)
+  check "a program's code, first run, $size" "yes" sh -c 'case $1 in "$2"*) echo yes;; *) echo "$1";; esac' sh "$first" "(2 11 21 (11 14 17) 42)"
+  files=$(entries)
+  check "a program's code, kept, $size" "$first" program
+  check "nothing of a program compiled the second time, $size" "$files" entries
+  check "a procedure first called later, $size" "yes" sh -c 'case $1 in "$2"*) echo yes;; *) echo "$1";; esac' sh "$(program x)" "(2 11 21 (11 14 17) 42 (later 5 (1 \"two\" #\\3 4.5 (six . #(7 8)))))"
+  sed 's/(p 5)/(p 6)/' $tmp/kept/program.scm > $tmp/kept/changed; cp $tmp/kept/changed $tmp/kept/program.scm
+  check "a changed program, $size" "yes" sh -c 'case $1 in "$2"*) echo yes;; *) echo "$1";; esac' sh "$(program)" "(2 11 21 (12 15 18) 42)"
+done
+
+# a file's name is what it says: Lisp's wildcards are characters in it
+cat > $tmp/names.scm <<'S'
+(import (scheme base) (scheme file) (scheme read) (scheme write) (scheme process-context))
+(define dir (string-append (cadr (command-line)) "/"))
+(for-each
+ (lambda (name)
+   (let ((f (string-append dir name)))
+     (write (file-exists? f))
+     (call-with-output-file f (lambda (p) (write name p)))
+     (let ((p (open-binary-input-file f))) (close-port p))
+     (write (list (file-exists? f) (equal? (call-with-input-file f read) name) (with-input-from-file f read)))
+     (delete-file f)
+     (write (file-exists? f))))
+ '("a*b?.txt" "[x]" "plain" "back\\slash" "two words" "\x3bb;"))
+(write (list (file-exists? dir) (guard (e (#t (file-error? e))) (open-input-file (string-append dir "no*")))))
+S
+check "files with any name" '#f(#t #t "a*b?.txt")#f#f(#t #t "[x]")#f#f(#t #t "plain")#f#f(#t #t "back\\slash")#f#f(#t #t "two words")#f#f(#t #t "λ")#f(#t #t)' $PS $tmp/names.scm $tmp
+printf '(define f "%s/c[1]*.ss") (call-with-output-file f (lambda (p) (write (quote (define x 5)) p))) (load f) (write (list x (file-exists? f))) (delete-file f) (write (file-exists? f))' $tmp > $tmp/names.ss
+check "chez: files with any name" '(5 #t)#f' $PS --chez --script $tmp/names.ss
+cp $tmp/names.ss "$tmp/n[1]*?.ss"; cp $tmp/names.scm "$tmp/n[1]*?.scm"
+check "chez: a program with any name" '(5 #t)#f' $PS --chez --script "$tmp/n[1]*?.ss"
+check "a program with any name" "#f(#t" sh -c '$1 "$2" "$3" | cut -c 1-5' sh $PS "$tmp/n[1]*?.scm" $tmp
+printf '(display 9)' > "$tmp/n[1]*?.g"
+[ $guile = no ] || check "guile: a program with any name" "9" $PS --guile "$tmp/n[1]*?.g"
 
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it

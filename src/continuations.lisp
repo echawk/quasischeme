@@ -778,8 +778,9 @@ down on x86-64, up on arm64."
     (<= start address end)))
 
 (defstruct (stack-frame (:constructor make-stack-frame (fp data)))
-  fp		; the machine's frame pointer
-  data)		; the address of its site's QS-SITE-MARK-n data
+  ;; Addresses, unboxed on SBCL: a capture makes one of these per frame.
+  (fp 0 #+sbcl :type #+sbcl sb-ext:word)	; the machine's frame pointer
+  (data 0 #+sbcl :type #+sbcl sb-ext:word))	; its site's QS-SITE-MARK-n data
 
 ;;; Frames of a re-entered continuation that wait for what's inside them,
 ;;; #(:frames nil list end), one item of *FSTACK*: those of LIST, innermost
@@ -965,11 +966,12 @@ a prompt's cell of *FSTACK*, is on the stack, only those inside it."
     (declare (fixnum i))
     (sb-sys:sap-ref-word (sb-sys:int-sap (the sb-ext:word (stack-frame-data frame))) (* 8 i)))
 
+  (declaim (inline stack-frame-location))
   (defun stack-frame-location (frame j)
     "The kind and the word of where the Jth value QS-SITE-MARK-n marks is
 (0 the machine, 1 its cache, then the live variables; QS-SITE-LOCATION
 in src/sbcl-vops.lisp)."
-    (declare (fixnum j))
+    (declare (type (unsigned-byte 32) j))
     (let ((kind (stack-frame-word frame (+ 4 (* 2 j)))))
       (when (= kind 3)
 	(error "a continuation can't be captured here: a value of a frame isn't on the stack"))
@@ -990,7 +992,7 @@ KIND, 0 or 4, and WORD say (QS-SITE-LOCATION): negative on x86-64."
   ;; QS-STACK-COPY-n makes are boxed) is read and written at FP plus its
   ;; offset in words, as SB-DI's accessors do on arm64, without them.
   (defun stack-frame-value (frame j)
-    (declare (fixnum j))
+    (declare (optimize speed) (type stack-frame frame) (type (unsigned-byte 32) j))
     (multiple-value-bind (kind word) (stack-frame-location frame j)
       (ecase kind
 	(4 (sb-kernel:%make-lisp-obj
@@ -1019,7 +1021,9 @@ KIND, 0 or 4, and WORD say (QS-SITE-LOCATION): negative on x86-64."
 
   (defun stack-frame-vector (frame)
     "FRAME's frame as a portable site pushes it: #(machine promoted site n live ...)."
+    (declare (optimize speed) (type stack-frame frame))
     (let ((n (stack-frame-word frame 3)))
+      (declare (type (unsigned-byte 32) n))
       (let ((v (make-array (+ 2 n))))
 	(setf (svref v 0) (stack-frame-value frame 0)
 	      (svref v 1) nil

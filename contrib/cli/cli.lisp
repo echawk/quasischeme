@@ -557,7 +557,15 @@ and compiled; a function that runs them."
 	    (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-control-stack-start-slot)))
   #-sbcl nil)
 
-(defun build-executable (file output)
+(defun program-name (file)
+  "FILE, a program's name as it was given, as Lisp's functions take it: its
+wildcards are characters of the name.  (Guile's and Racket's take it as
+it is.)"
+  (if (and (find-if (lambda (c) (find c "*?[\\")) file) (not (member *standard* '(:guile :racket))))
+      (namestring (uiop:parse-native-namestring file))
+      file))
+
+(defun build-executable (file output &aux (file (program-name file)))
   "Make FILE, a program in the mode of *STANDARD*, the executable OUTPUT."
   (unless (probe-file file) (die "no such file: ~A" file))
   (quasischeme-api::ensure-psyntax)
@@ -579,7 +587,7 @@ and compiled; a function that runs them."
   (uiop:dump-image (or output (namestring (make-pathname :type nil :defaults file)))
 		   :executable t))
 
-(defun emit-lisp (file output)
+(defun emit-lisp (file output &aux (file (program-name file)))
   "Write the Common Lisp that FILE, a program in the mode of *STANDARD*,
 compiles to: to the file OUTPUT, or the standard output."
   (unless (probe-file file) (die "no such file: ~A" file))
@@ -1028,8 +1036,9 @@ is reported, and the program runs anyway."
 	    ;; a file of linklet forms (tests/racket/linklets/), with --racket
 	    (:linklets (qsr:load-file text) (finish-output) (uiop:quit 0))
 	    (:quicklisp (load-quicklisp))
-	    (:load (unless (probe-file text) (die "no such file: ~A" text))
-		   (run-file text))
+	    (:load (let ((file (program-name text)))
+		     (unless (probe-file file) (die "no such file: ~A" text))
+		     (run-file file)))
 	    (:precompile
 	     (multiple-value-bind (ok failed)
 		 (if text
@@ -1057,8 +1066,9 @@ is reported, and the program runs anyway."
 		    :repl (lambda (&key init-file)
 			    (quasischeme-repl::racket-command-line-repl :init-file init-file)))))
       (when file
-	(unless (probe-file file) (die "no such file: ~A" file))
-	(if *script* (run-script file) (run-file file))))
+	(let ((name (program-name file)))
+	  (unless (probe-file name) (die "no such file: ~A" file))
+	  (if *script* (run-script name) (run-file name)))))
     (finish-output)
     (cond (*lisp-repl* (lisp-repl))
 	  ;; -l and --quicklisp only set up: with no program, the REPL

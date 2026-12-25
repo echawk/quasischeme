@@ -62,7 +62,8 @@
 (defconstant +proc+ 32768)
 (defconstant +other+ 65536)
 (defconstant +cflo+ 131072)	; complex numbers of two flonums
-(defconstant +all+ 262143)
+(defconstant +vec+ 262144)	; simple vectors: Scheme's vectors
+(defconstant +all+ 524287)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defconstant +index-limit+ (floor (1+ most-positive-fixnum) 16)
     "Above every vector's length where a fixnum has 60 bits or so (more bytes
@@ -120,6 +121,7 @@ integers has none."
     (null +null+)
     (character +char+)
     (function +proc+)
+    (simple-vector +vec+)
     (t (cond ((eq x t) +true+)
 	     ((eq x qs:false) +false+)
 	     ((and (symbolp x) (qs:scheme-symbol-p x)) +sym+)
@@ -131,7 +133,7 @@ integers has none."
   `(("pair?" ,+pair+ t) ("null?" ,+null+ t) ("fixnum?" ,+fix+ t) ("flonum?" ,+flo+ t) ("%cp-flonum?" ,+flo+ t)
     ("%cp-fixnum?" ,+fix+ t)
     ("exact-integer?" ,+int+ t) ("char?" ,+char+ t) ("boolean?" ,+bool+ t)
-    ("number?" ,+num+ t) ("symbol?" ,+sym+ nil) ("procedure?" ,+proc+ nil)))
+    ("number?" ,+num+ t) ("symbol?" ,+sym+ nil) ("procedure?" ,+proc+ nil) ("vector?" ,+vec+ nil)))
 
 ;;; ------------------------------------------------------------------
 ;;; Result types of primitives
@@ -224,6 +226,7 @@ argument type is within, else DEFAULT."
   (def "magnitude" (ts) (unary-type ts `((,+cflo+ ,+flo+) (,+flo+ ,+flo+)) +real+))
   (def ("cons" "cons*") (ts) +pair+)
   (def "list" (ts) (if ts +pair+ +null+))
+  (def ("make-vector" "vector" "list->vector" "%cp-assume-vector") (ts) +vec+)
   (def ("not" "eq?" "eqv?" "equal?" "null?" "pair?" "number?" "integer?" "rational?" "real?"
 	"complex?" "exact?" "inexact?" "exact-integer?" "char?" "boolean?" "symbol?" "string?"
 	"vector?" "procedure?" "fixnum?" "flonum?" "%guile-null?" "%guile-not" "%guile-symbol?" "%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "zero?" "positive?" "negative?" "odd?" "even?"
@@ -295,8 +298,8 @@ subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
 	(sym name)
 	op)))
 
-;;; What a call that returned says of its arguments: (name . bits), each
-;;; argument (the first, with :FIRST) of BITS.
+;;; What a call that returned says of its arguments: (name which bits ...),
+;;; every argument, the :FIRST or the :SECOND of BITS.
 (defparameter *argument-facts*
   (let ((h (make-hash-table :test 'equal)))
     (dolist (entry `((("vector-ref" "vector-set!" "string-ref" "string-set!" "bytevector-u8-ref"
@@ -305,6 +308,8 @@ subtraction only from a flonum or of integers (0 - 0.0 is -0.0 in Guile)."
 				collect (format nil "~Avector-ref" tag)
 				collect (format nil "~Avector-set!" tag)))
 		      :second ,+length+)
+		     (("vector-ref" "vector-set!") :first ,+vec+ :second ,+length+)
+		     (("vector-length") :first ,+vec+)
 		     (("car" "cdr" "set-car!" "set-cdr!") :first ,+pair+)
 		     (("+" "-" "*" "/" "=" "zero?") :all ,+num+)
 		     (("<" ">" "<=" ">=" "positive?" "negative?" "floor" "ceiling" "round" "truncate")
@@ -461,12 +466,12 @@ is variable + K, K a small constant."
 (defun call-facts (name args)
   "Facts about ARGS once a call of primitive NAME on them has returned."
   (let ((entry (gethash name *argument-facts*)))
-    (when entry
-      (loop for a in (case (first entry)
-		       (:first (list (car args)))
-		       (:second (and (cdr args) (list (cadr args))))
-		       (t args))
-	    when (typed-variable-p a) collect (cons a (second entry))))))
+    (loop for (which bits) on entry by #'cddr
+	  nconc (loop for a in (case which
+				 (:first (list (car args)))
+				 (:second (and (cdr args) (list (cadr args))))
+				 (t args))
+		      when (typed-variable-p a) collect (cons a bits)))))
 
 (defvar *integer-ranges* :unset
   "Whether to work out what integers can be from arithmetic and
@@ -826,7 +831,8 @@ flonums and complex numbers of two, and it is open-coded on those
 ;;; Emitting
 
 (defparameter *emitted-types*
-  `((,+index+ "index") (,+fix+ "fixnum") (,+flo+ "flonum") (,+cflo+ "complex") (,+pair+ "pair") (,+int+ "integer"))
+  `((,+index+ "index") (,+fix+ "fixnum") (,+flo+ "flonum") (,+cflo+ "complex") (,+pair+ "pair") (,+int+ "integer")
+    (,+vec+ "vector"))
   "Types worth telling SBCL, by the name of their %cp-the- primitive, a
 part of another before it.")
 
@@ -835,7 +841,7 @@ part of another before it.")
 
 (defparameter *typed-operations*
   '("car" "cdr" "+" "-" "*" "=" "<" ">" "<=" ">=" "zero?" "positive?" "negative?"
-    "quotient" "remainder" "modulo" "abs" "max" "min")
+    "quotient" "remainder" "modulo" "abs" "max" "min" "vector-ref" "vector-set!" "vector-length")
   "Primitives whose arguments are worth wrapping in what a test narrowed.")
 
 (defun emit-argument-types (name args types)
@@ -856,7 +862,7 @@ SBCL its type if that's a flonum or a fixnum: the result of a generic
 operation (+, *, inexact, ...) that cptypes found is one, given to
 another, or bound by a let (docs/optimizations.md, \"Plan\", item 3)."
   (let ((name (emitted-type type)))
-    (if (and (member name '("flonum" "fixnum" "index" "complex") :test #'equal)
+    (if (and (member name '("flonum" "fixnum" "index" "complex" "vector") :test #'equal)
 	     (consp e) (not (constant-p e)) (not (marker-wrapper-p e))
 	     (not (cp-lambda-p e))
 	     ;; a call, or a let (a flonum version's call, its arguments bound)
@@ -1714,7 +1720,7 @@ arguments (see above)."
 (defun install-cptypes-primitives ()
   (let ((names '()))
     (loop for (name type) in `(("index" (integer 0 ,(1- +index-limit+))) ("fixnum" fixnum) ("flonum" double-float) ("complex" (complex double-float))
-			       ("pair" cons) ("integer" integer))
+			       ("pair" cons) ("integer" integer) ("vector" simple-vector))
 	  do (dolist (kind '("the" "assume"))
 	       (let* ((full (concatenate 'string "%cp-" kind "-" name))
 		      (type type)
@@ -1777,9 +1783,17 @@ arguments (see above)."
       (declare (type function symbol->string))
       (host-set! "%cp-symbol-name"
 		 (lambda (x)
-		   (if (and (symbolp x) (eq (symbol-package x) qs:scheme-package))
-		       (qs:scheme-symbol-name x)
-		       (funcall symbol->string x)))))
+		   (or (and x (symbolp x) (qs:kept-symbol-name x))
+		       (if (and (symbolp x) (eq (symbol-package x) qs:scheme-package))
+			   (qs:scheme-symbol-name x)
+			   (funcall symbol->string x))))))
+    ;; cp0's APPEND-OF-SUBSTRINGS
+    (push "%cp-append-parts" names)
+    (host-set! "%cp-append-parts" (lambda (&rest parts) (apply #'qs::append-parts "string-append" parts)))
+    (set-compiler-macro (location (sym "%cp-append-parts"))
+	  (lambda (form env)
+	    (declare (ignore env))
+	    (if (eq (car form) 'funcall) form `(qs::append-parts "string-append" ,@(cdr form)))))
     ;; the tests of a typed version's calls (ADD-TYPED-VERSIONS)
     (flet ((test (name function code)
 	     (let ((global (location (sym name))))

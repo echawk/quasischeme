@@ -74,6 +74,36 @@ one, at AT."
 	  new)
 	(append-any-strings who (list a b c)))))
 
+(defun append-parts (who a a-start a-end &optional b b-start b-end c c-start c-end)
+  "The string-append of up to three strings, or parts of them: S START END
+is (substring S START END), or S itself if START is #f, or nothing if S is
+NIL."
+  (flet ((part (s start end)
+	   ;; a wide string and bounds it has
+	   (cond ((null s) (values nil 0 0))
+		 ((eq start false)
+		  (check-string-argument who s)
+		  (let ((s (if (typep s 'wide-string) s (coerce s 'wide-string)))) (values s 0 (length s))))
+		 (t (let ((end (if (eq end false) nil end)))
+		      (if (and (typep s 'wide-string) (typep start 'fixnum)
+			       (let ((end (or end (length s))))
+				 (and (typep end 'fixnum) (<= 0 start end (length s)))))
+			  (values s start (or end (length s)))
+			  (let ((s (coerce (scheme-substring s start end) 'wide-string)))
+			    (values s 0 (length s)))))))))
+    (multiple-value-bind (a a-start a-end) (part a a-start a-end)
+      (multiple-value-bind (b b-start b-end) (part b b-start b-end)
+	(multiple-value-bind (c c-start c-end) (part c c-start c-end)
+	  (declare (type (mod #.array-dimension-limit) a-start a-end b-start b-end c-start c-end))
+	  (let* ((la (- a-end a-start)) (lb (- b-end b-start))
+		 (new (make-string (+ la lb (- c-end c-start)))))
+	    (declare (type (mod #.array-dimension-limit) la lb))
+	    (fast-strings
+	      (copy-chars new 0 (the wide-string a) a-start a-end)
+	      (when b (copy-chars new la (the wide-string b) b-start b-end))
+	      (when (< c-start c-end) (copy-chars new (+ la lb) (the wide-string c) c-start c-end)))
+	    new))))))
+
 (defun copy-string (s start end)
   "A new string of S's characters from START to END, or to its end if
 that's NIL.  Bounds S doesn't have are SUBSEQ's error."

@@ -75,6 +75,7 @@ CONFIGS = {
     # from the first time (src/code-cache.lisp)
     "chez-mode": (["--chez", "--script"], {"QUASISCHEME_LIBRARY_CACHE": "0"}),
     "chez-kept": (["--chez", "--script"], {}),
+    "kept": ([], {}),
     "guile-gc-stress": (["--guile"], {"QUASISCHEME_GUILE_CACHE": "0", "QUASISCHEME_NURSERY": "256"}),
 }
 
@@ -301,7 +302,7 @@ def outputs(forms, configs, timeout, tmpdir, env):
             path = Path(tmpdir) / ("p-" + name + suffix)
             path.write_text(program_text(header, forms), encoding="utf-8")
             paths[header] = path
-        if name == "chez-kept":
+        if name in ("kept", "chez-kept"):
             run([*command, paths[header]], timeout, dict(env, **extra))
         results[name] = run([*command, paths[header]], timeout, dict(env, **extra))
     return results

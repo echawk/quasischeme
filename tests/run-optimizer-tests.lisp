@@ -795,6 +795,65 @@ expressions are made twice (T: some)."
     (check (format nil "vectors of numbers: ~A" (second test))
 	   (equal (quasischeme-api:write-to-string value) (second test)))))
 
+;;; arithmetic open-coded for one argument, for / and for a constant beside
+;;; a variable (src/numbers.lisp): as the operations called out of line
+(let ((numbers (list 0 1 -1 2 7 -7 12 1/2 most-positive-fixnum most-negative-fixnum (expt 2 53) (1+ (expt 2 53)) (expt 2 70)
+		     0d0 -0d0 1d0 1.5d0 -2.25d0 1d308 5d-324 qs::+inf+ qs::-inf+ qs::+nan+ #c(1 2) #c(1d0 2d0) 'x))
+      (wrong '()) (tried 0))
+  (labels ((result (f &rest args) (handler-case (multiple-value-list (apply f args)) (error () :error)))
+	   (same-p (a b) (or (equal a b) (string= (prin1-to-string a) (prin1-to-string b)))) ; (a NaN)
+	   (try (what fast slow &rest args)
+	     (incf tried)
+	     (let ((a (apply #'result fast args)) (b (apply #'result slow args)))
+	       (unless (same-p a b) (push (list what args a b) wrong))))
+	   (compiled (form) (handler-bind ((warning #'muffle-warning))
+			      (let ((*error-output* (make-broadcast-stream))) (compile nil form)))))
+    (loop for (op slow) in '((qs:scheme/ /) (qs:scheme+ qs:scheme+) (qs:scheme- qs:scheme-) (qs:scheme* qs:scheme*)
+			     (qs:scheme-max qs:scheme-max) (qs:scheme-min qs:scheme-min)
+			     (qs:scheme= qs:scheme=) (qs:scheme< qs:scheme<) (qs:scheme> qs:scheme>)
+			     (qs:scheme<= qs:scheme<=) (qs:scheme>= qs:scheme>=))
+	  do (let ((fast (compiled `(lambda (a b) (,op a b)))) (slow (symbol-function slow)))
+	       (dolist (a numbers) (dolist (b numbers) (try op fast slow a b)))
+	       (dolist (k (list 0 1 -1 2 -3 (expt 2 53) (1+ (expt 2 53)) (expt 2 70) 0d0 0.5d0))
+		 (let ((left (compiled `(lambda (a) (,op ',k a)))) (right (compiled `(lambda (a) (,op a ',k)))))
+		   (dolist (a numbers)
+		     (try (list op k 'a) left (lambda (a) (funcall slow k a)) a)
+		     (try (list op 'a k) right (lambda (a) (funcall slow a k)) a))))))
+    (loop for (op slow) in '((qs:scheme- -) (qs:scheme-abs abs) (qs:scheme-plusp plusp) (qs:scheme-minusp minusp)
+			     (qs:inexact qs:inexact) (qs:scheme-oddp qs:scheme-oddp) (qs:scheme-evenp qs:scheme-evenp)
+			     (qs:integer-number-p qs:integer-number-p) (qs:rational-number-p qs:rational-number-p)
+			     (qs:exact-p qs:exact-p) (qs:inexact-p qs:inexact-p)
+			     (qs:scheme-floor qs:scheme-floor) (qs:scheme-round qs:scheme-round))
+	  do (let ((fast (compiled `(lambda (a) (,op a)))) (slow (symbol-function slow)))
+	       (dolist (a numbers) (try op fast slow a)))))
+  (check (format nil "open-coded arithmetic, ~D times: ~S" tried (subseq wrong 0 (min 4 (length wrong)))) (null wrong)))
+
+;;; what a call of the unspecified value, a vector's own operations and
+;;; string-append of substrings are made
+(dolist (test '(("(define (f n) (do ((i 0 (+ i 1))) ((= i n)))) (define (g n) (f n) (if #f #f) n) (g 3)" "3" nil "(void)")
+		("(define (f n) (let ((v (make-vector n 1))) (let loop ((i 0) (s 0)) (if (= i n) s (loop (+ i 1) (+ s (vector-ref v i))))))) (f 5)"
+		 "5" "%cp-assume-vector" nil)
+		("(define (try v) (guard (e (#t 'no)) (+ (vector-ref v 0) (vector-ref v 1)))) (list (try '#(1 2)) (try '(1 2)) (try \"ab\") (try '#(1)))"
+		 "(3 no no no)" nil nil)
+		("(define (f s i) (string-append (substring s i (string-length s)) \"-\" (substring s 0 i))) (list (f \"abcdef\" 2) (f \"abc\" 0) (guard (e (#t 'no)) (f \"abc\" 4)))"
+		 "(\"cdef-ab\" \"abc-\" no)" "%cp-append-parts" nil)
+		("(define s (string #\\a #\\b)) (define (g!) (string-set! s 0 #\\z) \"!\") (string-append (substring s 0 1) (substring \"xy\" 1 2))"
+		 "\"ay\"" "%cp-append-parts" nil)
+		("(define (f s x) (string-append x (substring s 1 3))) (list (f \"abcd\" \"12\") (guard (e (#t 'no)) (f \"abcd\" 'x)) (guard (e (#t 'no)) (f 'x \"\")))"
+		 "(\"12bc\" no no)" "%cp-append-parts" nil)
+		("(define (f x l) (list (assq x l) (assv x l) (assoc x l) (member x '(1 a #\\b 2.5 \"s\" (c)))))
+		  (list (f 'a '((1 . 2) (a . b))) (f 2.5 '((2.5 . 1))) (f \"s\" '((\"s\" . 1))) (f '(c) '(((c)))) (f 7 '())
+			(guard (e (#t 'no)) (assq 'a '(1 2))) (guard (e (#t 'no)) (assoc 'a '((b . c) d)))
+			(guard (e (#t 'no)) (assv 3 '((b . c) . d))))"
+		 "(((a . b) (a . b) (a . b) (a #\\b 2.5 \"s\" (c))) (#f (2.5 . 1) (2.5 . 1) (2.5 \"s\" (c))) (#f #f (\"s\" . 1) (\"s\" (c))) (#f #f ((c)) ((c))) (#f #f #f #f) no no no)"
+		 nil nil)))
+  (destructuring-bind (program expected with without) test
+    (let ((value (quasischeme-api:write-to-string (r7rs:eval (format nil "(import (scheme base)) ~A" program))))
+	  (code (string-downcase (prin1-to-string (r7rs:translate (format nil "(let () ~A)" program))))))
+      (check (format nil "~A: ~A" program value) (equal value expected))
+      (when with (check (format nil "~A has ~A" program with) (search with code)))
+      (when without (check (format nil "~A hasn't ~A" program without) (not (search without code)))))))
+
 ;;; the clock: SBCL's own moves every 4 ms on Linux
 (check "current-jiffy tells a tenth of a millisecond"
        (eq qs:true

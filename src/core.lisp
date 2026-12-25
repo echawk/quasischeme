@@ -94,14 +94,18 @@
 (defvar *scheme-name-key* (make-symbol "SCHEME-NAME")
   "The property a symbol keeps its Scheme name under, once made.")
 
+(declaim (inline kept-symbol-name))
+(defun kept-symbol-name (symbol)
+  "SYMBOL's Scheme name if it has been made and is easily found, else NIL."
+  (let ((plist (symbol-plist symbol)))	; most have no other property
+    (and (consp plist) (eq (car plist) (load-time-value *scheme-name-key* t))
+	 (cadr (the cons plist)))))
+
 (defun scheme-symbol-name (symbol)
   "The Scheme name of SYMBOL: made once and kept, as a symbol's name is
 (the browse benchmark spent a third of its time making it again).  Not
 to be changed: SYMBOL->STRING gives a program a copy."
-  (or (let ((plist (symbol-plist symbol))) ; most have no other property
-	(if (and (consp plist) (eq (car plist) *scheme-name-key*))
-	    (cadr (the cons plist))
-	    (get symbol *scheme-name-key*)))
+  (or (kept-symbol-name symbol) (get symbol *scheme-name-key*)
       (let ((scheme (invert-case (symbol-name symbol)))
 	    (package (symbol-package symbol)))
 	;; kept only on symbols of our own (a keyword's or CL's plist isn't)
@@ -976,6 +980,27 @@ STRING='s dispatch on its arguments' kinds and its bounds."
     (and (= n (length b))
 	 (loop for i of-type fixnum below n
 	       always (char= (schar a i) (schar b i))))))
+
+;;; File names.  Lisp's pathname syntax has wildcards; a Scheme program's
+;;; string is the file system's own name, whatever characters are in it.
+;;; (A leading ~ is still the home directory, where the host has it so.)
+
+(defun file-pathname (name)
+  "The pathname of the file that string NAME names."
+  (merge-pathnames
+   (if (and (stringp name) (plusp (length name)) (char/= (char name 0) #\~))
+       #+sbcl (sb-ext:parse-native-namestring name)
+       #-sbcl (if (find-if (lambda (c) (find c "*?[\\")) name) (uiop:parse-native-namestring name) name)
+       name)))
+
+(defun file-present-p (name)
+  "Whether there's a file, or a directory, that string NAME names."
+  #+sbcl
+  (when (and (stringp name) (plusp (length name)) (char/= (char name 0) #\~)
+	     (or (char= (char name 0) #\/) (equal (namestring *default-pathname-defaults*) "")))
+    ;; one system call, where PROBE-FILE makes one for each part of the name
+    (return-from file-present-p (and (sb-unix:unix-access name sb-unix:f_ok) t)))
+  (and (probe-file (file-pathname name)) t))
 
 (defun scheme-equal-p (obj1 obj2)
   ;; two strings of characters first: an equal? table's keys, often

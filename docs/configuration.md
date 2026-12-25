@@ -23,7 +23,7 @@ rebuild from changed sources starts afresh. Old generations are pruned.
 |---|---|---|---|
 | `QUASISCHEME_HOME` | root directory containing `src/srfi/` | the installed executable's directory or its parent, then the build tree | set the root for bundled Scheme sources and default mode-specific paths |
 | `QUASISCHEME_LIBRARY_PATH` | directories, `:`-separated | | searched for libraries before `-L` directories |
-| `QUASISCHEME_LIBRARY_CACHE` | `0`, `no`, `off` | on | turn off the compiled-library cache, and that of the code of files Chez programs load (docs/chez.md) |
+| `QUASISCHEME_LIBRARY_CACHE` | `0`, `no`, `off` | on | turn off the compiled-library cache, and that of the code of programs run from files and of files Chez programs load (docs/chez.md) |
 | `QUASISCHEME_LIBRARY_CACHE_DIRECTORY` | a directory | see above | where compiled libraries (and, beside them, Racket's cache) go |
 | `QUASISCHEME_THREAD_STACK_SIZE` | megabytes | 32 | control stack of each thread a program makes (the main thread's is 256 MB) |
 | `QUASISCHEME_NURSERY` | kilobytes | see effect | how much is allocated between garbage collections. By default, on Linux half of what the last collection left, but at least 64 MB and at most 400 MB, or a tenth of the heap if that is less; elsewhere that most. A smaller one uses less memory |

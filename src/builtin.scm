@@ -30,13 +30,13 @@
       (*                              (fun qs:scheme*))
       (+                              (fun qs:scheme+))
       (-                              (fun qs:scheme-))
-      (/                              (fun qs-lisp:/))
+      (/                              (fun qs:scheme/))
       (<=                             (pred qs:scheme<=))
       (<                              (pred qs:scheme<))
       (=                              (pred qs:scheme=))
       (>=                             (pred qs:scheme>=))
       (>                              (pred qs:scheme>))
-      (abs                            (fun qs-lisp:abs))
+      (abs                            (fun qs:scheme-abs))
       (acos                           (fun qs:scheme-acos))
       (angle                          (fun qs:scheme-angle))
       (append                         (fun qs-lisp:append))
@@ -70,12 +70,12 @@
       (call-with-current-continuation (fun qs:call-with-escape))
       (call-with-input-file
 	  (lambda (string proc)
-	    (qs-lisp:with-open-file (port (qs-lisp:merge-pathnames string)
+	    (qs-lisp:with-open-file (port (qs:file-pathname string)
 					  :direction :input)
 	      (qs-lisp:funcall proc port))))
       (call-with-output-file
 	  (lambda (string proc)
-	    (qs-lisp:with-open-file (port (qs-lisp:merge-pathnames string)
+	    (qs-lisp:with-open-file (port (qs:file-pathname string)
 					  :direction :output
 					  :if-exists :supersede)
 	      (qs-lisp:funcall proc port))))
@@ -177,7 +177,7 @@
       (memv                           (pred qs:scheme-memv 2))
       (min                            (fun qs:scheme-min))
       (modulo                         (fun qs:scheme-modulo))
-      (negative?                      (pred qs-lisp:minusp 1))
+      (negative?                      (pred qs:scheme-minusp 1))
       (newline                        (fun qs:scheme-newline))
       (not			      (special))
       (null?                          (pred qs-lisp:null 1))
@@ -186,17 +186,17 @@
       (odd?                           (pred qs:scheme-oddp 1))
       (open-input-file
        (subst (string)
-	 (qs-lisp:open (qs-lisp:merge-pathnames string) :direction :input)))
+	 (qs-lisp:open (qs:file-pathname string) :direction :input)))
       (open-output-file
        (subst (string)
-	 (qs-lisp:open (qs-lisp:merge-pathnames string) :direction :output)))
+	 (qs-lisp:open (qs:file-pathname string) :direction :output)))
       (output-port?                   (pred qs:output-port-p 1))
       ;; This isn't quite right; PAIR? wants to return false for
       ;; procedures.  (Some Common Lisps implement some functions as
       ;; pairs.)  But the run-time overhead of this check would be
       ;; prohibitively high.
       (pair?                          (pred qs-lisp:consp 1))
-      (positive?                      (pred qs-lisp:plusp 1))
+      (positive?                      (pred qs:scheme-plusp 1))
       (procedure?		      (pred qs:procedurep 1))
       (quotient                       (fun qs:scheme-quotient))
       (rational?                      (pred qs:rational-number-p 1))
@@ -298,13 +298,13 @@
       (with-input-from-file
        (subst (string thunk)
       	 (qs-lisp:with-open-file (qs-lisp:*standard-input*
-			         (qs-lisp:merge-pathnames string)
+			         (qs:file-pathname string)
 				 :direction :input)
 	   (qs-lisp:funcall thunk))))
       (with-output-to-file
        (subst (string thunk)
 	 (qs-lisp:with-open-file (qs-lisp:*standard-output*
-			         (qs-lisp:merge-pathnames string)
+			         (qs:file-pathname string)
 				 :direction :output
 				 :if-exists :supersede)
 	    (qs-lisp:funcall thunk))))

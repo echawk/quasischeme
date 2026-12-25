@@ -829,7 +829,7 @@ the library cache, as a file that begins with its library form does."
   (qsx:defhost "chez:eval-at-top-level" (form)
     (let ((qsx::*code-file* nil)) (eval-at-chez-top-level form)))
   (qsx:defhost "chez:load" (path)
-    (load-file-at-chez-top-level (merge-pathnames path) nil (if (stringp path) path (namestring path)))
+    (load-file-at-chez-top-level (qs:file-pathname path) nil (if (stringp path) path (namestring path)))
     qs:unspecific)
   (qsx:defhost "chez:compile-program" (in out)
     (compile-chez-program in out))
