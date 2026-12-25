@@ -628,8 +628,8 @@ the context when a continuation captured in THUNK is re-entered.")
 ;; Chez's (and so (chezscheme)'s, the same binding) takes follow?.
 (defprim "file-exists?" (name &optional follow?)
   (declare (ignore follow?))
-  (bool (and (probe-file name) t)))
-(defprim "delete-file" (name) (delete-file name) qs:unspecific)
+  (bool (qs:file-present-p name)))
+(defprim "delete-file" (name) (delete-file (qs:file-pathname name)) qs:unspecific)
 
 ;;; ------------------------------------------------------------------
 ;;; Process context and time

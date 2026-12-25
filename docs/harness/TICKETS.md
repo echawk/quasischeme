@@ -185,6 +185,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.13 | A library's first compilation, cheaper | | done | Found by QSM-6.9 |
 | QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | | done | Found by QSM-0.41 |
 | QSM-6.15 | Compiled code of whole programs is kept | | done | Found by QSM-6.9. `dynamic` takes 2.9 s in all from its second run on, from 4.8 |
+| QSM-6.16 | Files with any name | | done | Found by QSM-0.49. A `*`, `?` or `[` in a name was Lisp's wildcard |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)

@@ -113,9 +113,16 @@ find its own cc1)."
 ;;; follow symbolic links unless their follow? argument is #f.  Elsewhere
 ;;; than SBCL, a file's kind comes from UIOP, which can't tell a link.
 
+(defun system-name (name)
+  "File name NAME, a string, as what's called with it here takes it: a system
+call the name itself, a Lisp function (elsewhere than SBCL) with any
+wildcard in it escaped."
+  #+sbcl (uiop:native-namestring (uiop:parse-native-namestring name))
+  #-sbcl (namestring (uiop:parse-native-namestring name)))
+
 (defun file-stat (name follow?)
   "The stat of file NAME (lstat unless FOLLOW?), or NIL if there is none."
-  (let ((path (namestring (uiop:parse-native-namestring name))))
+  (let ((path (system-name name)))
     #+sbcl (handler-case (if follow? (sb-posix:stat path) (sb-posix:lstat path))
 	     (sb-posix:syscall-error () nil))
     #-sbcl (progn follow?
@@ -184,14 +191,14 @@ or NIL if it can't be had."
 
 (defun file-write-time-ns (path)
   "PATH's modification time in nanoseconds since the epoch, or NIL."
-  (let* ((name (namestring (uiop:parse-native-namestring (path-string path))))
-	 (times (file-times-ns name t)))
+  (let* ((name (qs:file-pathname (path-string path)))
+	 (times (file-times-ns (system-name (path-string path)) t)))
     (cond (times (destructuring-bind (s . ns) (third times) (+ (* s 1000000000) ns)))
 	  ((probe-file name) (* 1000000000 (- (file-write-date name) 2208988800))))))
 
 (defprim "chez:file-times" (name &optional (follow? t))
   "(access change modification), each (seconds . nanoseconds) since the epoch."
-  (let ((native (namestring (uiop:parse-native-namestring name))))
+  (let ((native (system-name name)))
     (or (file-times-ns native (follow-arg follow?))
 	(let ((stat (or (file-stat name (follow-arg follow?))
 			(qs:scheme-error "failed for ~S: no such file or directory" name))))
@@ -203,7 +210,7 @@ or NIL if it can't be had."
 (defun call-for-file (who name error? function)
   "Call FUNCTION on NAME's native path: #t, or on failure #f, or an
 error if ERROR? is true."
-  (handler-case (progn (funcall function (namestring (uiop:parse-native-namestring name))) qs:true)
+  (handler-case (progn (funcall function (system-name name)) qs:true)
     (#+sbcl sb-posix:syscall-error #-sbcl file-error (e)
       (if (and error? (not (eq error? qs:false)))
 	  (qs:scheme-error "~A: failed for ~A: ~A" who name
@@ -253,7 +260,7 @@ error if ERROR? is true."
 ;;; the stat and chmod commands: GNU stat first, then BSD's (macOS).
 
 (defun stat-field (name gnu-format bsd-format)
-  (let ((path (namestring (uiop:parse-native-namestring name))))
+  (let ((path (system-name name)))
     (flet ((try (args)
 	     (multiple-value-bind (out err status)
 		 (uiop:run-program (cons "stat" args) :output :string
@@ -266,15 +273,15 @@ error if ERROR? is true."
 
 (defprim "chez:get-mode" (name &optional (follow? t))
   #+sbcl
-  (let ((path (namestring (uiop:parse-native-namestring name))))
+  (let ((path (system-name name)))
     (logand #o7777 (sb-posix:stat-mode (if (qs:truep follow?) (sb-posix:stat path) (sb-posix:lstat path)))))
   ;; GNU's %a is octal digits; BSD's %Lp too.
   #-sbcl (parse-integer (princ-to-string (stat-field name "%a" "%Lp")) :radix 8))
 
 (defprim "chez:chmod" (name mode)
-  #+sbcl (sb-posix:chmod (namestring (uiop:parse-native-namestring name)) mode)
+  #+sbcl (sb-posix:chmod (system-name name) mode)
   #-sbcl (uiop:run-program (list "chmod" (format nil "~O" mode)
-				 (namestring (uiop:parse-native-namestring name))))
+				 (system-name name)))
   qs:unspecific)
 
 (defprim "chez:machine-type" ()
@@ -923,18 +930,18 @@ nothing is ready.")
 	 (if-exists (cond ((member "append" names :test #'string=) :append)
 			  ((member "truncate" names :test #'string=) :supersede)
 			  ((member "replace" names :test #'string=)
-			   (when (probe-file path) (delete-file path))
+			   (when (qs:file-present-p path) (delete-file (qs:file-pathname path)))
 			   :supersede)
 			  (t nil))))
-    (when (and (null if-exists) (probe-file path))
+    (when (and (null if-exists) (qs:file-present-p path))
       (io-error-filename "open-output-file" path "make-i/o-file-already-exists-error"))
-    (open path :direction :output :external-format :utf-8
+    (open (qs:file-pathname path) :direction :output :external-format :utf-8
 	       :if-exists (or if-exists :supersede) :if-does-not-exist :create)))
 
 (defprim "chez:open-input-file" (path)
-  (unless (probe-file path)
+  (unless (qs:file-present-p path)
     (io-error-filename "open-input-file" path "make-i/o-file-does-not-exist-error"))
-  (open path :direction :input :external-format :utf-8))
+  (open (qs:file-pathname path) :direction :input :external-format :utf-8))
 
 ;;; Stencil vectors (qs:stencil-vector, src/core.lisp)
 

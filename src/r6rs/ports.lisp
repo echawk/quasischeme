@@ -452,7 +452,7 @@
   ;; is an error; no-create (only open existing files) and no-fail both
   ;; lift that.  A missing file is created unless no-create; an existing
   ;; one is truncated unless no-truncate.
-  (let ((exists (probe-file name)))
+  (let ((exists (qs:file-present-p name)))
     (when (and (eq direction :input) (not exists))
       (io-error-filename who name "make-i/o-file-does-not-exist-error"))
     (when (member direction '(:output :io))
@@ -464,7 +464,7 @@
 	(io-error-filename who name "make-i/o-file-already-exists-error"))
       (when (and (not exists) (options-include options "no-create"))
 	(io-error-filename who name "make-i/o-file-does-not-exist-error")))
-    (let* ((stream (open name :direction direction :element-type '(unsigned-byte 8)
+    (let* ((stream (open (qs:file-pathname name) :direction direction :element-type '(unsigned-byte 8)
 			      :if-exists (cond ((options-include options "append") :append)
 						((options-include options "no-truncate") :overwrite)
 						(t :supersede))
