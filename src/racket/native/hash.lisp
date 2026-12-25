@@ -24,7 +24,8 @@
 ;;; Hashing
 
 (defvar *identity-hashes* (make-hash-table :test 'eq :weakness :key :synchronized t)
-  "Object -> its eq hash: SBCL may move objects, so an address won't do.")
+  "Object -> its eq hash, for one that isn't a structure: SBCL may move
+objects, so an address won't do.")
 (defvar *identity-counter* 0)
 
 (deftype hash-code () '(and unsigned-byte fixnum))
@@ -37,6 +38,8 @@
     (fixnum (logand x most-positive-fixnum))
     (symbol (logand (sxhash (the symbol x)) most-positive-fixnum))
     (character (char-code x))
+    ;; SBCL keeps a structure's in the structure: a fortieth of the time
+    (structure-object (logand (sb-impl::instance-sxhash x) most-positive-fixnum))
     (t (or (gethash x *identity-hashes*)
 	  ;; looked up again under the table's lock: threads (of places,
 	  ;; futures) asking at once get one hash
@@ -316,6 +319,52 @@ differ, at SHIFT."
   (multiple-value-bind (root removed)
       (trie-remove (ihash-root h) (kind-hash-of (ihash-kind h) key) key (kind-test (ihash-kind h)) 0)
     (if removed (make-ihash (ihash-kind h) root (1- (ihash-count h))) h)))
+
+(defun trie-equal-p (a b test value-equal)
+  "Whether tries A and B have the same entries in the same shape: T, or
+NIL if they don't or the shape differs (TRIE-REMOVE may leave another).
+Tries made from one another share nodes, which are only compared by EQ."
+  (declare (type function test value-equal))
+  (cond ((eq a b) t)
+	((leaf-p a)
+	 (and (leaf-p b) (= (leaf-hash a) (leaf-hash b))
+	      (same-key-p test (leaf-key a) (leaf-key b))
+	      (funcall value-equal (leaf-value a) (leaf-value b))))
+	((bnode-p a)
+	 (and (bnode-p b) (= (bnode-bitmap a) (bnode-bitmap b))
+	      (every (lambda (x y) (trie-equal-p x y test value-equal)) (bnode-children a) (bnode-children b))))))
+
+(defun trie-hash (node value-hash)
+  "The sum of the hashes of NODE's entries, in whatever order they came:
+each its key's, which the leaf has, mixed with its value's by VALUE-HASH."
+  (declare (type function value-hash))
+  (cond ((null node) 0)
+	((leaf-p node) (mix (leaf-hash node) (funcall value-hash (leaf-value node))))
+	((cnode-p node)
+	 (let ((h 0))
+	   (declare (type hash-code h))
+	   (loop for (nil . v) in (cnode-entries node)
+		 do (setq h (logand (+ h (mix (cnode-hash node) (funcall value-hash v))) most-positive-fixnum)))
+	   h))
+	(t (let ((h 0))
+	     (declare (type hash-code h))
+	     (loop for child across (bnode-children node)
+		   do (setq h (logand (+ h (the hash-code (trie-hash child value-hash))) most-positive-fixnum)))
+	     h))))
+
+(defun hash-table-hash (h value-hash &optional key-hash)
+  "Hash table H's equal hash, which the order of its entries doesn't
+change; a value's is by VALUE-HASH, and a key's, if H is an equal? table,
+by KEY-HASH."
+  (declare (type function value-hash))
+  (mix 13 (if (and (ihash-p h) (null key-hash))
+	      (trie-hash (ihash-root h) value-hash)
+	      (let ((sum 0) (kind (hash-kind h)))
+		(declare (type hash-code sum))
+		(loop for (k . v) across (entries h)
+		      for hash = (if (and key-hash (eq kind :equal)) (funcall key-hash k) (kind-hash-of kind k))
+		      do (setq sum (logand (+ sum (mix hash (funcall value-hash v))) most-positive-fixnum)))
+		sum))))
 
 (defun ihash-entries (h)
   (or (ihash-snapshot h)

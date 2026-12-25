@@ -1,0 +1,37 @@
+#lang racket/base
+;; hash tables as keys: equal ones have one hash code, however they were made
+(define (table . kvs) (apply hash kvs))
+(define a (table 'x 1 'y "two" 'z '(3)))
+(define b (hash-set (hash-set (hash-set (hash) 'z (list 3)) 'y (string-copy "two")) 'x 1))
+(define c (hash-remove (hash-set b 'w 0) 'w))
+(define (code=? x y) (and (equal? x y) (= (equal-hash-code x) (equal-hash-code y))
+                          (= (equal-secondary-hash-code x) (equal-secondary-hash-code y))))
+(list (code=? a b) (code=? a c) (equal? a (hash-set a 'x 2)) (equal? a (hash-remove a 'x)))
+;; many tables of one size, the keys of a table: scope sets are such keys
+(define keys (for/vector ([i 40]) (gensym)))
+(define (subset i) (for/hasheq ([k keys] [b 40] #:when (bitwise-bit-set? (* i 2654435761) b)) (values k #t)))
+(define interned (make-weak-hash))
+(define sets (for/list ([i 20000]) (subset i)))
+(for ([s sets] [i (in-naturals)]) (hash-set! interned s i))
+(for/and ([i (in-range 0 20000 7)] ) (equal? (hash-ref interned (subset i) #f) (hash-ref interned (list-ref sets i))))
+(hash-count interned)
+;; removal leaves another shape of trie, and the same table
+(define (without h ks) (for/fold ([h h]) ([k ks]) (hash-remove h k)))
+(define big (for/hash ([i 1000]) (values (format "k~a" i) i)))
+(define small (without big (for/list ([i (in-range 3 1000)]) (format "k~a" i))))
+(define same (hash "k0" 0 "k1" 1 "k2" 2))
+(list (code=? small same) (hash-ref (hash small 'found) same #f))
+;; mutable tables, of structures, in each other
+(struct point (x y) #:transparent)
+(struct opaque (x))
+(define o (opaque 1))
+(define (m) (make-hash (list (cons (point 1 2) (vector 1 (hasheqv 2.5 'k))) (cons o o))))
+(list (code=? (m) (m)) (equal? (m) (make-hash)) (equal? (m) (hash-copy (m))) (hash-ref (hash (m) 'yes) (m) 'no))
+(define loop (make-hash)) (hash-set! loop 'self loop) (hash-set! loop 'n 1)
+(exact-integer? (equal-hash-code loop))
+;; a structure's eq hash code stays, though it moves
+(define os (for/list ([i 1000]) (opaque i)))
+(define codes (map eq-hash-code os))
+(define by (for/hasheq ([o os] [i (in-naturals)]) (values o i)))
+(collect-garbage) (collect-garbage)
+(list (equal? codes (map eq-hash-code os)) (for/and ([o os] [i (in-naturals)]) (= (hash-ref by o) i (opaque-x o))))

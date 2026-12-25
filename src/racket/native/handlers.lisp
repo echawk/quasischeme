@@ -1146,7 +1146,7 @@ hashes of its parts by RECUR."
 	       (eq-hash x)
 	       (mix (funcall recur (mpair-car x)) (funcall recur (mpair-cdr x)))))
 	  ((or (ihash-p x) (rhash-p x))
-	   (if (and always (rhash-p x)) (eq-hash x) (mix 13 (length (entries x)))))
+	   (if (and always (rhash-p x)) (eq-hash x) (hash-table-hash x recur recur)))
 	  ((struct-instance-p x)
 	   (multiple-value-bind (eqp hashp hash2p new) (equal+hash-procedures x)
 	     (declare (ignore eqp))
