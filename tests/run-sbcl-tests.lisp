@@ -169,5 +169,45 @@
 	 (compile nil form)
 	 (< (/ (- (get-internal-run-time) start) internal-time-units-per-second) 2.5)))
 
+;;; QSM-0.51: a guardian's search while another thread is in a collection.
+;;; SB-EXT:SEARCH-ROOTS ends the process within seconds of this ("No stack
+;;; pointer for ...") or signals an error ("Could not stop all threads").
+#+(and sbcl sb-thread)
+(let ((*standard-output* (make-broadcast-stream))
+      (*error-output* (make-broadcast-stream)))
+  (handler-bind ((warning #'muffle-warning))
+    (load-system :quasischeme/r6rs)))
+
+#+(and sbcl sb-thread)
+(check "guardians look for their objects while another thread collects"
+       (flet ((call (name &rest args) (apply (find-symbol name "QUASISCHEME-R6RS") args)))
+	 (let* ((old (sb-ext:bytes-consed-between-gcs))
+		(guardian (call "NEW-GUARDIAN")) (kept (list 'kept)) (stop nil) (garbage nil)
+		(threads (loop repeat 3
+			       collect (sb-thread:make-thread
+					(lambda () (loop until stop do (setq garbage (make-list 10000))) garbage))))
+		(end (+ (get-internal-real-time) (* 5 internal-time-units-per-second)))
+		(back '()) (rounds 0))
+	   (flet ((ask ()
+		    (call "NOTE-FULL-COLLECTION")
+		    (loop for x = (call "GUARDIAN-NEXT" guardian)
+			  while (consp x) do (push x back))))
+	     (unwind-protect
+		  (progn
+		    (setf (sb-ext:bytes-consed-between-gcs) (* 512 1024))
+		    (call "GUARDIAN-REGISTER" guardian kept)
+		    (loop while (< (get-internal-real-time) end)
+			  do (incf rounds)
+			     (call "GUARDIAN-REGISTER" guardian (list rounds))
+			     (sleep 0.002)
+			     (ask)))
+	       (setq stop t)
+	       (setf (sb-ext:bytes-consed-between-gcs) old)
+	       (dolist (thread threads) (sb-thread:join-thread thread :default nil)))
+	     ;; an object still held never comes back
+	     (sb-ext:gc :full t)
+	     (ask)
+	     (and back (not (member kept back :test #'eq)))))))
+
 (format t "~&SBCL: ~D of ~D tests passed.~%" *passed* *run*)
 (uiop:quit (if (= *passed* *run*) 0 1))
