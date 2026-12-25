@@ -566,6 +566,25 @@ check "guile: inner procedures' properties" "((1 1 ()) (1 2 ()) (1 3 (4)) \"p's 
 check "guile: typed arrays' cells" "(-5 70000 #1s32(0 0 -5 0) #u16(60000 1) 2.5)" $PS --guile -c "(define a (make-typed-array 's32 0 3 4)) (array-set! a -5 1 2) (array-cell-set! a 70000 2 3) (define b (make-typed-array 'u16 60000 2)) (array-set! b 1 1) (write (list (array-cell-ref a 1 2) (array-ref a 2 3) (array-cell-ref a 1) b (array-ref (make-typed-array 'f64 2.5 2) 1)))"
 echo '(write (string=? (current-filename) (canonicalize-path (cadr (command-line))))) (use-modules (ice-9 popen)) (write (map port-filename (list (car (pipe)) (socket AF_UNIX SOCK_STREAM 0))))' > $tmp/names.scm
 check "guile: names of files and ports" "#t(#{read pipe}# socket)" $PS --guile $tmp/names.scm $tmp/names.scm
+check "guile: car's name, and the environment programs are read in" "(car cadr #t)" $PS --guile -c '(use-modules (srfi srfi-1)) (write (list (procedure-name car) (procedure-name cadr) (eq? (interaction-environment) (current-module))))'
+cat > $tmp/words.ss <<'S'
+(define-syntax try
+  (syntax-rules () ((_ e ...) (begin (guard (c (#t (display-condition c) (newline))) (eval 'e)) ...))))
+(try (car 5) (vector-ref (vector 1 2) 10) (5 1) (+ 'a 1) (length 5) (fx+ 1 'a) (vector-set! 5 0 1)
+     (substring "abc" 2 9) (error 'x "not a pair" 5) (assertion-violation 'y "not a list" 5))
+(write (list (make-eq-hashtable) (make-hashtable equal-hash equal?)))
+S
+check "chez: its words for errors" "Exception: 5 is not a pair
+Exception: 10 is not a valid index for #(1 2)
+Exception: attempt to apply non-procedure 5
+Exception: a is not a number
+Exception: 5 is not a proper list
+Exception in fx+: a is not a fixnum
+Exception in vector-set!: 5 is not a vector
+Exception: 2 and 9 are not valid start/end indices for \"abc\"
+Exception in x: not a pair with irritant 5
+Exception in y: not a list with irritant 5
+(#<eq hashtable> #<hashtable>)" $PS --chez --script $tmp/words.ss
 check "guile: a library the system finds" "misc-error" $PS --guile -c '(display (catch #t (lambda () (dynamic-link "no-such-library")) (lambda (key . rest) key)))'
 fi
 

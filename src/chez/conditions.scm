@@ -50,6 +50,10 @@
 (define (condition->chez-string c)
   (cond ((not (condition? c))
          (format #f "Exception occurred with non-condition value ~s" c))
+        ;; what our own procedures raise, in Chez's words
+        ((%chez:own-error-text c)
+         => (lambda (text)
+              (condition-text "Exception" (and (who-condition? c) (condition-who c)) text '())))
         ;; a syntax violation: its message and then its form
         ((and (syntax-violation? c) (message-condition? c) (syntax-violation-form c))
          (string-append

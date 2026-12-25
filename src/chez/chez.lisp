@@ -899,9 +899,11 @@ car: ...\", \"Exception occurred with non-condition value 42\"."
 		  (let ((who (and who (value who))))
 		    (when (and who (not (eq who qs:false)))
 		      (format s " in ~A" (if (stringp who) who (written who)))))
-		  (format s ": ~A" (if message (value message) ""))
-		  (let ((irritants (and irritants (value irritants))))
-		    (cond ((null irritants))
+		  (let ((irritants (and irritants (value irritants)))
+			(text (funcall (qsx:host-ref "chez:own-error-text") c)))
+		    (when (eq text qs:false) (setq text nil))
+		    (format s ": ~A" (or text (if message (value message) "")))
+		    (cond ((or text (null irritants)))
 			  ((null (cdr irritants)) (format s " with irritant ~A" (written (car irritants))))
 			  (t (format s " with irritants ~A" (written irritants)))))))))
 	(let ((who (qs:condition-who e)))
@@ -911,7 +913,9 @@ car: ...\", \"Exception occurred with non-condition value 42\"."
 			 (case (type-error-expected-type e)
 			   (cons "a pair") (simple-vector "a vector") (simple-string "a string")
 			   (t (format nil "of type ~(~A~)" (type-error-expected-type e))))))
-		(t (format nil "Exception: ~A" (quasischeme-api-error-message e))))))))
+		(t (format nil "Exception~@[ in ~A~]: ~A" who
+			   (or (multiple-value-call #'qs-r6rs::chez-wording (qs-r6rs::foreign-condition-message e))
+			       (quasischeme-api-error-message e)))))))))
 
 (defun quasischeme-api-error-message (e)
   ;; quasischeme-api is loaded after this system

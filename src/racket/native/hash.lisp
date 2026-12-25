@@ -423,8 +423,15 @@ differ, at SHIFT."
   *void*)
 
 (defun rewrap-chash (h new-of)
-  (make-chash new-of (chash-kind h) (chash-ref-proc h) (chash-set-proc h) (chash-remove-proc h)
-	      (chash-key-proc h) (chash-clear-proc h)))
+  "NEW-OF, H's table changed, with H's procedures and impersonator
+properties."
+  (let ((new (make-chash new-of (chash-kind h) (chash-ref-proc h) (chash-set-proc h) (chash-remove-proc h)
+			 (chash-key-proc h) (chash-clear-proc h)))
+	(old (gethash h *impersonators*)))
+    (when old
+      (setf (gethash new *impersonators*)
+	    (make-impersonation (impersonation-kind old) new-of (impersonation-props old))))
+    new))
 
 (defun hash-set* (h key value orig)
   (if (ihash-p h)

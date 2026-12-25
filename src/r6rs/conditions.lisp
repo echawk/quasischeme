@@ -163,8 +163,14 @@
 		 (list (funcall (prim "make-message-condition") message)
 		       (funcall (prim "make-irritants-condition") irritants)))))
 
+(defvar *own-violations* (qs::make-shared-hash-table :test 'eq :weakness :key)
+  "The conditions that Quasischeme's own procedures raise, not the
+program's: Chez mode words them as Chez does (src/chez/host.lisp).")
+
 (defun r6rs-assertion-violation (who message &rest irritants)
-  (qs-r7rs:raise-object (make-standard-condition "make-assertion-violation" who message irritants) nil))
+  (let ((c (make-standard-condition "make-assertion-violation" who message irritants)))
+    (setf (gethash c *own-violations*) t)
+    (qs-r7rs:raise-object c nil)))
 
 (defprim "error" (who &optional (message "" message-p) &rest irritants)
   ;; Tolerate a lone argument, which some of psyntax's own calls pass.
@@ -173,7 +179,7 @@
       (qs-r7rs:raise-object (make-standard-condition "make-error" qs:false who '()) nil)))
 
 (defprim "assertion-violation" (who message &rest irritants)
-  (apply #'r6rs-assertion-violation who message irritants))
+  (qs-r7rs:raise-object (make-standard-condition "make-assertion-violation" who message irritants) nil))
 
 (defun syntax-object-p (x)
   "Whether X is one of psyntax's syntax objects (see compat.ss)."
@@ -255,7 +261,7 @@ type), so there only a compound type is asked about."
 
 (defparameter *type-error-messages*
   '((cons . "not a pair") (list . "not a pair") (simple-vector . "not a vector")
-    (vector . "not a vector") (simple-string . "not a string") (string . "not a string")
+    (simple-string . "not a string") (string . "not a string") (vector . "not a vector")
     ((integer 0) . "not an exact nonnegative integer") (integer . "not an exact integer")
     (rational . "not a rational number") (double-float . "not a flonum") (real . "not a real number")
     (number . "not a number") (character . "not a character") (symbol . "not a symbol")

@@ -53,8 +53,9 @@
   (remove-if-not (lambda (cell) (nth-value 1 (cell-key cell))) bucket))
 
 (defmethod print-object ((h hashtable) stream)
+  ;; as Chez writes it: #<eq hashtable>, #<hashtable>
   (print-unreadable-object (h stream)
-    (format stream "Hashtable ~(~A~) ~D" (hashtable-kind h) (hashtable-count* h))))
+    (format stream "~:[~(~A~) ~;~*~]hashtable" (eq (hashtable-kind h) :custom) (hashtable-kind h))))
 
 (defun hashtable-count* (h)
   (if (eq (hashtable-kind h) :custom)

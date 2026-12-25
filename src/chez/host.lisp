@@ -2045,6 +2045,42 @@ reaches it goes to the invoker.")
   (let ((writer (and *repl-writer* (qsx::call-with-continuation-base *repl-writer*))))
     (and (functionp writer) writer)))
 
+;;; Chez's words for what goes wrong in its own procedures, where
+;;; Quasischeme's are others: programs compare them.
+
+(defparameter *chez-words*
+  '(("not a list or vector" . "a proper list") ("not an exact nonnegative integer" . "an exact nonnegative integer")
+    ("not a hash table" . "a hashtable") ("not a Unicode scalar value" . "a valid unicode scalar value"))
+  "What something isn't, here -> in Chez.")
+
+(defun chez-wording (message irritants)
+  "The text, as Chez has it, of an error of Quasischeme's own procedures
+with MESSAGE and IRRITANTS, or NIL."
+  (labels ((written (x) (with-output-to-string (s) (funcall qs:*scheme-write* x s)))
+	   (prefix (p) (and (> (length message) (length p)) (string= p message :end2 (length p))))
+	   (isnt (x what) (format nil "~A is not ~A" (written x) what)))
+    (let ((n (length irritants)) (x (car irritants)))
+      (cond ((not (stringp message)) nil)
+	    ((and (= n 1) (or (prefix "not a ") (prefix "not an ")))
+	     (isnt x (or (cdr (assoc message *chez-words* :test #'string=)) (subseq message 4))))
+	    ((and (= n 1) (prefix "~s is not "))
+	     (isnt x (subseq message 10)))
+	    ((and (= n 1) (string= message "attempt to apply non-procedure"))
+	     (format nil "~A ~A" message (written x)))
+	    ((string= message "wrong number of arguments") "incorrect argument count")
+	    ((string= message "division by zero") "undefined for 0")
+	    ((and (= n 2) (string= message "index out of range"))
+	     (isnt x (format nil "a valid index for ~A" (written (cadr irritants)))))
+	    ((and (= n 3) (string= message "start and end out of range"))
+	     (format nil "~A and ~A are not valid start/end indices for ~A" (written x)
+		     (written (cadr irritants)) (written (caddr irritants))))))))
+
+(defprim "chez:own-error-text" (c)
+  (or (and (or (foreign-original c) (gethash c *own-violations*))
+	   (let ((message (component-of c "&message")) (irritants (component-of c "&irritants")))
+	     (and message irritants (chez-wording (record-field message 0) (record-field irritants 0)))))
+      qs:false))
+
 (defprim "chez:sys-code-name" (f)
   (or (and (functionp f) (procedure-name-string f)) qs:false))
 

@@ -236,7 +236,9 @@ version (src/continuations.lisp)."
 
 (defvar *raise-exception* nil "boot-9's raise-exception, once defined.")
 
-(defvar *primitive-functions* nil "The functions of *GUILE-PRIMITIVES*, a set.")
+(defvar *primitive-functions* nil
+  "The functions of *GUILE-PRIMITIVES*, and Quasischeme's own ones that the
+root module has: a set.")
 
 (defun primitive-function-p (f)
   (unless *primitive-functions*
@@ -1011,7 +1013,11 @@ not with Guile's behaviour.")
   (dolist (name (root-primitive-names))
     (when (and (not (member name *not-aliased* :test #'string=))
 	       (host-bound-p name))
-      (obarray-define (ssym name) (qsx:host-ref name))))
+      (let ((f (qsx:host-ref name)))
+	(obarray-define (ssym name) f)
+	;; (srfi srfi-1)'s (define first car) names nothing
+	(when (and (functionp f) (not (primitive-function-p f)))
+	  (setf (gethash f *primitive-functions*) t)))))
   (obarray-define (ssym "call/cc") (call/cc-value))
   (obarray-define (ssym "call-with-current-continuation") (call/cc-value))
   (obarray-define (ssym "call-with-values") (call-with-values-value))
@@ -1179,6 +1185,7 @@ not with Guile's behaviour.")
     (def "internal-time-units-per-second" internal-time-units-per-second)
     (def "%get-pre-modules-obarray" (lambda () *obarray*))
     (def "current-module" (lambda () *current-module*))
+    (def "interaction-environment" (lambda () *current-module*))
     ;; a core binding in Guile (libguile's goops.c), which C programs look up
     (def "instance?" (lambda (x) (goops-instance-p x)))
     (def "set-current-module" (lambda (m) (setq *current-module* m) *unspecified*))
