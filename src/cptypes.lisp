@@ -233,6 +233,10 @@ argument type is within, else DEFAULT."
 	"=" "<" ">" "<=" ">=" "fx=?" "fx<?" "fx>?" "fx<=?" "fx>=?" "fl=?" "fl<?" "fl>?" "fl<=?" "fl>=?"
 	"char=?" "char<?" "char>?" "char<=?" "char>=?" "list?" "vector?" "string=?")
       (ts) +bool+)
+  ;; Guile's test: X, but #f of Emacs Lisp's nil
+  (def "%guile-true" (ts)
+    (let ((type (if ts (first ts) +all+)))
+      (if (zerop (logand type +other+)) type (logior type +false+))))
   (def ("integer->char" "char-upcase" "char-downcase" "string-ref") (ts) +char+)
   ;; of a flonum, a flonum; of another real, a flonum or exact 0 or 1
   ;; ((sin 0) is 0); sqrt, log, asin and acos can be complex
@@ -371,6 +375,9 @@ what each %cp-unpacked-set! stores; or :NONE.")
 	;; Guile's test: X, but #nil is false as well
 	((and (consp e) (equal (typed-name e) "%guile-true") (= (length e) 2))
 	 (values (test-facts (cadr e)) nil))
+	;; () or #nil
+	((and (consp e) (equal (typed-name e) "%guile-null?") (= (length e) 2) (typed-variable-p (cadr e)))
+	 (values (list (cons (cadr e) (logior +null+ +other+))) (list (cons (cadr e) (logandc2 +all+ +null+)))))
 	((and (consp e) (= (length e) 3) (member (typed-name e) '("<" ">" "<=" ">=" "=") :test #'equal))
 	 (values (comparison-facts (typed-name e) (cdr e) t) (comparison-facts (typed-name e) (cdr e) nil)))
 	((and (consp e) (= (length e) 2) (member (typed-name e) '("zero?" "positive?" "negative?") :test #'equal))
@@ -777,6 +784,13 @@ flonums and complex numbers of two, and it is open-coded on those
 		       "%cp-make-rectangular"))))
       (and full (sym full)))))
 
+(defun simpler-guile-test (name types)
+  "The standard primitive that Guile mode's NAME, on arguments of TYPES,
+is when they can't be #nil: \"null?\", \"not\", or \"\" for the argument
+itself.  Else NIL."
+  (and types (null (cdr types)) (/= (car types) 0) (zerop (logand (car types) +other+))
+       (cdr (assoc name '(("%guile-true" . "") ("%guile-null?" . "null?") ("%guile-not" . "not")) :test #'equal))))
+
 (defun ty-call (e)
   (let ((op (car e)) (args (cdr e)))
     (cond
@@ -810,6 +824,10 @@ flonums and complex numbers of two, and it is open-coded on those
 	   (push (cons (fourth args) (third types)) *unpacked-stores*))
 	 (when name
 	   (setq *after-facts* (append (call-facts name args) *after-facts*)))
+	 (let ((test (and *emitting* name (simpler-guile-test name types))))
+	   (cond ((null test))
+		 ((string= test "") (return-from ty-call (values (car types) (car args2))))
+		 (t (setq op2 (sym test)))))
 	 (let ((decided (and name
 			     (cond ((string= name "%cp-fixnum-step?") (decided-step args types))
 				   ((decided-comparison name args types))

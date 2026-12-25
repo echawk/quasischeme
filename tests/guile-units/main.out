@@ -1,0 +1,16 @@
+6 42 101 (0 1 4 9 16)
+2 511 12 2
+(hits 1 twice)
+r 4
+r 10
+r 20
+n 3
+(1 2 3)
+(one 2 3)
+(12 14)(1 3)
+sum#twrong-type-arg
+(unbound-variable Unbound variable: ~S (undefined-yet))
+(unbound-variable #f Unbound variable: ~S (g-later) #f)
+((g))
+(10000 overflow 20000)
+6765 12

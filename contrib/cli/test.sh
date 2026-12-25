@@ -384,6 +384,22 @@ done
 check "guile: loaded files are cached" "4" sh -c "find $tmp/ldcache -name '*.fasl' | wc -l | tr -d ' '"
 printf '(define-syntax-rule (m x) (* x 3))\n' > $tmp/ld/a.scm; touch -d '+5 seconds' $tmp/ld/a.scm
 check "guile: loaded after a file that changed" "63" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ldcache $PS --guile $tmp/ld/main.scm
+
+# a file's definitions compiled together (src/guile/units.lisp)
+units=../../tests/guile-units
+for i in cold cached; do
+  check "guile: a file compiled as one, $i" "$(cat $units/main.out)" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile -L $units $units/main.scm
+  check "guile: definitions that change, $i" "123" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile $units/redef.scm
+done
+check "guile: form by form" "$(cat $units/main.out)" env QUASISCHEME_GUILE_UNITS=0 QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache0 $PS --guile -L $units $units/main.scm
+# code kept for a script that found a module's procedure couldn't capture
+# a continuation, which it does once the module has changed
+mkdir -p $tmp/un
+printf '(define-module (un) #:export (f k))\n(define k #f)\n(define (f x) (+ x 1))\n' > $tmp/un/un.scm
+printf '(use-modules (un))\n(define n 0)\n(define (g x) (* 10 (f x)))\n(define r (g 1))\n(display r) (display " ")\n(set! n (+ n 1))\n(if (and k (< n 3)) (k n))\n' > $tmp/un/main.scm
+check "guile: a script and a module" "20 " env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile -L $tmp/un $tmp/un/main.scm
+printf '(define-module (un) #:export (f k))\n(define k #f)\n(define (f x) (call/cc (lambda (c) (set! k c) x)))\n' > $tmp/un/un.scm; touch -d '+5 seconds' $tmp/un/un.scm
+check "guile: a script whose module has changed" "10 10 20 " env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile -L $tmp/un $tmp/un/main.scm
 fi
 
 # QUASISCHEME_EVALUATOR=auto interprets (load ...), not what it loads
