@@ -1,6 +1,7 @@
 ; -*- Mode: Lisp; Syntax: Common-Lisp; Package: QUASISCHEME-PSYNTAX -*-
 
-;;;; The compiled code of files loaded at Chez's top level (QSM-6.9).
+;;;; The compiled code of files loaded at Chez's top level (QSM-6.9), and of
+;;;; programs run from files (QSM-6.15).
 ;;;;
 ;;;; A file given to load, or run by --script, is expanded each time, its
 ;;;; forms one by one as Chez does, and run; what is kept is the machine
@@ -17,6 +18,9 @@
 ;;;; loaded, and added to this process's fasl for the file.  Loading is
 ;;;; nothing beside compiling, and COMPILE-FILE takes little more than
 ;;;; COMPILE.
+;;;;
+;;;; An R7RS or R6RS program is expanded to one core form, which is kept the
+;;;; same way; but see EVAL-BIG-PROGRAM.
 ;;;;
 ;;;; A file's directory is <library cache>/<build>/code-<file>/, and each
 ;;;; process that compiles something new adds one fasl to it.
@@ -51,8 +55,11 @@ code of versions of the file that are gone.")
 (defparameter *code-entries-limit* 5000
   "The most entries a process adds to a file's.")
 
+(defvar *named-programs*)		; below
+
 (defun forget-code-files ()
   (clrhash *code-files*)
+  (clrhash *named-programs*)
   (setq *code-stub* nil))
 
 #+sbcl (pushnew 'forget-code-files sb-ext:*init-hooks*)
@@ -186,7 +193,7 @@ a constant that isn't plain data."
 	;; what GUARD-TOP-LEVEL-SELF-CALLS asks of the globals' values
 	(let ((self (unassigned-called-location form)))
 	  (when self (code 40) (text (symbol-name self)))))
-      (format nil "~:[e~;f~]~36R.~36R" *full-continuations* h1 h2))))
+      (format nil "~:[e~;f~]~:[~;c~]~36R.~36R" *full-continuations* *closed-program* h1 h2))))
 
 (defun immutable-constant-p (x)
   "Whether X, a string or vector, is marked immutable, as Chez's reader
@@ -234,11 +241,27 @@ loaded, and added to FILE's: the function of the procedure's own identity
 	    function)))
     (error () nil)))
 
+(defparameter *code-directories-limit* 1000
+  "How many files' code to keep.")
+
+(defun forget-old-code (&optional (limit *code-directories-limit*))
+  "If more than LIMIT files' code is kept, delete that of half as many: those
+nothing was compiled for the longest."
+  (let ((directories (remove-if-not (lambda (d) (eql (mismatch "code-" (car (last (pathname-directory d)))) 5))
+				    (uiop:subdirectories (library-generation)))))
+    (when (> (length directories) limit)
+      (loop for (nil . d) in (sort (mapcar (lambda (d) (cons (or (ignore-errors (file-write-date d)) 0) d)) directories)
+				   #'< :key #'car)
+	    repeat (ceiling limit 2)
+	    do (ignore-errors (uiop:delete-directory-tree d :validate t :if-does-not-exist :ignore))))))
+
 (defun prepare-code-file (file)
   "Name FILE's fasls of this process, and see to its directory and the
 stub.  The name of the one entry's."
   (let ((stub (merge-pathnames "code-stub.lisp" (library-generation)))
 	(name (format nil "~36R" (random (expt 36 10) (make-random-state t)))))
+    (unless (uiop:directory-exists-p (code-file-directory file))
+      (forget-old-code))
     (ensure-directories-exist (code-file-directory file))
     (unless (and *code-stub* (probe-file *code-stub*))
       (unless (probe-file stub)
@@ -258,13 +281,13 @@ stub.  The name of the one entry's."
 	(read-sequence bytes in)
 	(write-sequence bytes out)))))
 
-(defun call-with-kept-code (form file procedure translate)
+(defun call-with-kept-code (form file procedure translate &optional (key (code-key form)))
   "The values of core FORM's Lisp, which TRANSLATE, a function, makes: by
 its compiled code in FILE, a CODE-FILE, if it's there; or compiled and put
 there.  PROCEDURE is the one FORM, a lambda expression, is compiled for, or
 NIL.  TRANSLATE returns NIL for a form that it evaluates itself, and the
-values as a list."
-  (let* ((key (code-key form)) (function (and key (gethash key (code-file-entries file)))))
+values as a list.  KEY is FORM's key."
+  (let* ((function (and key (gethash key (code-file-entries file)))))
     (if function
 	(funcall (the function function) procedure)
 	(multiple-value-bind (lisp values) (funcall translate)
@@ -273,3 +296,89 @@ values as a list."
 		      (setq function (compile-code key (if procedure (with-identity lisp '%procedure) lisp) file)))
 		 (funcall (the function function) procedure))
 		(t (eval-compiled-or-interpreted (if procedure (with-identity lisp `',procedure) lisp))))))))
+;;; ------------------------------------------------------------------
+;;; Big programs
+
+;;; A program too big for one compilation is many forms: its definitions
+;;; are made top-level ones (HOIST-DEFINITIONS), and each procedure is
+;;; compiled when it's first called.  Their names are gensyms, new in each
+;;; run, which no key could hold.  So the program's variables are first
+;;; given names that say which program they're of, and their number in it.
+
+(defvar *named-programs* (qs::make-shared-hash-table :test 'equal)
+  "The keys of the programs this process has given such names: once, as two
+runs of a program have two sets of variables.")
+
+(defun with-program-names (form key)
+  "Core FORM, a program's, with each session's gensym that it binds named
+by KEY and a number."
+  (let ((names (make-hash-table :test 'eq)))
+    (labels ((named (x name) (and (symbolp x) (string= (symbol-name x) name)))
+	     (bind (v)
+	       (when (and (symbolp v) v (symbol-package v) (session-gensym-p v) (not (gethash v names)))
+		 (let ((new (intern (format nil "p$~A$~D" key (hash-table-count names)) "SCHEME")))
+		   (setf (symbol-plist new) (copy-list (symbol-plist v)) (gethash v names) new))))
+	     (formals (f) (loop while (consp f) do (bind (pop f))) (bind f))
+	     (binders (x)
+	       (cond ((or (atom x) (named (car x) "QUOTE")))
+		     ((named (car x) "LAMBDA") (formals (cadr x)) (mapc #'binders (cddr x)))
+		     ((named (car x) "CASE-LAMBDA")
+		      (dolist (c (cdr x)) (formals (car c)) (mapc #'binders (cdr c))))
+		     ((or (named (car x) "LETREC") (named (car x) "LETREC*"))
+		      (dolist (b (cadr x)) (bind (car b)))
+		      (dolist (b (cadr x)) (binders (cadr b)))
+		      (mapc #'binders (cddr x)))
+		     (t (loop for e on x while (consp e) do (binders (car e))))))
+	     (rename (x)
+	       (cond ((symbolp x) (values (gethash x names x)))
+		     ((or (atom x) (named (car x) "QUOTE")) x)
+		     (t (cons (rename (car x)) (rename (cdr x)))))))
+      (binders form)
+      (rename form))))
+
+(defun code-pieces (forms)
+  "What's to be known of FORMS, a big program's, transformed, to evaluate
+them again without them: for each, (operator name . key) of a procedure's
+definition, (operator name constant) of a constant's, or the key of another
+form.  NIL if one can't be kept."
+  (loop for form in forms
+	for definition = (direct-definition-p form)
+	for constant = (and definition (string= (symbol-name (car (third form))) "QUOTE"))
+	for key = (or (code-key (if definition (third form) form)) (return nil))
+	collect (cond (constant (list (first form) (second form) (second (third form))))
+		      (definition (list* (first form) (second form) key))
+		      (t key))))
+
+(defun eval-big-program (form file)
+  "HOST-EVAL-1, with full continuations, of core FORM, a program of many
+forms once its definitions are hoisted, the compiled code of whose pieces is kept in FILE.  So is what
+the pieces are (CODE-PIECES): another run transforms the program only if it
+calls a procedure that none has called."
+  (let* ((key (code-key form)) (pieces-key (format nil "~A-pieces" key)))
+    (when (or (null key) (gethash key *named-programs*))
+      (return-from eval-big-program (host-eval-1 form)))
+    (setf (gethash key *named-programs*) t)
+    (let ((form (with-program-names form key)) (host *host*) (closed *closed-program*) (forms nil))
+      (labels ((transformed ()
+		 (or forms
+		     (let* ((*host* host) (*full-continuations* t) (*closed-program* closed)
+			    (new (transform-top-level form)))
+		       (setq forms (if (begin-form-p new) (cdr new) (list new))))))
+	       (evaluate ()
+		 (let* ((kept (gethash pieces-key (code-file-entries file)))
+			(pieces (if kept (funcall (the function kept) nil) (code-pieces (transformed)))))
+		   (when (and pieces (not kept) (not (code-file-closed file)))
+		     (compile-code pieces-key `',pieces file))
+		   (setq *closed-program* nil)
+		   (eval-top-level-forms
+		    (if pieces
+			(loop for p in pieces for i from 0
+			      collect (let ((get (let ((i i)) (lambda () (nth i (transformed))))))
+					(cond ((stringp p) (make-piece :key p :form get :file file))
+					      ((stringp (cddr p))
+					       (make-piece :operator (first p) :name (second p) :key (cddr p)
+							   :form (lambda () (third (funcall get))) :file file))
+					      (t (make-piece :operator (first p) :name (second p)
+							     :constant (third p))))))
+			(transformed))))))
+	(call-with-full-policy (lambda () (call-with-continuation-base #'evaluate)))))))

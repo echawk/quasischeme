@@ -183,7 +183,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.12 | Every NaN `eqv?` to every other | | done | Found by QSM-6.5 |
 | QSM-6.13 | A library's first compilation, cheaper | | done | Found by QSM-6.9 |
 | QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | | done | Found by QSM-0.41 |
-| QSM-6.15 | Compiled code of whole programs is kept | | todo | Found by QSM-6.9: `quasischeme prog.scm` compiles the program at every run (`dynamic` 2.7 s) |
+| QSM-6.15 | Compiled code of whole programs is kept | | done | Found by QSM-6.9. `dynamic` takes 2.9 s in all from its second run on, from 4.8 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)
