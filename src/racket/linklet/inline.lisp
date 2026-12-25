@@ -48,6 +48,7 @@ RBOX's layout, neither a CBOX nor an IMMUTABLE-RBOX."
 (defparameter *racket-inline-primitives*
   `(("add1" (z) (typecase z (fixnum (+ z 1)) (double-float (+ z 1d0)) (t :call)))
     ("sub1" (z) (typecase z (fixnum (- z 1)) (double-float (- z 1d0)) (t :call)))
+    ("void" () *void*)
     ("void?" (x) (if (eq x *void*) t qs:false))
     ("box?" (x) (if (rbox-p x) t qs:false))
     ("unbox" (b) (if (and (rbox-p b) (not (cbox-p b))) (rbox-value b) :call))
@@ -124,6 +125,8 @@ RBOX's layout, neither a CBOX nor an IMMUTABLE-RBOX."
   (let ((names '("racket:plain-instance?" "racket:never-instance?" "racket:plain-ref" "racket:plain-set!"
 		 "racket:simple-type?" "racket:plain-new")))
     (qsx::register-primitive-names names)
+    (pushnew "racket:void" qsx::*void-names* :test #'string=)
+    (qsx::type-primitive-as "racket:make-vector" "make-vector")	; and forgets the table
     (qsx::register-inert-primitives
      (append '("racket:add1" "racket:sub1" "racket:void?" "racket:box?" "racket:mpair?" "racket:mcar"
 	       "racket:mcdr" "racket:void" "racket:variable-ref" "racket:safe-ref" "racket:safe-variable-ref")

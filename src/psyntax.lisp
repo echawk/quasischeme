@@ -328,7 +328,8 @@ so that eqv? on them is eq?."
        (= (length form) 3)
        (let ((list (caddr form)))
 	 (and (consp list) (symbolp (car list)) (string= (symbol-name (car list)) "QUOTE")
-	      (listp (cadr list))
+	      ;; (assv 3 (quote ((a . b) . c))) makes its own error
+	      (proper-length (cadr list))
 	      (let ((assv (string= (qs:scheme-symbol-name (cadar form)) "assv")))
 		(every (lambda (d)
 			 (let ((key (if assv (if (consp d) (car d) 0) d)))
@@ -385,6 +386,10 @@ circular, R7RS 2.4)."
   "The last cell of QS-R6RS:*PRIMITIVES* when *PRIMITIVE-SYMBOLS* was made:
 a mode's DEFPRIMs add to the end of that list.")
 
+(defvar *void-names* '("void")
+  "The primitives that return the unspecified value, whatever they're given:
+psyntax's own, and Racket's.")
+
 (defvar *mode-primitive-names* '()
   "Names of primitives a mode adds that the optimizer knows something of
 (TYPE-PRIMITIVE-AS, src/cptypes.lisp).")
@@ -394,6 +399,7 @@ a mode's DEFPRIMs add to the end of that list.")
   (unless (and *primitive-symbols* (null (cdr *primitive-symbols-of*)))
     (setq *primitive-symbols* (make-hash-table :test 'eq))
     (dolist (name (all-primitive-names)) (setf (gethash name *primitive-symbols*) t))
+    (dolist (name *void-names*) (setf (gethash (sym name) *primitive-symbols*) t))
     ;; R6RS's and the rest (fl*, fx+, f64vector-ref), which every mode has
     (setq *primitive-symbols-of* (last qs-r6rs:*primitives*))
     (dolist (p qs-r6rs:*primitives*) (setf (gethash (sym (car p)) *primitive-symbols*) t))
@@ -1749,6 +1755,7 @@ the command line and exits; DROP-LAST skips it.)"
 	    collect `(,name (a b) (if (and (typep a 'double-float) (typep b 'double-float))
 				      (if (or (qs::flonum-compare ,op a b) (qs::flonum-compare /= a a)) a b)
 				      (the double-float :call))))
+    ("exact-integer?" (a) (if (integerp a) t qs:false))
     ("flonum?" (a) (if (typep a 'double-float) t qs:false))
     ;; vectors of flonums: SRFI 4's f64vectors, which are Chez's and Racket's
     ;; flvectors

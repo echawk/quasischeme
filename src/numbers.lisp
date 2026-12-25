@@ -104,6 +104,46 @@ deriv takes 12% fewer cycles, cpstak 16%)."
   (values))
 
 ;;; ------------------------------------------------------------------
+;;; Operations of one argument, inline on a fixnum and, where it says how,
+;;; on a flonum; and max and min of two fixnums.  (Before the operations,
+;;; which use each other.)
+(macrolet ((def-inline (name fixnum flonum)
+	     `(define-compiler-macro ,name (&whole form &rest args)
+		(if (and (eq (car form) ',name) (= (length args) 1))
+		    (let ((x (gensym "X")))
+		      `(let ((,x ,(first args)))
+			 (typecase ,x
+			   (fixnum ,(subst x 'x ',fixnum))
+			   ,@,(and flonum `(list (list 'double-float (subst x 'x ',flonum))))
+			   (t (values (locally (declare (notinline ,',name)) (,',name ,x)))))))
+		    form)))
+	   (def-extreme-inline (name op)
+	     `(define-compiler-macro ,name (&whole form &rest args)
+		(if (and (eq (car form) ',name) (= (length args) 2))
+		    (let ((x (gensym "X")) (y (gensym "Y")))
+		      `(let ((,x ,(first args)) (,y ,(second args)))
+			 (if (and (typep ,x 'fixnum) (typep ,y 'fixnum))
+			     (if (,',op ,x ,y) ,x ,y)
+			     (values (locally (declare (notinline ,',name)) (,',name ,x ,y))))))
+		    form))))
+  (def-inline scheme-plusp (> x 0) (flonum-compare > x 0d0))
+  (def-inline scheme-minusp (< x 0) (flonum-compare < x 0d0))
+  (def-inline scheme-abs (abs x) (abs x))
+  (def-inline inexact (coerce x 'double-float) x)
+  (def-inline scheme-oddp (oddp x) nil)
+  (def-inline scheme-evenp (evenp x) nil)
+  (def-inline integer-number-p (progn x t) nil)
+  (def-inline rational-number-p (progn x t) nil)
+  (def-inline exact-p (progn x t) (progn x nil))
+  (def-inline inexact-p (progn x nil) (progn x t))
+  (def-inline scheme-floor x nil)
+  (def-inline scheme-ceiling x nil)
+  (def-inline scheme-truncate x nil)
+  (def-inline scheme-round x nil)
+  (def-extreme-inline scheme-max >)
+  (def-extreme-inline scheme-min <))
+
+;;; ------------------------------------------------------------------
 ;;; Exactness and the numeric predicates
 
 (defun real-double (x)
@@ -268,12 +308,33 @@ compute an exact one in single floats."
 ;;; usual); otherwise a call of GENERIC+ and so on, out of line.  More
 ;;; arguments associate to the left, as in CL.
 
+;;;
+;;; An integer constant and a flonum, (* 2 x) or (> x 0), are such an
+;;; operation too: on the constant's flonum, which holds it exactly.
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun flonum-of-constant (form)
+    "The flonum equal to FORM, if that's an integer constant a flonum
+holds, as compiled; else FORM."
+    (let ((k (if (and (consp form) (eq (car form) 'quote)) (second form) form)))
+      (if (typep k '(signed-byte 53)) (coerce k 'double-float) form)))
+
+  (defun integer-constant-p (form) (not (eq (flonum-of-constant form) form)))
+
+  (defun flonum-operands-form (x a y b)
+    "Whether variables X and Y, holding A and B, are flonums, or one of
+them is and the other a constant."
+    (cond ((integer-constant-p a) `(typep ,y 'double-float))
+	  ((integer-constant-p b) `(typep ,x 'double-float))
+	  (t `(and (typep ,x 'double-float) (typep ,y 'double-float)))))
+
   (defun arith2-form (op generic a b)
     (let ((x (gensym "A")) (y (gensym "B")))
       `(let ((,x ,a) (,y ,b))
          (cond ((and (typep ,x 'fixnum) (typep ,y 'fixnum)) (,op ,x ,y))
-               ((and (typep ,x 'double-float) (typep ,y 'double-float)) (,op ,x ,y))
+               (,(flonum-operands-form x a y b)
+		(,op ,(if (integer-constant-p a) (flonum-of-constant a) x)
+		     ,(if (integer-constant-p b) (flonum-of-constant b) y)))
                ;; one value, known to be (docs/deep-recursion.md)
                (t (values (,generic ,x ,y))))))))
 
@@ -330,7 +391,9 @@ compute an exact one in single floats."
      (define-compiler-macro ,name (&rest args)
        (case (length args)
 	 (0 (list ',op))
-	 (1 (list ',op (first args)))
+	 (1 (let ((x (gensym "A")))
+	      `(let ((,x ,(first args)))
+		 (typecase ,x (fixnum (,',op ,x)) (double-float (,',op ,x)) (t (values (,',op ,x)))))))
 	 (2 (arith2-form ',op ',generic (first args) (second args)))
 	 (t (list* ',name (list ',name (first args) (second args)) (cddr args)))))))
 
@@ -393,6 +456,36 @@ compute an exact one in single floats."
   (def-integer-op scheme-remainder (a b) (integer-division #'rem a b) (rem a b))
   (def-integer-op scheme-modulo (a b) (integer-division #'mod a b) (mod a b))
   (def-integer-op scheme-zerop (a) #-ccl (zerop a) #+ccl (and (zerop a) (not (nan-p a))) (zerop a)))
+
+(defun scheme-plusp (x) (plusp x))
+(defun scheme-minusp (x) (minusp x))
+(defun scheme-abs (x) (abs x))
+
+;;; Division: two flonums inline; two fixnums, one a multiple of the other,
+;;; without the greatest common divisor of a ratio.
+(defun generic/ (a b)
+  (cond ((and (typep a 'fixnum) (typep b 'fixnum) (/= b 0))
+	 (multiple-value-bind (q r) (exact-truncate a b)
+	   (if (= r 0) q (/ a b))))
+	((and (typep a 'double-float) (typep b '(signed-byte 53)) (/= b 0)) (/ a (coerce b 'double-float)))
+	((and (typep a '(signed-byte 53)) (typep b 'double-float)) (/ (coerce a 'double-float) b))
+	(t (/ a b))))
+
+(defun scheme/ (a &rest more)
+  (cond ((null more) (/ a))
+	(t (dolist (b more a) (setq a (generic/ a b))))))
+
+(define-compiler-macro scheme/ (&whole form &rest args)
+  (if (and (eq (car form) 'scheme/) (= (length args) 2))
+      (let ((x (gensym "A")) (y (gensym "B")) (a (first args)) (b (second args)))
+	`(let ((,x ,a) (,y ,b))
+	   (if ,(if (eql (flonum-of-constant b) 0d0)
+		    'nil			; (/ x 0) is an error
+		    (flonum-operands-form x a y b))
+	       (/ ,(if (integer-constant-p a) (flonum-of-constant a) x)
+		  ,(if (integer-constant-p b) (flonum-of-constant b) y))
+	       (values (generic/ ,x ,y)))))
+      form))
 
 ;;; Comparisons.  CL compares a rational with a float by converting the
 ;;; float to a rational, which fails for infinities and NaNs; Scheme
@@ -473,8 +566,10 @@ isn't compiled inline for."
 		   (list 'cond
 			 (list (list 'and (list 'typep x ''fixnum) (list 'typep y ''fixnum))
 			       (list ',op x y))
-			 (list (list 'and (list 'typep x ''double-float) (list 'typep y ''double-float))
-			       (list 'flonum-compare ',op x y))
+			 (list (flonum-operands-form x a y b)
+			       (list 'flonum-compare ',op
+				     (if (integer-constant-p a) (flonum-of-constant a) x)
+				     (if (integer-constant-p b) (flonum-of-constant b) y)))
 			 (list t (list 'values (list 'compare2 '',op x y))))))))))
 
 (def-compare scheme= =)

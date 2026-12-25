@@ -94,14 +94,18 @@
 (defvar *scheme-name-key* (make-symbol "SCHEME-NAME")
   "The property a symbol keeps its Scheme name under, once made.")
 
+(declaim (inline kept-symbol-name))
+(defun kept-symbol-name (symbol)
+  "SYMBOL's Scheme name if it has been made and is easily found, else NIL."
+  (let ((plist (symbol-plist symbol)))	; most have no other property
+    (and (consp plist) (eq (car plist) (load-time-value *scheme-name-key* t))
+	 (cadr (the cons plist)))))
+
 (defun scheme-symbol-name (symbol)
   "The Scheme name of SYMBOL: made once and kept, as a symbol's name is
 (the browse benchmark spent a third of its time making it again).  Not
 to be changed: SYMBOL->STRING gives a program a copy."
-  (or (let ((plist (symbol-plist symbol))) ; most have no other property
-	(if (and (consp plist) (eq (car plist) *scheme-name-key*))
-	    (cadr (the cons plist))
-	    (get symbol *scheme-name-key*)))
+  (or (kept-symbol-name symbol) (get symbol *scheme-name-key*)
       (let ((scheme (invert-case (symbol-name symbol)))
 	    (package (symbol-package symbol)))
 	;; kept only on symbols of our own (a keyword's or CL's plist isn't)
