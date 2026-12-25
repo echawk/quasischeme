@@ -711,6 +711,8 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.47 | Integer ranges, and cheaper vectors of numbers | An index is known to be one through arithmetic and comparisons; an access of SRFI 4's vectors tests the vector once. | tests/run-optimizer-tests.lisp; `fft` on an f64vector |
 | QSM-0.48 | The optimizer knows R6RS's primitives in every mode | `fl*`, `fx+`, `f64vector-ref` and the rest have types, are folded and dropped where unused, and don't keep a library's procedure from being inlined. | tests/run-optimizer-tests.lisp |
 | QSM-0.49 | Slow calls found by profiling every benchmark | No program of r7rs-benchmarks spends much of its time in a procedure of ours that could be open-coded or do less. | tests/run-optimizer-tests.lisp; `puzzle`, `maze`, `simplex` |
+| QSM-0.50 | Guile mode: a file's definitions compiled together | A module's or a script's definitions are one body to the optimizer, as Guile's letrectify makes them. | tests/guile-units; r7rs-benchmarks in Guile mode |
+| QSM-0.51 | Guardians, while another thread collects | A guardian's search for unreachable objects never ends the process; it looks again when the other threads' stacks can be read. | tests/run-sbcl-tests.lisp |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp
@@ -814,6 +816,7 @@ host matrix.
 | QSM-5.7 | Spike: slideshow | Report on slideshow's dependencies (`racket/gui`, `racket/draw`): go/no-go. | report |
 | QSM-5.8 | rhombus | A Rhombus hello world runs, with output equal to Racket's. | a new program |
 | QSM-5.9 | Faster cold start | The cold `#lang racket/base` time (428 s with parallel load on 2026-11-12; "a minute" in `docs/racket.md`) measured alone, profiled, and reduced. | measurement |
+| QSM-5.10 | Guile: `(ice-9 documentation)`, scripts from pipes | The module loads, and what needs it (`(ice-9 session)`, many of Guile's tests); `guile /dev/stdin` runs what's piped in. | contrib/cli/test.sh; Guile's test suite |
 
 **Gate 5 demo:** `tests/racket/run.sh linklet` and the suite table
 against the baseline; typed/racket, brag and scribble programs in the

@@ -384,6 +384,22 @@ done
 check "guile: loaded files are cached" "4" sh -c "find $tmp/ldcache -name '*.fasl' | wc -l | tr -d ' '"
 printf '(define-syntax-rule (m x) (* x 3))\n' > $tmp/ld/a.scm; touch -d '+5 seconds' $tmp/ld/a.scm
 check "guile: loaded after a file that changed" "63" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ldcache $PS --guile $tmp/ld/main.scm
+
+# a file's definitions compiled together (src/guile/units.lisp)
+units=../../tests/guile-units
+for i in cold cached; do
+  check "guile: a file compiled as one, $i" "$(cat $units/main.out)" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile -L $units $units/main.scm
+  check "guile: definitions that change, $i" "123" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile $units/redef.scm
+done
+check "guile: form by form" "$(cat $units/main.out)" env QUASISCHEME_GUILE_UNITS=0 QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache0 $PS --guile -L $units $units/main.scm
+# code kept for a script that found a module's procedure couldn't capture
+# a continuation, which it does once the module has changed
+mkdir -p $tmp/un
+printf '(define-module (un) #:export (f k))\n(define k #f)\n(define (f x) (+ x 1))\n' > $tmp/un/un.scm
+printf '(use-modules (un))\n(define n 0)\n(define (g x) (* 10 (f x)))\n(define r (g 1))\n(display r) (display " ")\n(set! n (+ n 1))\n(if (and k (< n 3)) (k n))\n' > $tmp/un/main.scm
+check "guile: a script and a module" "20 " env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile -L $tmp/un $tmp/un/main.scm
+printf '(define-module (un) #:export (f k))\n(define k #f)\n(define (f x) (call/cc (lambda (c) (set! k c) x)))\n' > $tmp/un/un.scm; touch -d '+5 seconds' $tmp/un/un.scm
+check "guile: a script whose module has changed" "10 10 20 " env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile -L $tmp/un $tmp/un/main.scm
 fi
 
 # QUASISCHEME_EVALUATOR=auto interprets (load ...), not what it loads
@@ -714,6 +730,9 @@ check "chez: waiter-write" "<3>" sh -c 'echo "(waiter-write (lambda (x) (unless 
 check "a program with any name" "#f(#t" sh -c '$1 "$2" "$3" | cut -c 1-5' sh $PS "$tmp/n[1]*?.scm" $tmp
 printf '(display 9)' > "$tmp/n[1]*?.g"
 [ $guile = no ] || check "guile: a program with any name" "9" $PS --guile "$tmp/n[1]*?.g"
+[ $guile = no ] || check "guile: a script from a pipe" "42" sh -c "echo '(display (* 6 7))' | $PS --guile /dev/stdin"
+[ $guile = no ] || check "guile: another script from it" "43" sh -c "echo '(display (+ 6 37))' | $PS --guile /dev/stdin"
+[ $guile = no ] || check "guile: documentation, and Guile's directories" "#t string-append" $PS --guile -c '(use-modules (ice-9 documentation) (ice-9 session)) (display (string? (object-documentation string-append))) (display " ") (display (car (apropos-internal "^string-append$")))'
 
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it

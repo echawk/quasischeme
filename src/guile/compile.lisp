@@ -158,6 +158,18 @@ a later definition first (boot.lisp's EVAL-LOAD-FORM).")
 (defvar *lexical-count* 0)
 (defvar *compile-module* nil "The module the form being compiled is in.")
 
+(defvar *unit-variables* nil
+  "NIL, or a table: the name of a top-level variable whose definition is
+compiled with the code being compiled, and is its only one, -> the core
+variable that has its value too (units.lisp).")
+(defvar *unit-module* nil "The module *UNIT-VARIABLES* are in.")
+
+(defun unit-variable (x)
+  "The core variable that toplevel-ref X can refer to instead, or NIL."
+  (and *unit-variables* (eq (node-type x) :toplevel-ref)
+       (let ((v (gethash (node-field x 2) *unit-variables*)))
+	 (and v (eq (node-module x) *unit-module*) v))))
+
 (defun core (name) (ssym name))
 
 (defvar *lexical-tag* "b"
@@ -173,6 +185,35 @@ image and of this process mustn't collide.")
 
 (defun fresh-lexical ()
   (qsx::make-lexical (qs::invert-case (format nil "~~~D.~A" (incf *lexical-count*) *lexical-tag*))))
+
+(defun unit-lexical (name)
+  "A core variable for the top-level variable NAME, whose name tells it."
+  (qsx::make-lexical (qs::invert-case (format nil "~A~~~D.u~A" (qs:scheme-symbol-name name)
+					      (incf *lexical-count*) *lexical-tag*))))
+
+(defun unit-lexical-name (symbol)
+  "The top-level variable's name UNIT-LEXICAL made SYMBOL for, or NIL."
+  (let* ((name (qs:scheme-symbol-name symbol))
+	 (tilde (position #\~ name :from-end t))
+	 (dot (and tilde (position #\. name :start tilde))))
+    (and dot (plusp tilde) (< (1+ dot) (length name)) (char= (char name (1+ dot)) #\u)
+	 (every #'digit-char-p (subseq name (1+ tilde) dot))
+	 (ssym (subseq name 0 tilde)))))
+
+(defvar *letrec-check* nil "The host's %letrec-check as INSTALL-LETREC-CHECK last replaced it.")
+
+(defun install-letrec-check ()
+  "Make a use of a unit's variable (units.lisp) before its definition
+Guile's error."
+  (unless (and *letrec-check* (eq (qsx:host-ref "%letrec-check") *letrec-check*))
+    (let* ((old (qsx:host-ref "%letrec-check"))
+	   (new (lambda (flag value name)
+		  (let ((variable (and (eq flag qs:false) (unit-lexical-name name))))
+		    (if variable
+			(guile-error (ssym "unbound-variable") qs:false "Unbound variable: ~S" (list variable))
+			(funcall old flag value name))))))
+      (qsx:host-set! "%letrec-check" new)
+      (setq *letrec-check* new))))
 
 (defvar *unassigned* '()
   "The gensyms of letrec variables not yet assigned where the code being
@@ -318,7 +359,7 @@ is likely to be: R7RS's libraries export exact->inexact as inexact."
   "The name (a symbol) of the root primitive that the call (F . ARGS)
 calls, if F is a reference to the root module's variable of a primitive in
 *RESOLVABLE-PRIMITIVES* and ARGS fit it; else NIL."
-  (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)))
+  (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)) (not (unit-variable f)))
     (let* ((name (node-field f 2))
 	   (root-name (root-primitive-name name))
 	   (entry (and root-name (assoc root-name *resolvable-primitives* :test #'string=))))
@@ -353,7 +394,7 @@ number.")
 (defun resolved-inline-op (f args)
   "The name (a string) of the *INLINE-ROOT-OPS* that the call (F . ARGS)
 calls, if F is a reference to the root module's variable of one; else NIL."
-  (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)))
+  (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)) (not (unit-variable f)))
     (let* ((name (node-field f 2))
 	   (root-name (root-primitive-name name))
 	   (entry (and root-name (assoc root-name *inline-root-ops* :test #'string=))))
@@ -385,7 +426,7 @@ resolve-primitives makes them primcalls: name, arguments, host helper.")
 through (rnrs bytevectors)'s own variable (else NIL): the helper does the
 common case in line, and calls the site's value otherwise (its errors,
 its read-only check)."
-  (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)))
+  (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)) (not (unit-variable f)))
     (let* ((name (node-field f 2))
 	   (entry (and (qs:scheme-symbol-p name)
 		       (assoc (qs:scheme-symbol-name name) *bytevector-ops* :test #'string=))))
@@ -507,7 +548,8 @@ apart as eqv? does if EQV."
 	   (quoted (make-site (node-field x 1) (node-field x 2) (truthy (node-field x 3)) :module))
 	   (compile-tree-il (node-field x 4))))
     (:toplevel-ref
-     (list (core "%guile-ref") (quoted (make-site (node-module x) (node-field x 2) nil :toplevel))))
+     (or (unit-variable x)
+	 (list (core "%guile-ref") (quoted (make-site (node-module x) (node-field x 2) nil :toplevel)))))
     (:toplevel-set
      (list (core "%guile-set!") (quoted (make-site (node-module x) (node-field x 2) nil :toplevel))
 	   (compile-tree-il (node-field x 3))))
@@ -704,14 +746,14 @@ compiles inline: call-with-prompt's thunk, with-fluid*'s."
 	  ((and (member name '("with-fluid*" "with-dynamic-state") :test #'string=) (plusp nargs))
 	   (1- nargs)))))
 
+(defparameter +inline-body-name+ "%inline-body"
+  "The name an inline thunk's machine is made with (NAME-LAMBDA).")
+
 (defun inline-thunk (thunk)
   "THUNK, compiled, marked as code that is inline in its caller in Guile
 (a prompt's or fluid binding's body), whose frames a backtrace leaves out."
   (list (core "%guile-inline")
 	(name-lambda (list (cons (ssym "name") (ssym +inline-body-name+))) thunk)))
-
-(defparameter +inline-body-name+ "%inline-body"
-  "The name an inline thunk's machine is made with (NAME-LAMBDA).")
 
 (defparameter *frame-keeping-procedures*
   '("call-with-prompt" "with-fluid*" "with-fluids*" "with-dynamic-state")
@@ -961,6 +1003,8 @@ own with no parameter named as a procedure.  Made on first use.")
 		 *guile-primitives*)
 	(setq *safe-primitive-functions* table))))
 
+(defvar *r7rs-error* nil "(scheme base)'s error, once it's defined.")
+
 (defun raising-procedure-p (value)
   "Whether VALUE is one of the root's procedures that raise a
 non-continuable exception (error, throw, scm-error): a handler can't
@@ -994,6 +1038,7 @@ proved safe, defined in a declarative module."
 	   (and (functionp value)
 		(or (gethash value (safe-primitive-functions))
 		    (raising-procedure-p value)
+		    (settled-site-p site v)
 		    (and (gethash value qsx::*safe-functions*)
 			 (let ((m (cond ((eq (site-module site) :root) qs:false)
 					((eq (site-kind site) :module) (or (existing-module (site-module site) nil) qs:false))
@@ -1024,6 +1069,103 @@ passing safe procedures in MASK's positions calls frameless
 	(t (destructuring-bind (s kind mask nargs) site
 	     (declare (ignore kind))
 	     (site-parametric-p s mask nargs)))))
+
+;;; What holds for good (units.lisp).  A variable that its module's file
+;;; defines once and never assigns, in a declarative module, is fixed; a
+;;; procedure of one can't capture if it calls nothing but such, and a
+;;; call of it by another file's code needs no guard then.  The code kept
+;;; for that file rests on it: what was assumed is checked when it's
+;;; loaded (%guile-check-settled).
+
+(defvar *settled* nil
+  "While a file's forms are compiled: a list, headed by :SETTLED, of the
+variables found settled, (module name kind).  NIL: nothing is assumed.")
+
+(defun fixed-site-p (site)
+  "Whether what SITE refers to stays so: no definition can come before
+an imported one."
+  (or (not (eq (site-kind site) :toplevel))
+      (eq (site-module site) :root)
+      (and *unit-module* (eq (site-module site) *unit-module*))
+      (let ((declarative (root-value "module-declarative?")) (m (site-module site)))
+	(and (module-p* m) declarative (truthy (funcall declarative m))))))
+
+(defun settled-guard-p (guard)
+  "Whether a guarded procedure's GUARD (GUARD-SITE-HOLDS-P) holds for good."
+  (let* ((site (if (consp guard) (car guard) guard)) (v (resolve-site-for-guard site)))
+    (and v (fixed-site-p site)
+	 (cond ((atom guard) (or (gethash (gvariable-value v) (safe-primitive-functions))
+				 (raising-procedure-p (gvariable-value v))
+				 (settled-variable-p v)))
+	       ((stringp (cdr guard)) (and (member (gvariable-value v) (fast-list-procedures (cdr guard)) :test #'eq) t))
+	       (t (destructuring-bind (kind mask nargs) (cdr guard)
+		    (declare (ignore kind))
+		    (or (settled-variable-p v) (settled-parametric-p v mask nargs))))))))
+
+(defvar *parametric-procedures* (make-hash-table :test 'eq :weakness :key :synchronized t)
+  "A parametric procedure (its M) -> (F mask nargs guards): F frameless
+given safe procedures in MASK's positions (a bit each) and NARGS
+arguments, while its GUARDS hold (GUARD-SITE-HOLDS-P).")
+
+(defun settled-variable-p (v)
+  "Whether fixed variable V holds a procedure that can't capture, for good."
+  (and (gvariable-fixed v)
+       (let ((value (gvariable-value v)))
+	 (and (functionp value)
+	      (or (gethash value qsx::*safe-functions*)
+		  (member v *safety-in-progress* :test #'eq)
+		  (let ((guards (gethash value *guarded-procedures*))
+			(*safety-in-progress* (cons v *safety-in-progress*)))
+		    (and guards (every #'settled-guard-p guards))))
+	      t))))
+
+(defun settled-parametric-p (v mask nargs)
+  "Whether fixed variable V holds a procedure that can't capture, for good,
+when it's passed NARGS arguments, safe procedures in MASK's positions."
+  (and (gvariable-fixed v)
+       (let ((entry (gethash (gvariable-value v) *parametric-procedures*)))
+	 (and entry
+	      (destructuring-bind (f needs count guards) entry
+		(declare (ignore f))
+		(and (= count nargs) (zerop (logandc2 needs mask))
+		     (or (member v *safety-in-progress* :test #'eq)
+			 (let ((*safety-in-progress* (cons v *safety-in-progress*)))
+			   (every #'settled-guard-p guards)))
+		     t))))))
+
+(defun note-settled (v kind)
+  (when (gvariable-fixed v)
+    (pushnew (list (car (gvariable-fixed v)) (cdr (gvariable-fixed v)) kind) (cdr *settled*) :test #'equal))
+  t)
+
+(defun settled-site-p (site v)
+  "Whether SITE's variable V holds a procedure that can't capture for good."
+  (and *settled* (fixed-site-p site) (settled-variable-p v) (note-settled v :safe)))
+
+(defun settled-call-p (call)
+  "For QSX::*SAFE-CALL-HOOK*: whether CALL is of a fixed variable's
+procedure that can't capture passed the safe procedures it is."
+  (let* ((site (reference-site (car call)))
+	 (v (and *settled* site (ignore-errors (known-site-variable site))))
+	 (nargs (length (cdr call))))
+    (and v (functionp (gvariable-value v)) (fixed-site-p site)
+	 (or (and (= nargs 2) (qsx::safe-procedure-p (second call))
+		  (or (member (gvariable-value v) *fast-maps* :test #'eq)
+		      (member (gvariable-value v) *fast-for-eachs* :test #'eq))
+		  t)
+	     (let ((mask (loop for a in (cdr call) for i below 62
+			       when (qsx::safe-procedure-p a) sum (ash 1 i))))
+	       (and (plusp mask) (settled-parametric-p v mask nargs)
+		    (note-settled v (list mask nargs))))))))
+
+(defun settled-list-call (call)
+  "For QSX::*DIRECT-CALL-HOOK*: (%guile-map1 f list) for CALL, map's or
+for-each's (FAST-LIST-PROCEDURES) of a procedure that can't capture."
+  (let* ((site (and *settled* (= (length call) 3) (reference-site (car call))))
+	 (v (and site (fixed-site-p site) (ignore-errors (known-site-variable site))))
+	 (name (and v (cond ((member (gvariable-value v) *fast-maps* :test #'eq) "%guile-map1")
+			    ((member (gvariable-value v) *fast-for-eachs* :test #'eq) "%guile-for-each1")))))
+    (and name (qsx::safe-procedure-p (second call)) (cons (core name) (cdr call)))))
 
 (defun gvariable-safe-p-slowly (v x)
   ;; noted before the value is read: a change after this is counted
@@ -1076,11 +1218,6 @@ procedure-valued variable has changed since, else found again."
 ;;; top-level procedure that calls procedures passed to it is recorded
 ;;; with an F that is frameless while they're safe; a call passing safe
 ;;; procedures in its positions calls F, found and kept on the variable.
-
-(defvar *parametric-procedures* (make-hash-table :test 'eq :weakness :key :synchronized t)
-  "A parametric procedure (its M) -> (F mask nargs guards): F frameless
-given safe procedures in MASK's positions (a bit each) and NARGS
-arguments, while its GUARDS hold (GUARD-SITE-HOLDS-P).")
 
 (defun parametric-of (v)
   "What variable V's procedure is to a call passing safe procedures: (values
@@ -1287,12 +1424,15 @@ is (%guile-set! 'site value) or defines the same variable
 		     (equal (caddr form) (third definition)) :assigns))))))
 
 (defun install-compiler-primitives ()
+  (install-letrec-check)
   (setq qsx::*definition-operators* '("%guile-define!")
 	qsx::*safe-operator-hook* 'safe-operator-form-p
 	qsx::*self-reference-hook* 'self-reference-form-p
 	qsx::*guard-reference-hook* 'guard-reference-form
 	qsx::*self-test-hook* 'self-test-form
 	qsx::*guard-calling-hook* 'guarded-calling-form
+	qsx::*safe-call-hook* 'settled-call-p
+	qsx::*direct-call-hook* 'settled-list-call
 	qsx::*parametric-check-hook* 'parametric-check-form
 	qsx::*safe-entry-hook* 'safe-entry-form
 	qsx::*parametric-mask-hook* 'parametric-mask-of
@@ -1420,6 +1560,16 @@ is (%guile-set! 'site value) or defines the same variable
 	(funcall (root-value "append") x y)))
   (qsx:defhost "%guile-set!" (site value) (site-set site value))
   (qsx:defhost "%guile-define!" (module name value) (define-in-module module name value))
+  (qsx:defhost "%guile-fix!" (module names)
+    (let ((ensure (root-value "module-ensure-local-variable!")) (home (module-slot module +module-name+)))
+      (dolist (name names *unspecified*)
+	(let ((v (funcall ensure module name)))
+	  (setf (gvariable-fixed v) (cons home name))))))
+  (qsx:defhost "%guile-check-settled" (assumed)
+    (loop for (home name kind) in assumed
+	  for v = (let ((m (ignore-errors (resolve-module* home)))) (and m (module-variable* m name)))
+	  unless (and v (if (consp kind) (settled-parametric-p v (first kind) (second kind)) (settled-variable-p v)))
+	    do (throw 'stale-code nil)))
   (qsx:defhost "%guile-unsupported" (name)
     (lambda (&rest args)
       (declare (ignore args))
@@ -1642,11 +1792,15 @@ and name are those of its code.  CELL says that they've been noted."
      (cond ((typep x 'double-float) x) ((typep x 'fixnum) (coerce x 'double-float)) (t :call)))
     ("%guile-root:equal?" (s x y)
      (if (eq x y) (load-time-value qs:true t) :call))
+    ("%guile-map1" (f list) (if (and (functionp f) (proper-list-p list)) (mapcar f list) :call))
+    ("%guile-for-each1" (f list)
+     (if (and (functionp f) (proper-list-p list)) (progn (dolist (x list) (funcall f x)) *unspecified*) :call))
     ;; #nil is made once, at load, and never replaced
-    ("%guile-null?" (x) (bool (or (null x) (eq x (load-time-value *elisp-nil* t)))))
+    ;; a pair, as most are, first: the car or cdr taken next is of one
+    ("%guile-null?" (x) (bool (if (consp x) nil (or (null x) (eq x (load-time-value *elisp-nil* t))))))
     ("%guile-symbol?" (x) (bool (and (qs:scheme-symbol-p x) (not (keywordp x)))))
-    ("%guile-not" (x) (bool (or (eq x qs:false) (eq x (load-time-value *elisp-nil* t)))))
-    ("%guile-true" (x) (if (eq x (load-time-value *elisp-nil* t)) qs:false x)))
+    ("%guile-not" (x) (bool (or (eq x (load-time-value qs:false t)) (eq x (load-time-value *elisp-nil* t)))))
+    ("%guile-true" (x) (if (eq x (load-time-value *elisp-nil* t)) (load-time-value qs:false t) x)))
   "(name lambda-list body), as in QSX::*INLINE-PRIMITIVES*.")
 
 (defun make-struct-form (global vtable inits)

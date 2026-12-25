@@ -21,7 +21,9 @@ and the modules it uses that begin with it, and the meta-commands.")
 
 (defparameter *guile-setup*
   "(use-modules (system repl repl) (system repl command) (system repl common))
-     ((@ (system repl repl) %inhibit-welcome-message) #t)
+     ;; Guile 3.0.9 has no such parameter
+     (let ((inhibit (module-variable (resolve-interface '(system repl repl)) '%inhibit-welcome-message)))
+       (if inhibit ((variable-ref inhibit) #t)))
      (define %quasischeme-definitions (make-hash-table))
      (module-set! the-root-module 'repl-reader
        (lambda* (prompt #:optional (reader (fluid-ref current-reader)))

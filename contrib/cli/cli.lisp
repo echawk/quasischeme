@@ -319,18 +319,27 @@ running them."
 		 (member "--no-auto-compile"
 			 (subseq args 0 (position-if-not (lambda (a) (uiop:string-prefix-p "-" a)) args))
 			 :test #'string=))))
+  ;; ALONE: nothing else is loaded, nor a REPL run, after it
   (qsg::obarray-define (qsg::ssym "%quasischeme-cacheable")
-		       (lambda (load)
+		       (lambda (load alone)
 			 (lambda (&rest args)
-			   (let ((qsg::*cacheable-load* :script))
+			   (let ((qsg::*cacheable-load* (if (qsg::truthy alone) :script :load)))
 			     (apply load args)))))
   (qsg:eval-string
    (format nil "(primitive-eval
-		 (let walk ((x ((@ (ice-9 command-line) compile-shell-switches) '(~{~S~^ ~}) \"guile\")))
-		   (cond ((equal? x '(@ (ice-9 top-repl) top-repl)) '%quasischeme-top-repl)
-			 ((equal? x '(@@ (ice-9 command-line) load/lang)) (list '%quasischeme-cacheable x))
-			 ((pair? x) (cons (walk (car x)) (walk (cdr x))))
-			 (else x))))"
+		 (let* ((x ((@ (ice-9 command-line) compile-shell-switches) '(~{~S~^ ~}) \"guile\"))
+			(repl '(@ (ice-9 top-repl) top-repl))
+			(load '(@@ (ice-9 command-line) load/lang))
+			(alone (= 1 (let count ((x x))
+				      (cond ((equal? x repl) 2)
+					    ((equal? x load) 1)
+					    ((pair? x) (+ (count (car x)) (count (cdr x))))
+					    (else 0))))))
+		   (let walk ((x x))
+		     (cond ((equal? x repl) '%quasischeme-top-repl)
+			   ((equal? x load) (list '%quasischeme-cacheable x alone))
+			   ((pair? x) (cons (walk (car x)) (walk (cdr x))))
+			   (else x)))))"
 	   (cons "guile" args))))
 
 ;;; Guile's and Racket's own commands, as Chez's: run as guile or racket

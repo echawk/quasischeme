@@ -1296,11 +1296,18 @@ less than 0.0."
 (defguile "bindtextdomain" (&rest args) (declare (ignore args)) qs:false)
 (defguile "bind-textdomain-codeset" (&rest args) (declare (ignore args)) qs:false)
 (defguile "setlocale" (&rest args) (declare (ignore args)) "C")
-(defguile "%package-data-dir" () (namestring (uiop:pathname-parent-directory-pathname *guile-source-directory*)))
-(defguile "%library-dir" () (namestring *guile-source-directory*))	; guile-procedures.txt is here
-(defguile "%site-dir" () "")
-(defguile "%global-site-dir" () "")
-(defguile "%site-ccache-dir" () "")
+(defun source-directory (levels-up &optional under)
+  "Guile's directory of its version's sources, or LEVELS-UP from it, and
+UNDER that: named as Guile does, with no slash after."
+  (let ((dir *guile-source-directory*))
+    (loop repeat levels-up do (setq dir (uiop:pathname-parent-directory-pathname dir)))
+    (format nil "~A~@[/~A~]" (string-right-trim "/" (uiop:native-namestring dir)) under)))
+(defguile "%package-data-dir" () (source-directory 1))
+(defguile "%library-dir" () (source-directory 0))
+(defguile "%global-site-dir" () (source-directory 1 "site"))
+(defguile "%site-dir" () (source-directory 1 "site/3.0"))
+(defguile "%site-ccache-dir" ()
+  (format nil "~A/3.0/site-ccache" (cdr (assoc (ssym "pkglibdir") (guile-build-info)))))
 (defguile "%resolve-variable" (spec module)
   (or (module-variable* module (if (consp spec) (cdr spec) spec)) qs:false))
 (defguile "module-import-interface" (module sym)

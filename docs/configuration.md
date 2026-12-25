@@ -81,6 +81,7 @@ called in loops, but a continuation can't be re-entered after its
 | `QUASISCHEME_GUILE_JIT` | `0` | on | `0`: interpret bytecode |
 | `QUASISCHEME_GUILE_JIT_THRESHOLD` | a number | 20 | jumps to an instruction before its region is compiled; `0` compiles all |
 | `QUASISCHEME_GUILE_COMPILER` | `native`, `vm`, `vm-source` | `native` | what Guile's `compile` to `value` uses |
+| `QUASISCHEME_GUILE_UNITS` | `0` | on | `0`: compile each top-level form of a file apart, rather than its definitions together |
 | `QUASISCHEME_GUILE_CACHE` | `0`, `no`, `off` | on | turn off the compiled-module cache |
 | `QUASISCHEME_GUILE_CACHE_DIRECTORY` | a directory | see above | the compiled-module cache |
 | `QUASISCHEME_GUILE_TRACE_THROWS` | `1`, `backtrace`, `backtrace:KEY,...` | off | print Guile throws as they happen |

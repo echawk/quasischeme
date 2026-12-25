@@ -153,7 +153,6 @@ an imported one, else its binder's.  MODULE :root is (guile)."
 push-fluid, ...), which are Quasischeme's own procedures instead: the
 name, and a function returning the replacement.")
 
-(defvar *r7rs-error* nil "(scheme base)'s error, once it's defined.")
 
 (defparameter *boot-wrappers*
   '(("map" . fast-map-wrapper)
@@ -546,12 +545,25 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
 	 (prefix (if (and share (search "/share" share :from-end t))
 		     (subseq share 0 (search "/share" share :from-end t))
 		     "/usr/local"))
-	 (share (or share "/usr/local/share")))
+	 (share (or share "/usr/local/share"))
+	 ;; Debian's is lib/x86_64-linux-gnu, or the like
+	 (lib (or (loop for dir in (cons (format nil "~A/lib/" prefix)
+					 (ignore-errors
+					  (mapcar #'uiop:native-namestring
+						  (uiop:subdirectories (uiop:parse-native-namestring
+									(format nil "~A/lib/" prefix))))))
+			when (uiop:directory-exists-p (uiop:parse-native-namestring (format nil "~Aguile/3.0/" dir)))
+			  return (string-right-trim "/" dir))
+		  (format nil "~A/lib" prefix))))
     (loop for (k . v) in `(("prefix" . ,prefix) ("datadir" . ,share) ("pkgdatadir" . ,(format nil "~A/guile" share))
-			   ("libdir" . ,(format nil "~A/lib" prefix)) ("bindir" . ,(format nil "~A/bin" prefix))
+			   ("libdir" . ,lib) ("bindir" . ,(format nil "~A/bin" prefix))
+			   ;; guile-procedures.txt, the primitives' documentation
+			   ("pkglibdir" . ,(format nil "~A/guile" lib))
+			   ("ccachedir" . ,(format nil "~A/guile/3.0/ccache" lib))
 			   ("includedir" . ,(format nil "~A/include" prefix))
+			   ("pkgincludedir" . ,(format nil "~A/include/guile" prefix))
 			   ;; where (system foreign-library) looks for a library
-			   ("extensiondir" . ,(format nil "~A/lib/guile/3.0/extensions" prefix))
+			   ("extensiondir" . ,(format nil "~A/guile/3.0/extensions" lib))
 			   ("guileversion" . "3.0.11") ("effective-version" . "3.0"))
 	  collect (cons (ssym k) v))))
 
@@ -670,7 +682,8 @@ Guile's evaluator does.  :SCRIPT or :LOAD for the latter two.")
   "Is a file given to load compiled into the cache?  The command line says
 so, unless --no-auto-compile or GUILE_AUTO_COMPILE=0 does otherwise.")
 (defvar *vicinity-load* nil
-  ":LOAD in load-in-vicinity (load), till it calls primitive-load.")
+  ":LOAD in load-in-vicinity (load), or :SCRIPT for the command line's
+script, till it calls primitive-load.")
 
 (defun top-level-form-start (text i)
   "The index in TEXT, from I, past whitespace and line comments."
@@ -701,12 +714,11 @@ that the reader records where in it each datum is (record-source).")
 	       (if (<= (aref starts mid) offset) (setq lo mid) (setq hi (1- mid)))))
     (values lo (- offset (aref starts lo)))))
 
-(defun load-forms (filename text position scanned line line-start kept value)
-  "Read and evaluate the forms of TEXT, FILENAME's, from POSITION; LINE and
-LINE-START are where SCANNED, before POSITION, is.  The last form's value.
-Each form is evaluated in a frame that goes on with the rest of the file,
-so that a continuation captured in it, re-entered, does (as Guile's
-primitive-load, written in Scheme, does)."
+(defun map-load-forms (function filename text &optional (position 0) (scanned 0) (line 0) (line-start 0))
+  "Read the forms of TEXT, FILENAME's, from POSITION, and call FUNCTION on
+each, once the one before returned, with the position after it, SCANNED,
+LINE and LINE-START: LINE and LINE-START are where SCANNED, before
+POSITION, is."
   (let* ((stream (make-string-input-stream text))
 	 (*load-text* (list stream text filename (line-starts text))))
     (file-position stream position)
@@ -726,18 +738,29 @@ primitive-load, written in Scheme, does)."
 	       (setf (gethash form *source-properties*)
 		     (list (cons (ssym "filename") filename) (cons (ssym "line") line)
 			   (cons (ssym "column") (- start line-start)))))
-	     (when *trace-loads*
-	       (let ((text (with-output-to-string (s) (guile-write form s))))
-		 (format *trace-output* "~&;;   ~A~%" (subseq text 0 (min 100 (length text))))))
-	     (when kept
-	       (note-last-form kept (= (top-level-form-start text (file-position stream)) (length text))))
-	     (setq value
-		   (let ((frame (vector :resume nil 'continue-load filename text (file-position stream)
-					start line line-start)))
-		     (declare (dynamic-extent frame))
-		     (qsx::with-frame (frame)
-		       (eval-load-form form kept text (file-position stream) filename)))))
-    value))
+	     (funcall function form (file-position stream) start line line-start))))
+
+(defun load-forms (filename text position scanned line line-start kept value)
+  "Read and evaluate the forms of TEXT, FILENAME's, from POSITION; LINE and
+LINE-START are where SCANNED, before POSITION, is.  The last form's value.
+Each form is evaluated in a frame that goes on with the rest of the file,
+so that a continuation captured in it, re-entered, does (as Guile's
+primitive-load, written in Scheme, does)."
+  (map-load-forms
+   (lambda (form position start line line-start)
+     (when *trace-loads*
+       (let ((text (with-output-to-string (s) (guile-write form s))))
+	 (format *trace-output* "~&;;   ~A~%" (subseq text 0 (min 100 (length text))))))
+     (when kept
+       (note-last-form kept (= (top-level-form-start text position) (length text))))
+     (setq value
+	   (let ((frame (vector :resume nil 'continue-load filename text position
+				start line line-start)))
+	     (declare (dynamic-extent frame))
+	     (qsx::with-frame (frame)
+	       (eval-load-form form kept text position filename)))))
+   filename text position scanned line line-start)
+  value)
 
 ;;; A module's procedures are defined before its other forms run, as in
 ;;; Guile, whose module is declarative: its definitions a letrec*, the
@@ -807,16 +830,40 @@ continuation captured in it)."
   (let ((*current-load-file* filename) (*guile-fold-case* nil) (*curly-infix* nil) (*bracket-lists* nil))
     (load-forms filename text position scanned line line-start nil value)))
 
+(defun regular-file-p (filename)
+  "False of a pipe, say (guile <(echo ...)): what it holds is there once."
+  (let ((stat (ignore-errors (sb-posix:stat (uiop:native-namestring filename)))))
+    (and stat (sb-posix:s-isreg (sb-posix:stat-mode stat)))))
+
+(defun latin-1-text (octets start end)
+  (map 'string #'code-char (subseq octets start end)))
+
+(defun file-text (filename)
+  "What FILENAME holds, in the encoding its coding: comment names, as Guile
+reads it, else UTF-8.  It's opened only once."
+  (let ((bytes (with-open-file (in filename :element-type '(unsigned-byte 8))
+		 (let* ((buffer (make-octets (max 4096 (1+ (file-length in)))))
+			(end 0))
+		   (loop (let ((n (read-sequence buffer in :start end)))
+			   (when (< n (length buffer)) (return (subseq buffer 0 n)))
+			   (setq end n buffer (replace (make-octets (* 2 n)) buffer))))))))
+    (sb-ext:octets-to-string
+     bytes :external-format
+     (let ((coding (scan-for-coding (latin-1-text bytes 0 (min 1024 (length bytes))))))
+       (or (and coding (external-format-of coding)) :utf-8)))))
+
 (defun primitive-load (filename)
   "Load FILENAME: from its compiled fasl if the cache has one (cache.lisp),
 otherwise form by form, each compiled into the cache as it runs."
   (when *trace-loads* (format *trace-output* "~&;; loading ~A~%" filename))
   (let* ((*interpret-eval* nil)		; compiled, even from an eval
 	 (fasl (and *cacheable-load* (guile-cache-p)
+		    (regular-file-p filename)
 		    ;; a reader of the program's own isn't in the key
 		    (not (functionp (fluid-value *current-reader*)))
 		    (cache-fasl filename *cacheable-load*)))
 	 (value *unspecified*)		; the last form's, as Guile's primitive-load returns
+	 (kind *cacheable-load*)
 	 (*cacheable-load* nil)
 	 (*current-load-file* filename)
 	 (*guile-fold-case* nil)
@@ -829,12 +876,10 @@ otherwise form by form, each compiled into the cache as it runs."
 	    (done nil))
 	(unwind-protect
 	     (progn
-	       ;; in the encoding its coding: comment names, as Guile reads it
-	       (with-open-file (in filename :external-format (let ((coding (file-coding filename)))
-								(or (and coding (external-format-of coding)) :utf-8)))
-		 (let ((text (let ((s (make-string (file-length in))))
-			       (subseq s 0 (read-sequence s in)))))
-		   (setq value (load-forms filename text 0 0 0 0 kept *unspecified*))))
+	       ;; its definitions compiled together, if they can be (units.lisp)
+	       (let ((text (file-text filename)))
+		 (multiple-value-bind (last loaded) (and kind *cache-ready* (load-as-unit filename text kept kind))
+		   (setq value (if loaded last (load-forms filename text 0 0 0 0 kept *unspecified*)))))
 	       (setq done t))
 	  ;; the chunks: the file's fasl if it loaded, gone either way.  A
 	  ;; script that ends in (exit) never does, but is all there.
@@ -1327,7 +1372,8 @@ keeps its .go; here its call of primitive-load does (*VICINITY-LOAD*)."
   (let ((load-in-vicinity (root-value "load-in-vicinity")))
     (obarray-define (ssym "load-in-vicinity")
 		    (lambda (&rest args)
-		      (let ((*vicinity-load* :load)) (apply load-in-vicinity args))))))
+		      (let ((*vicinity-load* (if (eq *cacheable-load* :script) :script :load)))
+			(apply load-in-vicinity args))))))
 
 (defparameter *macros-of-later-macros*
   "(define-syntax current-filename

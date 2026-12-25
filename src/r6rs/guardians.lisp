@@ -5,7 +5,7 @@
 ;;;; but guardians references it.
 ;;;;
 ;;;; SBCL can't give back an object it has collected, so a guardian holds
-;;;; its objects, and asks SBCL's own heap tracer (SB-EXT:SEARCH-ROOTS)
+;;;; its objects, and asks SBCL's own heap tracer (SB-EXT:SEARCH-ROOTS's)
 ;;;; which of them are reachable other than through guardians.  That
 ;;;; walks the whole heap, so it is done only when a guardian is asked
 ;;;; for an object and there has been a collection since the last search:
@@ -82,25 +82,87 @@ registered before the last collection?"
 	(when (candidate-p entry)
 	  (push (tg:make-weak-pointer (first entry)) pointers))))))
 
+;;; SB-EXT:SEARCH-ROOTS stops the other threads and traces the heap from their
+;;; stacks.  If one of them is itself in the middle of a collection, or of
+;;; another trap's handler, the tracer doesn't know its stack and ends the
+;;; process ("No stack pointer for ...").  Guile's after-gc-hook asks
+;;; guardians in SBCL's finalizer thread, just after a collection, so that
+;;; does happen.  This is SEARCH-ROOTS with a look first, once the threads
+;;; have stopped.
+
+#+sbcl
+(defun stacks-known-p ()
+  "With the world stopped: does the tracer know each other thread's stack
+(get_stackptr, in SBCL's src/runtime/traceroot.c)?  Allocates nothing."
+  #-sb-thread t
+  #+sb-thread
+  (let ((self (sb-sys:sap-int (sb-vm::current-thread-offset-sap sb-vm::thread-this-slot))))
+    (do ((thread (sb-alien:extern-alien "all_threads" sb-sys:system-area-pointer)
+		 (sb-sys:sap-ref-sap thread (ash sb-vm::thread-next-slot sb-vm:word-shift))))
+	((zerop (sb-sys:sap-int thread)) t)
+      (unless (or (= (sb-sys:sap-int thread) self)
+		  ;; stopped in Lisp code: the one context is the stop's
+		  (eql 1 (sb-sys:sap-ref-lispobj
+			  thread (sb-kernel:symbol-tls-index 'sb-kernel:*free-interrupt-context-index*)))
+		  ;; in a foreign call, which goes on
+		  #.(if (find :nonstop-foreign-call sb-impl:+internal-features+)
+			'(/= 0 (sb-sys:sap-ref-word
+				thread (ash sb-vm::thread-control-stack-pointer-slot sb-vm:word-shift)))
+			'nil))
+	(return nil)))))
+
+#+sbcl
+(defun trace-roots (pointers ignore)
+  "For each of the weak POINTERS, a list, the path to it from a root that
+goes through no object of the list IGNORE, or 0: a vector.  NIL if this isn't
+the moment to look."
+  (let ((paths (make-array (length pointers)))
+	(ignore (coerce ignore 'simple-vector))
+	(result nil))
+    (sb-sys:without-gcing
+      (when #+sb-thread (eql 1 (sb-alien:alien-funcall
+				(sb-alien:extern-alien "try_acquire_gc_lock" (function sb-alien:int))))
+	    #-sb-thread t
+	(sb-kernel::gc-stop-the-world)
+	(when (stacks-known-p)
+	  (setq result (sb-alien:alien-funcall
+			(sb-alien:extern-alien "gc_pathfind"
+					       (function sb-alien:int sb-alien:unsigned sb-alien:unsigned
+							 sb-alien:unsigned sb-alien:int))
+			(sb-kernel:get-lisp-obj-address pointers)
+			(sb-kernel:get-lisp-obj-address paths)
+			(sb-kernel:get-lisp-obj-address ignore)
+			2)))		; as :CRITERION :STATIC
+	#+sb-thread
+	(sb-alien:alien-funcall (sb-alien:extern-alien "release_gc_lock" (function sb-alien:void)))
+	(sb-kernel::gc-start-the-world)))
+    (and result paths)))
+
 (defun find-inaccessible-objects ()
   "Move the entries of objects that only guardians reach to their
-guardians' ready lists."
+guardians' ready lists.  False if they couldn't be looked for now."
+  #-sbcl t
   #+sbcl
   (let* ((guardians (live-guardians))
 	 (pointers (guarded-weak-pointers guardians)))
-    (when pointers
-      ;; the stack below us may still hold an object we just went past
-      (sb-sys:scrub-control-stack)
-      (let* ((ignore (append guardians
-			     ;; the lists and entries holding the objects
-			     (loop for g in guardians
-				   append (loop for tail on (guardian-entries g)
-						collect tail
-						append (loop for cell on (car tail) collect cell)))))
-	     (paths (sb-ext:search-roots pointers :criterion :static :ignore ignore :print nil))
-	     (reachable (make-hash-table :test 'eq)))
-	(dolist (path paths)
-	  (setf (gethash (car path) reachable) t))
+    (when (null pointers)
+      (return-from find-inaccessible-objects t))
+    ;; the stack below us may still hold an object we just went past
+    (sb-sys:scrub-control-stack)
+    (let* ((ignore (append guardians
+			   ;; the lists and entries holding the objects
+			   (loop for g in guardians
+				 append (loop for tail on (guardian-entries g)
+					      collect tail
+					      append (loop for cell on (car tail) collect cell)))))
+	   ;; another thread's collection is soon over
+	   (paths (loop repeat 50 thereis (trace-roots pointers ignore) do (sleep 0.001)))
+	   (reachable (make-hash-table :test 'eq)))
+      (when paths
+	(loop for pointer in pointers
+	      for path across paths
+	      unless (eql path 0)
+		do (setf (gethash (tg:weak-pointer-value pointer) reachable) t))
 	(dolist (g guardians)
 	  (let ((kept '()) (dead '()))
 	    (dolist (entry (guardian-entries g))
@@ -109,16 +171,19 @@ guardians' ready lists."
 		  (push (second entry) dead)))
 	    ;; entries stay newest first; the ready, oldest first
 	    (setf (guardian-entries g) (nreverse kept)
-		  (guardian-ready g) (append (guardian-ready g) dead))))))))
+		  (guardian-ready g) (append (guardian-ready g) dead))))
+	t))))
 
 (defun guardian-next (g)
   "The representative of an object G guards that has become inaccessible,
 or false."
   (bt:with-lock-held (*guardian-lock*)
     (when (search-due-p)
-      (setq *guardians-checked-at* *collections*
-	    *asked-collection* nil)
-      (find-inaccessible-objects)
+      (let ((collections *collections*) (asked (shiftf *asked-collection* nil)))
+	(if (find-inaccessible-objects)
+	    (setq *guardians-checked-at* collections)
+	    ;; the next call looks again
+	    (when asked (setq *asked-collection* t))))
       (setq *last-search-time* (get-internal-real-time)))
     (if (guardian-ready g) (pop (guardian-ready g)) qs:false)))
 

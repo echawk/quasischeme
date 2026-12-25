@@ -967,7 +967,7 @@ Guile's scan; upper-cased; or NIL."
     (when in
       (let* ((buf (make-octets 1024))
 	     (n (read-sequence buf in)))
-	(scan-for-coding (sb-ext:octets-to-string buf :end n :external-format :latin-1))))))
+	(scan-for-coding (latin-1-text buf 0 n))))))
 
 (defun port-coding (port)
   "The encoding the coding: declaration at PORT's next input names: its
@@ -975,8 +975,7 @@ read buffer, unread."
   (let ((p (->port port "file-encoding")))
     (fill-input p)
     (let ((end (min (port-rend p) (+ (port-rpos p) 1024))))
-      (or (scan-for-coding (sb-ext:octets-to-string (port-rbuf p) :start (port-rpos p) :end end
-								   :external-format :latin-1))
+      (or (scan-for-coding (latin-1-text (port-rbuf p) (port-rpos p) end))
 	  qs:false))))
 
 (defguile "file-encoding" (port) (port-coding port))

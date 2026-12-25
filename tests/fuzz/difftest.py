@@ -68,6 +68,8 @@ CONFIGS = {
     "parametric": ([], {"QUASISCHEME_PARAMETRIC": "1"}),
     "interpret": ([], {"QUASISCHEME_EVALUATOR": "interpret"}),
     "guile-mode": (["--guile"], {"QUASISCHEME_GUILE_CACHE": "0"}),
+    # each top-level form apart, not a file's definitions together (src/guile/units.lisp)
+    "guile-forms": (["--guile"], {"QUASISCHEME_GUILE_CACHE": "0", "QUASISCHEME_GUILE_UNITS": "0"}),
     # collections every 256 KB: what goes wrong across one (a store
     # without its card mark) shows
     "gc-stress": ([], {"QUASISCHEME_NURSERY": "256"}),

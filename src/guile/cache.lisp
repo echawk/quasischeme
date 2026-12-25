@@ -25,6 +25,12 @@
 
 (defun guile-signature ()
   (format nil "~A-~A" (qsx::build-signature) *guile-files*))
+(defvar *file-units* t
+  "Whether a file's definitions are compiled together.")
+
+(defun file-units-p ()
+  (and *file-units* (not (equal (uiop:getenv "QUASISCHEME_GUILE_UNITS") "0"))))
+
 (defvar *cache-ready* nil "Set once Guile has booted: boot-9 itself isn't cached.")
 (defvar *trace-cache* nil)
 
@@ -70,8 +76,8 @@ compiled for the module it is loaded into, after the files loaded before."
   (let ((true (probe-file file)))
     (and true
 	 (let* ((name (namestring true)) (date (file-write-date true))
-		(key (qsx::fnv-1a (format nil "~A ~A ~A ~A~@[ ~A~]" name date
-					  (guile-signature) qsx::*full-continuations*
+		(key (qsx::fnv-1a (format nil "~A ~A ~A ~A ~A~@[ ~A~]" name date
+					  (guile-signature) qsx::*full-continuations* (file-units-p)
 					  (and (eq kind :load)
 					       (format nil "~D ~S" *load-digest*
 						       (and (module-p* *current-module*)
@@ -223,16 +229,31 @@ can't be."
   "As CACHED-FORM, keeping the form's values for EVAL-KEEPING."
   `(setq *chunk-values* (multiple-value-list (run-cached (lambda () ,(svref *cache-forms* n))))))
 
+(defun expand-to-compile (x)
+  "X, a form read from a file, expanded as Guile's compile-file does: a
+define-syntax is then code (it is also made a macro as it is expanded)."
+  (cond ((node-type x) x)
+	((eq (current-transformer) #'pre-expand) (pre-expand x))
+	(t (funcall (current-transformer) x (ssym "c") (list (ssym "compile") (ssym "load"))))))
+
 (defun eval-keeping (x kept)
   "Evaluate X, a form read from a file being compiled and cached, KEPT
 being its INCREMENTAL-CACHE: from a chunk fasl, unless it can't be."
-  (let* ((tree (cond ((node-type x) x)
-		     ((eq (current-transformer) #'pre-expand) (pre-expand x))
-		     ;; as Guile's compile-file expands: a define-syntax is
-		     ;; then code (it is also made a macro as it is expanded)
-		     (t (funcall (current-transformer) x (ssym "c")
-				 (list (ssym "compile") (ssym "load"))))))
-	 (forms (translate-top-level (tree-il->core tree)))
+  (eval-core-keeping (tree-il->core (expand-to-compile x)) kept))
+
+(defun translate-unit (core module)
+  "A UNIT-CORE's Lisp forms (units.lisp), the first of which checks what
+the others assume of other files' procedures."
+  (let* ((*unit-module* module) (*settled* (list :settled))
+	 (forms (translate-top-level core)))
+    (if (cdr *settled*)
+	(append (translate-top-level (list (core "%guile-check-settled") (quoted (cdr *settled*)))) forms)
+	forms)))
+
+(defun eval-core-keeping (core kept &optional unit-module)
+  "Evaluate core form CORE, of a file being compiled and cached, as
+EVAL-KEEPING does.  UNIT-MODULE: it's a UNIT-CORE, of that module."
+  (let* ((forms (if unit-module (translate-unit core unit-module) (translate-top-level core)))
 	 (fasl (and (not (incremental-cache-failed kept)) (compile-chunk forms kept))))
     (if (null fasl)
 	(progn (setf (incremental-cache-failed kept) t)
@@ -331,9 +352,11 @@ hours)."
 	  (let ((qsx::*compact-frames* t)) (try))))))
 
 (defun load-cached (filename fasl)
-  "Load FILENAME's FASL if it is there: true if so."
+  "Load FILENAME's FASL if it is there, and what it assumes of other files'
+procedures still holds (%guile-check-settled): true if so."
   (when (probe-file fasl)
     (when *trace-cache* (format *trace-output* "~&;; from the cache ~A~%" filename))
-    (handler-bind ((warning #'muffle-warning))
-      (load fasl))
-    t))
+    (catch 'stale-code
+      (handler-bind ((warning #'muffle-warning))
+	(load fasl))
+      t)))
