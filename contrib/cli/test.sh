@@ -552,6 +552,21 @@ check "guile: srfi-1's C half" "((1 2 3) (4 3 2 5) 1 #f (1 3 2) ((2 4) (1 3)) (1
 
 # display of a GOOPS instance is display's generic, not write's
 check "guile: a display method" "#<5>#<5>" $PS --guile -c '(use-modules (oop goops)) (define-class <a> ()) (define-method (display (x <a>) (port <port>)) (simple-format port "#<~a>" 5)) (define-method (write (x <a>) (port <port>)) (display x port)) (display (make <a>)) (write (make <a>))'
+# the properties of a procedure made inside another are its code's, until
+# it's given its own
+cat > $tmp/inner.scm <<'S'
+(define (make n) (lambda* (a #:optional (b n) . c) "Its documentation." (list a b c)))
+(define p (make 1))
+(define q (make 2))
+(set-procedure-property! p 'documentation "p's own")
+(write (list (p 1) (q 1) (q 1 3 4) (procedure-documentation p) (procedure-documentation q)
+	     (procedure-documentation (make 3)) (procedure-minimum-arity p) (procedure-minimum-arity q)))
+S
+check "guile: inner procedures' properties" "((1 1 ()) (1 2 ()) (1 3 (4)) \"p's own\" \"Its documentation.\" \"Its documentation.\" (1 1 #t) (1 1 #t))" $PS --guile $tmp/inner.scm
+check "guile: typed arrays' cells" "(-5 70000 #1s32(0 0 -5 0) #u16(60000 1) 2.5)" $PS --guile -c "(define a (make-typed-array 's32 0 3 4)) (array-set! a -5 1 2) (array-cell-set! a 70000 2 3) (define b (make-typed-array 'u16 60000 2)) (array-set! b 1 1) (write (list (array-cell-ref a 1 2) (array-ref a 2 3) (array-cell-ref a 1) b (array-ref (make-typed-array 'f64 2.5 2) 1)))"
+echo '(write (string=? (current-filename) (canonicalize-path (cadr (command-line))))) (use-modules (ice-9 popen)) (write (map port-filename (list (car (pipe)) (socket AF_UNIX SOCK_STREAM 0))))' > $tmp/names.scm
+check "guile: names of files and ports" "#t(#{read pipe}# socket)" $PS --guile $tmp/names.scm $tmp/names.scm
+check "guile: a library the system finds" "misc-error" $PS --guile -c '(display (catch #t (lambda () (dynamic-link "no-such-library")) (lambda (key . rest) key)))'
 fi
 
 # the compiled code of a file Chez loads is kept, by its own forms: the

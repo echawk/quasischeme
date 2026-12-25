@@ -272,7 +272,7 @@ version (src/continuations.lisp)."
 	      (setq *r7rs-error* value))))))
     ;; named after its definition, unless it's a primitive, which has its
     ;; own name ((define module-gensym gensym) doesn't rename gensym)
-    (when (and (functionp value) (not (gethash value *procedure-properties*))
+    (when (and (functionp value) (not (properties-of value))
 	       (not (primitive-function-p value)))
       (setf (gethash value *procedure-properties*) (list (cons (ssym "name") name))))
     (if root
@@ -540,14 +540,18 @@ gives an infinity and 0.0/0.0 a NaN, as in Guile."
 these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
   (let* ((dir (ignore-errors (namestring (or *guile-source-directory* (find-guile-sources)))))
 	 (share (and dir (search "/guile/3.0/" dir) (subseq dir 0 (search "/guile/3.0/" dir))))
-	 (prefix (and share (search "/share" share :from-end t) (subseq share 0 (search "/share" share :from-end t)))))
-    (if prefix
-	(loop for (k . v) in `(("prefix" . ,prefix) ("datadir" . ,share) ("pkgdatadir" . ,(format nil "~A/guile" share))
-			       ("libdir" . ,(format nil "~A/lib" prefix)) ("bindir" . ,(format nil "~A/bin" prefix))
-			       ("includedir" . ,(format nil "~A/include" prefix))
-			       ("guileversion" . "3.0.11") ("effective-version" . "3.0"))
-	      collect (cons (ssym k) v))
-	'())))
+	 ;; sources in no installation (GUILE_SOURCE_DIR): Guile's own default
+	 (prefix (if (and share (search "/share" share :from-end t))
+		     (subseq share 0 (search "/share" share :from-end t))
+		     "/usr/local"))
+	 (share (or share "/usr/local/share")))
+    (loop for (k . v) in `(("prefix" . ,prefix) ("datadir" . ,share) ("pkgdatadir" . ,(format nil "~A/guile" share))
+			   ("libdir" . ,(format nil "~A/lib" prefix)) ("bindir" . ,(format nil "~A/bin" prefix))
+			   ("includedir" . ,(format nil "~A/include" prefix))
+			   ;; where (system foreign-library) looks for a library
+			   ("extensiondir" . ,(format nil "~A/lib/guile/3.0/extensions" prefix))
+			   ("guileversion" . "3.0.11") ("effective-version" . "3.0"))
+	  collect (cons (ssym k) v))))
 
 (defun find-guile-sources ()
   (let ((env (uiop:getenv "GUILE_SOURCE_DIR")))
@@ -1318,6 +1322,15 @@ keeps its .go; here its call of primitive-load does (*VICINITY-LOAD*)."
 		    (lambda (&rest args)
 		      (let ((*vicinity-load* :load)) (apply load-in-vicinity args))))))
 
+(defparameter *macros-of-later-macros*
+  "(define-syntax current-filename
+     (lambda (x)
+       (false-if-exception
+        (canonicalize-path (assq-ref (syntax-source x) 'filename)))))"
+  "A macro of boot-9's whose code uses one that boot-9 defines after it.
+Guile compiles boot-9 in a Guile that has the second already; here, where
+boot-9 is loaded from source, the use was a call: it's defined again.")
+
 (defun boot (&key (verbose nil))
   "Load Guile's boot-9.scm, once."
   (unless *booted*
@@ -1335,6 +1348,9 @@ keeps its .go; here its call of primitive-load does (*VICINITY-LOAD*)."
       ;; what loads from here on is cached (cache.lisp)
       (setq *cache-ready* t)
       (install-load)
+      (with-guile-errors
+	(with-input-from-string (in *macros-of-later-macros*)
+	  (guile-eval (guile-read in) (root-value "the-root-module"))))
       ;; the modules (cl PACKAGE) (interop.lisp)
       (funcall 'install-cl-modules)
       (when verbose

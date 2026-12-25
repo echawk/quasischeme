@@ -197,7 +197,7 @@ Guile's procedures take one: a socket address, or a family and its parts."
 ;;; Sockets
 
 (defun socket-port (fd)
-  (let ((port (fd-port fd "r+")))
+  (let ((port (fd-port fd "r+" :filename (ssym "socket"))))
     (setf (port-kind port) "socket")
     port))
 

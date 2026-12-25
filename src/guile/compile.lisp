@@ -1425,7 +1425,7 @@ is (%guile-set! 'site value) or defines the same variable
       (declare (ignore args))
       (error "Guile primitive ~A isn't supported here" (qs:scheme-symbol-name name))))
   (qsx:defhost "%guile-with-meta" (f props)
-    (setf (gethash f *procedure-properties*) (append props (gethash f *procedure-properties* '())))
+    (setf (gethash f *procedure-properties*) (append props (properties-of f)))
     (let ((name (assoc (ssym "name") props)))
       (when name (register-code-name f (cdr name))))
     f)
@@ -1486,8 +1486,36 @@ is (%guile-set! 'site value) or defines the same variable
 ;;; and bound) and calls the function otherwise, for its error or its
 ;;; lookup.  Without them a call of fib costs several full calls.
 
+(defun note-lambda (f props cell)
+  "The first closure made of a lambda in compiled code: its properties
+and name are those of its code.  CELL says that they've been noted."
+  (let* ((code (procedure-code f)) (name (assoc (ssym "name") props)))
+    (setf (gethash code *code-properties*) props)
+    (when name (register-code-name f (cdr name))))
+  (setf (car cell) t)
+  f)
+
+(defun note-inline-lambda (f cell)
+  (register-code-name f :inline)
+  (setf (car cell) t)
+  f)
+
 (defparameter *guile-inline-primitives*
-  `(("%guile-ref" (s)
+  `(("%guile-with-meta" (f props)
+     (let ((cell (load-time-value (list nil))))
+       (if (car cell) f (note-lambda f props cell))))
+    ("%guile-inline" (f)
+     (let ((cell (load-time-value (list nil))))
+       (if (car cell) f (note-inline-lambda f cell))))
+    ;; how many arguments a lambda* or a case-lambda's clause was given
+    ("%guile-nargs-between" (args min max)
+     (cond ((null args) (if (<= min 0) (load-time-value qs:true t) (load-time-value qs:false t)))
+	   ((null (cdr args)) (if (<= min 1 max) (load-time-value qs:true t) (load-time-value qs:false t)))
+	   (t :call)))
+    ("%guile-check-no-more" (tail) (if tail :call (load-time-value *unspecified* t)))
+    ("%guile-nargs>=" (args n)
+     (if (or (eql n 0) (and (eql n 1) (consp args))) (load-time-value qs:true t) :call))
+    ("%guile-ref" (s)
      (let ((v (site-variable (sb-ext:truly-the site s))))
        (if v
 	   (let ((value (gvariable-value (sb-ext:truly-the gvariable v))))

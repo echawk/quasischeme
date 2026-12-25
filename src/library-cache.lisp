@@ -72,17 +72,17 @@ written to the cache once it has been expanded.")
 	do (setq hash (ldb (byte 64 0) (* (logxor hash (char-code c)) #x100000001b3))))
   hash)
 
-(defun compute-build-signature ()
+(defun compute-build-signature (&optional (patterns '("src/*.lisp" "src/*.qso" "src/*.sls" "src/r6rs/*.lisp"
+						      "src/r7rs/*.*" "src/compat/*.*" "src/chez/*.*"
+						      "src/interop/*.*" "vendor/psyntax/psyntax-quasischeme.pp")))
   "A digest of what compiled code depends on: the Lisp, and the files
-Quasischeme is built from (their names and dates)."
+Quasischeme is built from that match PATTERNS (their names and dates)."
   (let ((root (asdf:system-source-directory :quasischeme)))
     (format nil "~36R"
 	    (fnv-1a
 	     (with-output-to-string (s)
 	       (format s "~A ~A~%" (lisp-implementation-type) (lisp-implementation-version))
-	       (dolist (pattern '("src/*.lisp" "src/*.qso" "src/*.sls" "src/r6rs/*.lisp" "src/r7rs/*.*"
-				  "src/compat/*.*" "src/chez/*.*" "src/guile/*.*" "src/interop/*.*"
-				  "vendor/psyntax/psyntax-quasischeme.pp"))
+	       (dolist (pattern patterns)
 		 (dolist (file (sort (mapcar #'namestring (directory (merge-pathnames pattern root)))
 				     #'string<))
 		   (format s "~A ~A~%" file (file-write-date file)))))))))

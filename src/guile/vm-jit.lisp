@@ -282,7 +282,7 @@ jumps there until there should be."
   (merge-pathnames
    (format nil "quasischeme/guile-aot/~36R-~36R.fasl"
 	   (octets-hash (vm-image-bytes image))
-	   (qsx::fnv-1a (qsx::build-signature)))
+	   (qsx::fnv-1a (guile-signature)))
    (uiop:xdg-cache-home)))
 
 (defun write-aot-file (image lisp)

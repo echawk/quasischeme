@@ -1618,7 +1618,7 @@ that name, if the host has one."
     ;; close-on-exec (FD_CLOEXEC, 1), as Guile's: a child gets the ends it is given
     ;; (piped-process), not the others, which would keep a pipe open
     (dolist (fd (list in out)) (sb-posix:fcntl fd sb-posix:f-setfd 1))
-    (cons (fd-port in "r") (fd-port out "w"))))
+    (cons (fd-port in "r" :filename (ssym "read pipe")) (fd-port out "w" :filename (ssym "write pipe")))))
 (defguile "open-fdes" (path flags &optional (mode #o666)) (sb-posix:open path flags mode))
 (defguile "open" (path flags &optional (mode #o666))
   (let ((fd (sb-posix:open path flags mode)))

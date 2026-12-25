@@ -1030,10 +1030,22 @@ dynamic states.")
 
 (defvar *procedure-properties* (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq))
 
-(defguile "procedure-properties" (p) (values (gethash p *procedure-properties* '())))
+(defvar *code-properties* (make-hash-table :test 'eq :weakness :key :synchronized t)
+  "A procedure's code -> the properties that every closure of it has,
+from the lambda (its arguments, its documentation): a procedure made
+inside another is given them once, not each time it's made.")
+
+(defun properties-of (p)
+  "P's properties: its own, or those of its code."
+  (multiple-value-bind (own found) (gethash p *procedure-properties*)
+    (cond (found own)
+	  ((functionp p) (values (gethash (procedure-code p) *code-properties* '())))
+	  (t '()))))
+
+(defguile "procedure-properties" (p) (properties-of p))
 (defguile "set-procedure-properties!" (p alist) (setf (gethash p *procedure-properties*) alist) *unspecified*)
 (defguile "procedure-property" (p key)
-  (let ((entry (assoc key (gethash p *procedure-properties* '()))))
+  (let ((entry (assoc key (properties-of p))))
     (cond (entry (cdr entry))
 	  ;; a procedure's arguments, from its Lisp lambda list if it has
 	  ;; no arglist of its own: (required optional keywords
@@ -1045,10 +1057,12 @@ dynamic states.")
 		 qs:false)))
 	  (t qs:false))))
 (defguile "set-procedure-property!" (p key value)
-  (let ((entry (assoc key (gethash p *procedure-properties* '()))))
+  (let ((entry (assoc key (properties-of p))))
     (if entry
-	(setf (cdr entry) value)
-	(push (cons key value) (gethash p *procedure-properties*))))
+	;; the code's are every closure's, and constants
+	(setf (gethash p *procedure-properties*)
+	      (substitute (cons key value) entry (properties-of p) :test #'eq))
+	(setf (gethash p *procedure-properties*) (acons key value (properties-of p)))))
   *unspecified*)
 ;;; A procedure's code -> its Scheme name, for the frames of a backtrace
 ;;; (stacks.lisp): a frame on Lisp's stack knows its code, not its closure.
@@ -1095,12 +1109,12 @@ else the one that is its Lisp name, if one is."
   (gethash p *root-procedure-names*))
 
 (defguile "procedure-name" (p)
-  (let ((entry (assoc (ssym "name") (gethash p *procedure-properties* '()))))
+  (let ((entry (assoc (ssym "name") (properties-of p))))
     (cond (entry (cdr entry))
 	  ((root-procedure-name p))
 	  (t qs:false))))
 (defguile "procedure-documentation" (p)
-  (let ((entry (assoc (ssym "documentation") (gethash p *procedure-properties* '()))))
+  (let ((entry (assoc (ssym "documentation") (properties-of p))))
     (if entry (cdr entry) qs:false)))
 (defguile "procedure-source" (p) (declare (ignore p)) qs:false)
 
@@ -1331,7 +1345,7 @@ fails over and over (boot-9 half loaded)."
   "F's arity: required and optional counts, and whether it takes more;
 NIL if that isn't known.  From its arglist property (a lambda* or the
 like, compile.lisp), or else its Lisp lambda list."
-  (let ((arglist (and (functionp f) (cdr (assoc (ssym "arglist") (gethash f *procedure-properties* '()))))))
+  (let ((arglist (and (functionp f) (cdr (assoc (ssym "arglist") (properties-of f))))))
     (when (and (consp arglist) (integerp (first arglist)))
       (destructuring-bind (req opt keywords aok rest) arglist
 	(return-from function-arity

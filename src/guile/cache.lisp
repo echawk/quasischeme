@@ -10,7 +10,7 @@
 ;;;; with the macros the forms before it defined.
 ;;;;
 ;;;; A fasl is keyed by the file's name and date, the Quasischeme it was
-;;;; compiled by (qsx::build-signature) and the continuation mode.  The
+;;;; compiled by (GUILE-SIGNATURE) and the continuation mode.  The
 ;;;; literals in compiled code -- modules, syntax objects, sites, photons --
 ;;;; have load forms here; a file whose code holds anything else isn't
 ;;;; cached.  QUASISCHEME_GUILE_CACHE=0 turns the cache off.
@@ -18,6 +18,13 @@
 (in-package "QUASISCHEME-GUILE")
 
 (defvar *guile-cache* t "True to load and write compiled files.")
+
+;;; Guile mode's own files, which the code the other modes keep doesn't
+;;; depend on: a change to one leaves Racket's compiled collections be.
+(defvar *guile-files* (qsx::compute-build-signature '("src/guile/*.*")))
+
+(defun guile-signature ()
+  (format nil "~A-~A" (qsx::build-signature) *guile-files*))
 (defvar *cache-ready* nil "Set once Guile has booted: boot-9 itself isn't cached.")
 (defvar *trace-cache* nil)
 
@@ -51,7 +58,7 @@ can't write (LilyPond's is its installation's), ~/.cache/."
 (defun guile-cache-directory ()
   "This build's generation of the cache (qsx::CACHE-GENERATION): the old
 ones are pruned."
-  (qsx::cache-generation (guile-cache-parent) (qsx::build-signature)))
+  (qsx::cache-generation (guile-cache-parent) (guile-signature)))
 
 (defvar *load-digest* 0
   "A digest of the script and the files given to load so far (names and
@@ -64,7 +71,7 @@ compiled for the module it is loaded into, after the files loaded before."
     (and true
 	 (let* ((name (namestring true)) (date (file-write-date true))
 		(key (qsx::fnv-1a (format nil "~A ~A ~A ~A~@[ ~A~]" name date
-					  (qsx::build-signature) qsx::*full-continuations*
+					  (guile-signature) qsx::*full-continuations*
 					  (and (eq kind :load)
 					       (format nil "~D ~S" *load-digest*
 						       (and (module-p* *current-module*)

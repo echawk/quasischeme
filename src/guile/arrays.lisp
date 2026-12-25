@@ -27,16 +27,22 @@
 (defvar *bytevector-types* (make-hash-table :test 'eq :weakness :key :synchronized t)
   "A SRFI 4 vector (a bytevector) -> its element type, a string.")
 
-(defparameter *type-sizes*
-  '(("u8" . 1) ("s8" . 1) ("u16" . 2) ("s16" . 2) ("u32" . 4) ("s32" . 4) ("u64" . 8) ("s64" . 8)
-    ("f32" . 4) ("f64" . 8) ("c32" . 8) ("c64" . 16) ("vu8" . 1)))
-
 ;; for EQUAL?: a u8vector's bytes are a bytevector's, as in Guile, where
 ;; (equal? #u8(1) #vu8(1)); other element types differ
 (setq qs::*bytevector-type*
       (lambda (v) (let ((type (gethash v *bytevector-types* "vu8"))) (if (equal type "u8") "vu8" type))))
 
-(defun type-size (type) (cdr (assoc type *type-sizes* :test #'string=)))
+(defun type-size (type)
+  "The bytes of an element of TYPE (u8, s16, f32, c64, vu8 ...); NIL if it's another."
+  (let ((n (length type)))
+    (flet ((ends (d0 d1) (and (= n 3) (char= (char type 1) d0) (char= (char type 2) d1))))
+      (cond ((not (<= 2 n 3)) nil)
+	    ((find (char type 0) "us")
+	     (cond ((= n 2) (if (char= (char type 1) #\8) 1 nil))
+		   ((ends #\3 #\2) 4) ((ends #\1 #\6) 2) ((ends #\6 #\4) 8)))
+	    ((char= (char type 0) #\f) (cond ((ends #\3 #\2) 4) ((ends #\6 #\4) 8)))
+	    ((char= (char type 0) #\c) (cond ((ends #\3 #\2) 8) ((ends #\6 #\4) 16)))
+	    ((and (char= (char type 0) #\v) (ends #\u #\8)) 1)))))
 
 (defun type-name (type)
   "TYPE, a symbol or #t, as a string."
@@ -65,10 +71,21 @@
       (length root)))
 
 (defun bytes-ref (v start size)
-  (loop for k below size sum (ash (aref v (+ start k)) (* 8 k))))
+  (declare (type qs-r6rs::octets v) (type fixnum start size))
+  (flet ((bytes2 (at) (logior (aref v at) (ash (aref v (+ at 1)) 8))))
+    (declare (inline bytes2))
+    (case size
+      (1 (aref v start))
+      (2 (bytes2 start))
+      (4 (logior (bytes2 start) (ash (bytes2 (+ start 2)) 16)))
+      (t (loop for k below size sum (ash (aref v (+ start k)) (* 8 k)))))))
 
 (defun bytes-set (v start size n)
-  (dotimes (k size) (setf (aref v (+ start k)) (ldb (byte 8 (* 8 k)) n))))
+  (declare (type qs-r6rs::octets v) (type fixnum start size))
+  (if (<= size 4)
+      (let ((n (ldb (byte 32 0) n)))
+	(dotimes (k size) (setf (aref v (+ start k)) (logand n #xff) n (ash n -8))))
+      (dotimes (k size) (setf (aref v (+ start k)) (ldb (byte 8 (* 8 k)) n)))))
 
 (defun signed (n bits) (if (logbitp (1- bits) n) (- n (ash 1 bits)) n))
 
@@ -168,9 +185,12 @@
   (unless (= (length indices) (length dims))
     (guile-error (ssym "misc-error") who "wrong number of indices, expecting ~A" (list (length dims))))
   (let ((i offset))
-    (loop for (lo hi stride) in dims for index in indices
-	  do (unless (and (integerp index) (<= lo index hi)) (out-of-range who index))
-	     (incf i (* (- index lo) stride)))
+    (declare (type fixnum i))
+    (loop for dim in dims for index in indices
+	  do (let ((lo (first dim)) (hi (second dim)) (stride (third dim)))
+	       (declare (type fixnum lo hi stride))
+	       (unless (and (typep index 'fixnum) (<= lo index hi)) (out-of-range who index))
+	       (incf i (the fixnum (* (- index lo) stride)))))
     i))
 
 (defun bound-pair (b who)
@@ -217,12 +237,15 @@
 (defun cell-view (a indices who)
   "The cell of A at INDICES (fewer than its rank): a view of what remains."
   (multiple-value-bind (root type offset dims) (array-view a who)
-    (when (> (length indices) (length dims)) (out-of-range who (length indices)))
     (let ((i offset))
-      (loop for (lo hi stride) in dims for index in indices
-	    do (unless (and (integerp index) (<= lo index hi)) (out-of-range who index))
-	       (incf i (* (- index lo) stride)))
-      (values root type i (nthcdr (length indices) dims)))))
+      (declare (type fixnum i))
+      (loop for rest on indices
+	    do (when (null dims) (out-of-range who (length indices)))
+	       (let* ((dim (pop dims)) (lo (first dim)) (hi (second dim)) (stride (third dim)) (index (car rest)))
+		 (declare (type fixnum lo hi stride))
+		 (unless (and (typep index 'fixnum) (<= lo index hi)) (out-of-range who index))
+		 (incf i (the fixnum (* (- index lo) stride)))))
+      (values root type i dims))))
 
 (defun array->list* (a)
   (multiple-value-bind (root type offset dims) (array-view a "array->list")
@@ -353,8 +376,12 @@
   (let ((dims (nth-value 3 (array-view a "array-in-bounds?"))))
     (bool (and (= (length indices) (length dims))
 	       (every (lambda (i d) (and (integerp i) (<= (first d) i (second d)))) indices dims)))))
-(defguile "array-ref" (a &rest indices) (array-element a indices "array-ref"))
-(defguile "array-set!" (a value &rest indices) (set-array-element a value indices "array-set!") *unspecified*)
+(defguile "array-ref" (a &rest indices)
+  (declare (dynamic-extent indices))
+  (array-element a indices "array-ref"))
+(defguile "array-set!" (a value &rest indices)
+  (declare (dynamic-extent indices))
+  (set-array-element a value indices "array-set!") *unspecified*)
 (defguile "array->list" (a) (array->list* a))
 (defguile "shared-array-root" (a) (values (array-view a "shared-array-root")))
 (defguile "shared-array-offset" (a)	; the root index of the first element
@@ -367,9 +394,11 @@
   (multiple-value-bind (root type offset dims) (cell-view a indices "array-slice")
     (%make-garray root type offset dims)))
 (defguile "array-cell-ref" (a &rest indices)
+  (declare (dynamic-extent indices))
   (multiple-value-bind (root type offset dims) (cell-view a indices "array-cell-ref")
     (if (null dims) (root-ref root type offset) (make-view root type offset dims))))
 (defguile "array-cell-set!" (a value &rest indices)
+  (declare (dynamic-extent indices))
   (multiple-value-bind (root type offset dims) (cell-view a indices "array-cell-set!")
     (if (null dims)
 	(root-set root type offset value)
