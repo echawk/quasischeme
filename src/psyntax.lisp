@@ -1039,21 +1039,22 @@ says not.  Read once per process.")
       (setq *lazy-procedures* (not (equal (uiop:getenv "QUASISCHEME_LAZY_PROCEDURES") "0"))))
     (and *lazy-procedures* (not *compile-file-truename*) (not (eq (evaluator) :interpret)))))
 
-(defun lazy-procedure (transformed &optional form)
+(defun lazy-procedure (transformed &optional form (file *code-file*) key)
   "The procedure of the core form that TRANSFORMED, called when it's first
 needed, returns, whose free variables are top-level ones: an object that's
 compiled then.  FORM is what it was transformed from, if its compiled code
-may be kept (*CODE-FILE*, src/code-cache.lisp)."
+may be kept (in FILE, a CODE-FILE, src/code-cache.lisp), by KEY if given."
   #-(or sbcl ccl abcl) (error "Not here: ~S" transformed)
   #+(or sbcl ccl abcl)
-  (let ((host *host*) (full *full-continuations*) (code-file (and form *code-file*)))
+  (let ((host *host*) (full *full-continuations*) (code-file (and (or form key) file)))
     (qs::make-pending-procedure
      (lambda (procedure)
        (let ((*host* host) (*full-continuations* full))
 	 (flet ((evaluate ()
 		  (if code-file
 		      (call-with-kept-code form code-file procedure
-					   (lambda () (translate-core (funcall transformed) t)))
+					   (lambda () (translate-core (funcall transformed) t))
+					   key)
 		      (eval-compiled-or-interpreted
 		       (with-identity (translate-core (funcall transformed) t) `',procedure)))))
 	   (handler-bind ((warning #'muffle-warning))
@@ -1306,47 +1307,49 @@ about psyntax's output, not the user's program, so they're muffled."
 	(let ((form (transform-top-level form)))
 	  (call-with-full-policy
 	   (lambda ()
-	     (call-with-continuation-base
-	      (lambda ()
-		;; a big form is many (open-top-level): evaluated one by one,
-		;; so that a continuation captured in one goes on to the rest
-		(if (and (consp form) (symbolp (car form))
-			 (string= (symbol-name (car form)) "BEGIN") (cdr form))
-		    (eval-top-level-forms (cdr form))
-		    (eval-transformed form)))))))
-	(let ((form (open-top-level form)))
-	  (if (and (consp form) (symbolp (car form)) (string= (symbol-name (car form)) "BEGIN") (cdr form)
-		   (some #'direct-definition-p (cdr form)))
-	      ;; in order, those that need compiling between two that don't together
-	      (let ((forms (cdr form)) (values '()))
-		(loop while forms
-		      do (let ((run (loop while (and forms (not (direct-definition-p (car forms)))) collect (pop forms))))
-			   (setq values
-				 (multiple-value-list
-				  (if run
-				      (eval-compiled-or-interpreted
-				       (translate-core (if (cdr run) (cons (car form) run) (car run)) t))
-				      (eval-transformed (pop forms)))))))
-		(values-list values))
-	      (eval-transformed form))))))
+	     (call-with-continuation-base (lambda () (eval-opened form))))))
+	(eval-opened (open-top-level form)))))
 
-(defun host-eval-kept (form)
-  "HOST-EVAL-1 of FORM, a form of the file *CODE-FILE*, whose compiled code
-is looked up there and kept there."
-  (let ((file *code-file*))
-    (flet ((evaluate ()
-	     (call-with-kept-code
-	      form file nil
-	      (lambda ()
-		(let ((new (if *full-continuations* (transform-top-level form) (open-top-level form))))
-		  (cond ((or (direct-definition-p new)
-			     (and (consp new) (symbolp (car new)) (string= (symbol-name (car new)) "BEGIN")))
-			 ;; several forms, or none to compile
-			 (values nil (multiple-value-list (let ((*code-file* nil)) (host-eval-1 form)))))
-			(t (translate-core new t))))))))
-      (if *full-continuations*
-	  (call-with-full-policy (lambda () (call-with-continuation-base #'evaluate)))
-	  (evaluate)))))
+(defun begin-form-p (form)
+  "Whether FORM is (begin form ...), one FORM or more."
+  (and (consp form) (symbolp (car form)) (string= (symbol-name (car form)) "BEGIN") (cdr form) t))
+
+(defun eval-opened (form)
+  "Evaluate top-level FORM, transformed (or, without full continuations,
+OPEN-TOP-LEVEL's)."
+  (cond ((not (begin-form-p form)) (eval-transformed form))
+	;; a big form is many (open-top-level): evaluated one by one,
+	;; so that a continuation captured in one goes on to the rest
+	(*full-continuations* (eval-top-level-forms (cdr form)))
+	((notany #'direct-definition-p (cdr form)) (eval-transformed form))
+	(t
+	 ;; in order, those that need compiling between two that don't together
+	 (let ((forms (cdr form)) (values '()))
+	   (loop while forms
+		 do (let ((run (loop while (and forms (not (direct-definition-p (car forms)))) collect (pop forms))))
+		      (setq values
+			    (multiple-value-list
+			     (if run
+				 (eval-compiled-or-interpreted
+				  (translate-core (if (cdr run) (cons (car form) run) (car run)) t))
+				 (eval-transformed (pop forms)))))))
+	   (values-list values)))))
+
+(defun host-eval-kept (form &optional (file *code-file*))
+  "HOST-EVAL-1 of FORM, a form of FILE, a CODE-FILE, whose compiled code is
+looked up there and kept there."
+  (flet ((evaluate ()
+	   (call-with-kept-code
+	    form file nil
+	    (lambda ()
+	      (let ((new (if *full-continuations* (transform-top-level form) (open-top-level form))))
+		(if (or (direct-definition-p new) (begin-form-p new))
+		    ;; several forms, or none to compile
+		    (values nil (multiple-value-list (let ((*code-file* nil)) (eval-opened new))))
+		    (translate-core new t)))))))
+    (if *full-continuations*
+	(call-with-full-policy (lambda () (call-with-continuation-base #'evaluate)))
+	(evaluate))))
 
 (defun direct-definition-p (form)
   "Whether top-level core FORM, ready to be translated, defines or assigns
@@ -1372,20 +1375,44 @@ makes a procedure: a lambda, in the scope of others perhaps."
 		(null (cdddr e))
 		(procedure-expression-p (third e))))))
 
+(defun define-directly (operator name value)
+  "Do what (OPERATOR NAME VALUE) says, a definition or an assignment."
+  (let ((location (location name)))
+    (cond ((string= (symbol-name operator) "SET!") (qs:set!-aux name value location))
+	  (t (setf (symbol-value location) value)
+	     (qs:set-function-from-value location name)))))
+
+(defstruct piece
+  "One of the forms of a big program whose compiled code is kept
+(EVAL-BIG-PROGRAM, src/code-cache.lisp)."
+  operator name				; of a direct definition, or NIL
+  constant				; its value, if KEY is NIL
+  key					; the code's
+  form					; a function that returns the form, transformed
+  file)					; the CODE-FILE
+
+(defun eval-piece (piece)
+  (cond ((null (piece-key piece))
+	 (define-directly (piece-operator piece) (piece-name piece) (piece-constant piece)))
+	((piece-operator piece)
+	 (define-directly (piece-operator piece) (piece-name piece)
+			  (lazy-procedure (piece-form piece) nil (piece-file piece) (piece-key piece))))
+	(t (call-with-kept-code nil (piece-file piece) nil
+				(lambda () (translate-core (funcall (piece-form piece)) t))
+				(piece-key piece)))))
+
 (defun eval-transformed (form)
   "Evaluate top-level core FORM, transformed (or, without full
 continuations, OPEN-TOP-LEVEL's): a definition of a constant, of which a
 library makes several for each thing it exports, without compiling it, and
 one of a procedure without compiling that yet (LAZY-PROCEDURES-P)."
+  (when (piece-p form) (return-from eval-transformed (eval-piece form)))
   (if (direct-definition-p form)
       (destructuring-bind (operator name value) form
-	(let ((location (location name))
-	      (value (if (string= (symbol-name (car value)) "QUOTE")
-			 (second value)
-			 (lazy-procedure (lambda () value)))))
-	  (cond ((string= (symbol-name operator) "SET!") (qs:set!-aux name value location))
-		(t (setf (symbol-value location) value)
-		   (qs:set-function-from-value location name)))))
+	(define-directly operator name
+			 (if (string= (symbol-name (car value)) "QUOTE")
+			     (second value)
+			     (lazy-procedure (lambda () value)))))
       (eval-compiled-or-interpreted (translate-core form t))))
 
 (defparameter *inline-arithmetic-limit* 50000
@@ -2210,10 +2237,21 @@ define-library forms (src/r7rs/front.lisp).")
   "True for a program run from a file: nothing gets its last value, which
 could be one of its procedures.")
 
+(defvar *program-file* nil "The file of the program about to be run, or NIL.")
+
 (defun host-eval-program (core)
-  "HOST-EVAL of a program's CORE form, which is all there is of it."
-  (let ((*closed-program* (shiftf *program-value-unused* nil)))
-    (host-eval-1 (checked-core core))))
+  "HOST-EVAL of a program's CORE form, which is all there is of it.  The
+compiled code of one run from a file is kept (src/code-cache.lisp)."
+  (let* ((*closed-program* (shiftf *program-value-unused* nil))
+	 (path (shiftf *program-file* nil))
+	 (file (and path (code-file-for path)))
+	 (core (checked-core core)))
+    (cond ((null file) (host-eval-1 core))
+	  ((<= (tree-size core) *letrec-definitions-limit*)
+	   (handler-bind ((warning #'muffle-warning)) (host-eval-kept core file)))
+	  (*full-continuations*
+	   (handler-bind ((warning #'muffle-warning)) (eval-big-program core file)))
+	  (t (host-eval-1 core)))))
 
 (defun eval-library (form)
   "Expand, install and (lazily) instantiate an R6RS (library ...) form."
@@ -2252,7 +2290,7 @@ installed, and what follows them, if anything, is run as a program."
     result))
 
 (defun load-file (path)
-  (let ((*program-value-unused* t))
+  (let ((*program-value-unused* t) (*program-file* path))
     (eval-forms (read-file-forms path))))
 
 

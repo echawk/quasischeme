@@ -338,6 +338,8 @@ such a tree and reports what loads.
 Libraries loaded from files are compiled once and cached, in
 `~/.cache/quasischeme/libraries/`; later imports load the compiled
 code, unless the library or something it depends on has changed.
+So is the compiled code of a program run from a file: a second run
+of the same program starts at once.
 `QUASISCHEME_LIBRARY_CACHE=0` turns that off, and
 `QUASISCHEME_LIBRARY_CACHE_DIRECTORY` puts the cache elsewhere
 (src/library-cache.lisp).

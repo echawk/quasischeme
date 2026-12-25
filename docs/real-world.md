@@ -97,7 +97,8 @@ call `eval`. In the order of what they would give these programs:
    Guile mode now keeps such code (below), and miniKanren's tests, the same
    program in both modes, take 8 s there and 13 in Chez mode. (Done since,
    as 1 and 2 are: QSM-6.7, 6.8 and 6.9. Minlog takes 2.2 s in all from
-   its second run on, as Chez does, and 12 the first time.)
+   its second run on, as Chez does, and 12 the first time. R7RS and
+   R6RS programs' code is kept too: QSM-6.15.)
 4. **Ship Racket's libraries compiled.** Racket installs with its
    collections compiled. Here the first program to use `racket/base` waits
    1.5 minutes, and the first to use Typed Racket 17 more; Racket compiles
