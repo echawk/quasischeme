@@ -465,7 +465,7 @@ them is and the other a constant."
 ;;; without the greatest common divisor of a ratio.
 (defun generic/ (a b)
   (cond ((and (typep a 'fixnum) (typep b 'fixnum) (/= b 0))
-	 (multiple-value-bind (q r) (truncate a b)
+	 (multiple-value-bind (q r) (exact-truncate a b)
 	   (if (= r 0) q (/ a b))))
 	((and (typep a 'double-float) (typep b '(signed-byte 53)) (/= b 0)) (/ a (coerce b 'double-float)))
 	((and (typep a '(signed-byte 53)) (typep b 'double-float)) (/ (coerce a 'double-float) b))
