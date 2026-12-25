@@ -85,7 +85,7 @@ jobs:
       - uses: ./.github/actions/setup-lisp
 
       - name: Test suites
-        run: make test
+        run: make test SUITE_SECONDS=300
 
       - name: Test suites with escape-only continuations
         run: make test-escape
