@@ -631,6 +631,10 @@ S
   check "racket: and again" "(#f #f)" $PS --racket $tmp/fresh.rkt
   find "${QUASISCHEME_LIBRARY_CACHE_DIRECTORY:-$HOME/.cache/quasischeme/libraries}/../racket" -name '*.fasl' | sort > $tmp/fresh.2
   check "racket: compiled once" "same" sh -c "cmp -s $tmp/fresh.1 $tmp/fresh.2 && echo same"
+  # one required while another namespace is current
+  sed 's/fresh/other/g; s/^(write .*/(provide f)/' $tmp/fresh.rkt > $tmp/other.rkt
+  echo "(module w racket/base (write ((parameterize ([current-namespace (make-base-empty-namespace)]) (dynamic-require (string->path \"$tmp/other.rkt\") 'f)) 1)))" > $tmp/w.rkt
+  check "racket: compiled in another namespace" "#f" $PS --racket $tmp/w.rkt
   # a Lisp variable, in a module read back from its .zo
   echo '(module v racket/base (require (prefix-in cl: cl/common-lisp)) (set! cl:*print-base* 16) (display (cl:format #f "~a" 255)))' > $tmp/v.rkt
   check "racket: a Lisp variable" "FF" $PS --racket $tmp/v.rkt

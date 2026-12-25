@@ -370,6 +370,9 @@ can be moved or copied)."
   (unless (member (uiop:getenv "QUASISCHEME_RACKET_ZO") '("0" "no" "off") :test #'equal)
     (let* ((current-compile (expander-export "current-compile"))
 	   (compile (funcall current-compile))
+	   ;; found now: a program may run with another current-namespace
+	   (read (expander-value "read"))
+	   (read-accept-compiled (expander-value "read-accept-compiled"))
 	   (declare-name (expander-value "current-module-declare-name"))
 	   (resolved-name (expander-value "resolved-module-path-name")))
       (setq *zo-root* (namestring (zo-root)))
@@ -390,18 +393,16 @@ can be moved or copied)."
 				 ;; run what was written, whose compiled code
 				 ;; is cached, not what can't be: the next
 				 ;; process would compile that again
-				 (when *zo-new-keys* (setq compiled (read-compiled bytes)))))
+				 (when *zo-new-keys*
+				   (setq compiled (call-with-parameter read-accept-compiled qs:true
+								       (lambda () (funcall read (bytes-port bytes))))))))
 			   (error (e)
 			     (when (uiop:getenv "QUASISCHEME_RACKET_BACKTRACE")
 			       (format *error-output* "~&;; no .zo for ~A: ~A~%" (rpath-string path) e)))))))
 		   compiled))))))
 
-(defun read-compiled (bytes)
-  "The compiled module whose .zo is BYTES."
-  (call-with-parameter (expander-value "read-accept-compiled") qs:true
-		       (lambda ()
-			 (funcall (expander-value "read")
-				  (funcall (native-function (gethash "open-input-bytes" *natives*)) bytes)))))
+(defun bytes-port (bytes)
+  (funcall (native-function (gethash "open-input-bytes" *natives*)) bytes))
 
 (defun zo-path (source root)
   "Where the expander looks for SOURCE's .zo under ROOT: ROOT/DIR/compiled/
