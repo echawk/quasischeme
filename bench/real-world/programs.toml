@@ -266,12 +266,12 @@ own = "racket"
 changed = 2026
 kind = "solver-aided language"
 about = "Rosette with Z3: the tests of its queries, merging and lists"
-# not solve+ and synthax: Ubuntu's Z3 answers with a symbol (bvsdiv_i) that
-# Rosette, on Racket too, does not know
+# not solve, solve+ and synthax: Ubuntu's Z3 (4.8.12) answers with symbols that
+# Rosette, on Racket too, does not know (it wants 4.8.8)
 prepare = "mkdir -p bin && ln -s $(command -v z3) bin/z3"
 ignore = [["(cpu|real|gc) time: [0-9]+", ""]]
-run.racket = "{racket} -y {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test"
-run.qs = "{qs} --racket {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/solve.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test"
+run.racket = "{racket} -y {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test"
+run.qs = "{qs} --racket {drivers}/tests.rkt +. test/base/list.rkt:test test/base/merge.rkt:test test/base/term.rkt:test test/query/verify.rkt:test test/query/synthesize.rkt:test test/query/optimize.rkt:test"
 
 [[program]]
 name = "redex"
@@ -478,3 +478,60 @@ about = "DSSL2, a teaching language like Python: 90 of its test programs"
 prepare = "mkdir roots; ln -s .. roots/dssl2"
 run.racket = "{racket} -y {drivers}/dssl2.rkt"
 run.qs = "{qs} --racket {drivers}/dssl2.rkt"
+
+[[program]]
+name = "guile-flac"
+repo = "steve-ayerhart/guile-flac"
+commit = "e50c8c9ce12c53c5c816b9c341ae018f706cd87d"
+own = "guile"
+changed = 2025
+kind = "audio"
+about = "Guile-FLAC, decoding ten seconds of stereo to the same bytes (needs guile-bytestructures, and flac to encode them)"
+prepare = """
+sed 's/@VERSION@/0.1.0/' src/flac/version.scm.in > src/flac/version.scm
+python3 $DRIVERS/tune.py tune.wav
+flac -s -f -8 -o tune.flac tune.wav
+"""
+run.guile = "{guile} -L src {drivers}/guile-flac.scm"
+run.qs = "{qs} --guile -L src {drivers}/guile-flac.scm"
+
+[[program]]
+name = "guilescript"
+repo = "aconchillo/guilescript"
+commit = "615a92dc77e007d190b645de6a137d0e6278f2fd"
+own = "guile"
+changed = 2023
+kind = "compiler"
+about = "GuileScript, a compiler to JavaScript by Guile's Tree-IL: its examples, 300 times"
+run.guile = "{guile} -L . {drivers}/guilescript.scm examples/binary-search.gs examples/fibonacci.gs examples/vector-reverse.gs examples/macro-add1.gs examples/halve.gs examples/macro-when.gs"
+run.qs = "{qs} --guile -L . {drivers}/guilescript.scm examples/binary-search.gs examples/fibonacci.gs examples/vector-reverse.gs examples/macro-add1.gs examples/halve.gs examples/macro-when.gs"
+
+[[program]]
+name = "jscreme"
+repo = "schani/jscreme"
+commit = "589182e551ba9f0fd5194bb64881fd72c41ec1ad"
+own = "guile"
+changed = 2010
+kind = "compiler"
+about = "JScreme, a Scheme compiler to JavaScript, compiling itself 20 times"
+# its gensyms' numbers follow the order arguments are evaluated in
+ignore = [["__space_g[0-9]+_", "g"]]
+run.guile = "{guile} {drivers}/jscreme.scm"
+run.qs = "{qs} --guile {drivers}/jscreme.scm"
+
+[[program]]
+name = "artanis"
+repo = "NalaGinrut/artanis"
+commit = "710dc52b0f5bc6892b3f06ee9c3200ef332232d1"
+also = [["aconchillo/guile-json", "886657bb9747e418067b1fbd2b03432cea642fc1", "guile-json"]]
+own = "guile"
+changed = 2026
+kind = "web framework"
+about = "Artanis: routes, cookies, uploads, templates, passwords and WebSockets, 15 of its test files (needs libnss3 and libargon2)"
+# two of Guile's fail there: a macro used before its module is loaded
+ignore = [["\u001b\\[[0-9]*m", ""], ["(?m)^(?!PASS).*\n", ""], ["(?m)^PASS: (rate limiter|;;;).*\n", ""]]
+prepare = """
+echo '(define-module (artanis version) #:export (artanis-version)) (define artanis-version "GNU Artanis-1.4.0")' > artanis/version.scm
+"""
+run.guile = "{guile} -L . -L test-suite -L guile-json {drivers}/artanis.scm cookie draw exception hash passwd proto-table remote-info request stream websocket ws-conn ws-protocol ws-server ws-topic rate-limit"
+run.qs = "{qs} --guile -L . -L test-suite -L guile-json {drivers}/artanis.scm cookie draw exception hash passwd proto-table remote-info request stream websocket ws-conn ws-protocol ws-server ws-topic rate-limit"
