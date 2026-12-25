@@ -838,6 +838,7 @@ program tests; CI green on the host matrix.
 | QSM-6.13 | A library's first compilation, cheaper | `compile-file` is given the library's code from memory, and debug information isn't compressed. Nanopass and its tests: 46 s into an empty cache, from 53. The half asked for would need less code: its largest library is 23 MB of Lisp. | `bench/real-world/run.py run nanopass`, with an empty cache |
 | QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | `(srfi srfi-1)`'s C half (`length+`, `concatenate`, `count` ...) is there for Guile 3.0.9 and before; `simplex` in Guile mode takes what it did before QSM-0.48. | `contrib/cli/test.sh`; `bench/r7rs-benchmarks` |
 | QSM-6.15 | Compiled code of whole programs is kept | A second run of an unchanged R7RS or R6RS program takes the compiled code of the first, as Chez mode's loaded files do (QSM-6.9). | `contrib/cli/test.sh`; `dynamic` starts in under 0.5 s the second time |
+| QSM-6.16 | Files with any name | A file whose name has `*`, `?`, `[` or a backslash in it can be made, read, loaded, run and deleted in every mode, and asking whether a file exists is one system call. | `contrib/cli/test.sh` |
 
 **Gate 6 demo:** SRFI 272's test passes, the audit table is complete,
 corpus numbers are against the baseline; CI green on the host matrix.

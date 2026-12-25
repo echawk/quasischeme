@@ -978,6 +978,27 @@ STRING='s dispatch on its arguments' kinds and its bounds."
 	 (loop for i of-type fixnum below n
 	       always (char= (schar a i) (schar b i))))))
 
+;;; File names.  Lisp's pathname syntax has wildcards; a Scheme program's
+;;; string is the file system's own name, whatever characters are in it.
+;;; (A leading ~ is still the home directory, where the host has it so.)
+
+(defun file-pathname (name)
+  "The pathname of the file that string NAME names."
+  (merge-pathnames
+   (if (and (stringp name) (plusp (length name)) (char/= (char name 0) #\~))
+       #+sbcl (sb-ext:parse-native-namestring name)
+       #-sbcl (if (find-if (lambda (c) (find c "*?[\\")) name) (uiop:parse-native-namestring name) name)
+       name)))
+
+(defun file-present-p (name)
+  "Whether there's a file, or a directory, that string NAME names."
+  #+sbcl
+  (when (and (stringp name) (plusp (length name)) (char/= (char name 0) #\~)
+	     (or (char= (char name 0) #\/) (equal (namestring *default-pathname-defaults*) "")))
+    ;; one system call, where PROBE-FILE makes one for each part of the name
+    (return-from file-present-p (and (sb-unix:unix-access name sb-unix:f_ok) t)))
+  (and (probe-file (file-pathname name)) t))
+
 (defun scheme-equal-p (obj1 obj2)
   ;; two strings of characters first: an equal? table's keys, often
   (when (and (typep obj1 '(simple-array character (*))) (typep obj2 '(simple-array character (*))))

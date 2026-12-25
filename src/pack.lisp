@@ -34,6 +34,7 @@
 	   "SCHEME-PACKAGE"		;for STRING->SYMBOL
 	   "INVERT-CASE"		;symbol case: see core.lisp
 	   "INTERN-LISP-KEYWORD"	;#:keyword
+	   "FILE-PATHNAME" "FILE-PRESENT-P"
 	   "SCHEME-SYMBOL-NAME" "KEPT-SYMBOL-NAME" ;for SYMBOL->STRING
 	   "INTERN-SCHEME-SYMBOL"	;for STRING->SYMBOL
 	   "*FOLD-CASE*"		;reader case folding

@@ -609,6 +609,31 @@ S
   check "a changed program, $size" "yes" sh -c 'case $1 in "$2"*) echo yes;; *) echo "$1";; esac' sh "$(program)" "(2 11 21 (12 15 18) 42)"
 done
 
+# a file's name is what it says: Lisp's wildcards are characters in it
+cat > $tmp/names.scm <<'S'
+(import (scheme base) (scheme file) (scheme read) (scheme write) (scheme process-context))
+(define dir (string-append (cadr (command-line)) "/"))
+(for-each
+ (lambda (name)
+   (let ((f (string-append dir name)))
+     (write (file-exists? f))
+     (call-with-output-file f (lambda (p) (write name p)))
+     (let ((p (open-binary-input-file f))) (close-port p))
+     (write (list (file-exists? f) (equal? (call-with-input-file f read) name) (with-input-from-file f read)))
+     (delete-file f)
+     (write (file-exists? f))))
+ '("a*b?.txt" "[x]" "plain" "back\\slash" "two words" "\x3bb;"))
+(write (list (file-exists? dir) (guard (e (#t (file-error? e))) (open-input-file (string-append dir "no*")))))
+S
+check "files with any name" '#f(#t #t "a*b?.txt")#f#f(#t #t "[x]")#f#f(#t #t "plain")#f#f(#t #t "back\\slash")#f#f(#t #t "two words")#f#f(#t #t "λ")#f(#t #t)' $PS $tmp/names.scm $tmp
+printf '(define f "%s/c[1]*.ss") (call-with-output-file f (lambda (p) (write (quote (define x 5)) p))) (load f) (write (list x (file-exists? f))) (delete-file f) (write (file-exists? f))' $tmp > $tmp/names.ss
+check "chez: files with any name" '(5 #t)#f' $PS --chez --script $tmp/names.ss
+cp $tmp/names.ss "$tmp/n[1]*?.ss"; cp $tmp/names.scm "$tmp/n[1]*?.scm"
+check "chez: a program with any name" '(5 #t)#f' $PS --chez --script "$tmp/n[1]*?.ss"
+check "a program with any name" "#f(#t" sh -c '$1 "$2" "$3" | cut -c 1-5' sh $PS "$tmp/n[1]*?.scm" $tmp
+printf '(display 9)' > "$tmp/n[1]*?.g"
+check "guile: a program with any name" "9" $PS --guile "$tmp/n[1]*?.g"
+
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it
 cat > $tmp/space.rkt <<'S'

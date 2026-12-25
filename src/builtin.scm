@@ -70,12 +70,12 @@
       (call-with-current-continuation (fun qs:call-with-escape))
       (call-with-input-file
 	  (lambda (string proc)
-	    (qs-lisp:with-open-file (port (qs-lisp:merge-pathnames string)
+	    (qs-lisp:with-open-file (port (qs:file-pathname string)
 					  :direction :input)
 	      (qs-lisp:funcall proc port))))
       (call-with-output-file
 	  (lambda (string proc)
-	    (qs-lisp:with-open-file (port (qs-lisp:merge-pathnames string)
+	    (qs-lisp:with-open-file (port (qs:file-pathname string)
 					  :direction :output
 					  :if-exists :supersede)
 	      (qs-lisp:funcall proc port))))
@@ -186,10 +186,10 @@
       (odd?                           (pred qs:scheme-oddp 1))
       (open-input-file
        (subst (string)
-	 (qs-lisp:open (qs-lisp:merge-pathnames string) :direction :input)))
+	 (qs-lisp:open (qs:file-pathname string) :direction :input)))
       (open-output-file
        (subst (string)
-	 (qs-lisp:open (qs-lisp:merge-pathnames string) :direction :output)))
+	 (qs-lisp:open (qs:file-pathname string) :direction :output)))
       (output-port?                   (pred qs:output-port-p 1))
       ;; This isn't quite right; PAIR? wants to return false for
       ;; procedures.  (Some Common Lisps implement some functions as
@@ -298,13 +298,13 @@
       (with-input-from-file
        (subst (string thunk)
       	 (qs-lisp:with-open-file (qs-lisp:*standard-input*
-			         (qs-lisp:merge-pathnames string)
+			         (qs:file-pathname string)
 				 :direction :input)
 	   (qs-lisp:funcall thunk))))
       (with-output-to-file
        (subst (string thunk)
 	 (qs-lisp:with-open-file (qs-lisp:*standard-output*
-			         (qs-lisp:merge-pathnames string)
+			         (qs:file-pathname string)
 				 :direction :output
 				 :if-exists :supersede)
 	    (qs-lisp:funcall thunk))))
