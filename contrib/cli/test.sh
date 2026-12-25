@@ -632,7 +632,7 @@ cp $tmp/names.ss "$tmp/n[1]*?.ss"; cp $tmp/names.scm "$tmp/n[1]*?.scm"
 check "chez: a program with any name" '(5 #t)#f' $PS --chez --script "$tmp/n[1]*?.ss"
 check "a program with any name" "#f(#t" sh -c '$1 "$2" "$3" | cut -c 1-5' sh $PS "$tmp/n[1]*?.scm" $tmp
 printf '(display 9)' > "$tmp/n[1]*?.g"
-check "guile: a program with any name" "9" $PS --guile "$tmp/n[1]*?.g"
+[ $guile = no ] || check "guile: a program with any name" "9" $PS --guile "$tmp/n[1]*?.g"
 
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it
