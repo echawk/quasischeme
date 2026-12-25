@@ -562,6 +562,14 @@ With `--continuations=escape` it retires 22G instructions against 35G.
 Chez's cp0 wouldn't specialize `make-row-reduce` either (it is far past
 cp0's size limit); Chez's unknown calls are just cheap.
 
+## Slow calls found by profiling every benchmark (2026-12-25)
+
+QSM-0.49 ran all of r7rs-benchmarks under `sb-sprof` for the procedures of
+ours that programs wait on: `(void)`, a vector's type tested at each access,
+`positive?` and other arithmetic of one argument, `(* 2 x)` on a flonum, `assq`.
+They're open-coded now, or known to the optimizer; 5% on average, `puzzle` 38%.
+notes/QSM-0.49.md says what was found.
+
 ## Run time against upstream Racket (October 2026)
 
 By instructions retired, Racket mode's over upstream Racket's on the same

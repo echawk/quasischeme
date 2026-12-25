@@ -687,12 +687,13 @@ with NARGS arguments, if it takes exactly NARGS fixed arguments."
 (defun cp-primitive-call (op args ctx)
   "The call (OP . ARGS), its parts optimized."
   (let ((name (and (cp-primitive-p op) (qs:scheme-symbol-name op))))
-    (or (and name (every #'constant-p args) (try-fold name args))
+    (or (and name (null args) (member name *void-names* :test #'string=) (not (eq ctx :effect)) (cp-void))
+	(and name (every #'constant-p args) (try-fold name args))
 	(and name (string= name "values") (= (length args) 1) (not (eq ctx :effect)) (car args))
 	(and name (string= name "call-with-values") (= (length args) 2)
 	     (cp-call-with-values (first args) (second args)))
 	(and name (simplify-primitive-call name op args))
-	(if (and (eq ctx :effect) name (primitive-in-p name :pure))
+	(if (and (eq ctx :effect) name (or (primitive-in-p name :pure) (member name *void-names* :test #'string=)))
 	    (make-sequence-form (remove nil (mapcar #'cp-effect-of args)))
 	    (cons op args)))))
 
@@ -701,6 +702,27 @@ with NARGS arguments, if it takes exactly NARGS fixed arguments."
     "string-ci=?" "string-append" "substring" "string-copy" "string->list" "string->number")
   "Primitives that only read the strings they're given, and return none of
 them: symbol->string needn't copy a symbol's name for them.")
+
+(defun only-reads-p (e)
+  "Whether E, a string-append's argument, surely changes no string: a
+variable, a constant, or arithmetic or string primitives on such."
+  (or (atom e) (constant-p e)
+      (let ((name (primitive-call-name e)))
+	(and name
+	     (or (primitive-in-p name :fold) (member name *string-readers* :test #'string=)
+		 (member name '("number->string" "symbol->string" "string" "vector-ref" "car" "cdr") :test #'string=))
+	     (every #'only-reads-p (cdr e))))))
+
+(defun append-of-substrings (args)
+  "(string-append (substring s i j) t ...), the parts copied once, straight
+into the result, or NIL if ARGS aren't of that shape."
+  (flet ((substring-p (a) (and (equal (primitive-call-name a) "substring") (<= 3 (length a) 4))))
+    (and (<= 1 (length args) 3) (some #'substring-p args) (every #'only-reads-p args)
+	 (cons (sym "%cp-append-parts")
+	       (loop for a in args
+		     append (if (substring-p a)
+				(list (second a) (third a) (if (cdddr a) (fourth a) (cp-quote qs:false)))
+				(list a (cp-quote qs:false) (cp-quote qs:false))))))))
 
 (defun simplify-primitive-call (name op args)
   "A simpler form for the primitive call (OP . ARGS) to NAME, or NIL:
@@ -713,6 +735,7 @@ i) reads S's name itself, not a copy."
 	   (let ((keep (if (string= name "car") (second arg) (third arg)))
 		 (drop (if (string= name "car") (third arg) (second arg))))
 	     (and (pure-p drop) keep)))
+	  ((and (string= name "string-append") (append-of-substrings args)))
 	  ((and (string= name "apply") (= (length args) 2)
 		(equal (primitive-call-name (second args)) "list"))
 	   (cons arg (cdr (second args))))

@@ -17,11 +17,30 @@
 		     #+sbcl (sb-ext:muffle-conditions sb-ext:compiler-note))
      ,@body))
 
+#+sbcl
+(defmacro %utf-8-file-method ()
+  "The method that writes a character to a buffered file in UTF-8, or NIL if
+this SBCL calls it something else."
+  (let ((name (find-symbol "OUTPUT-CHAR-UTF-8/LF-FULL-BUFFERED" "SB-IMPL")))
+    (if (and name (fboundp name)) `(load-time-value #',name t) nil)))
+
 (declaim (inline put-char put-string take-char look-at-char))
 (defun put-char (c port)
   #+sbcl
   (if (and (sb-impl::ansi-stream-p port) (characterp c))
       (let ((cout (sb-kernel::ansi-stream-cout port)))
+	;; a file's: ASCII into its buffer, as that method does it
+	(when (and (eq cout (%utf-8-file-method)) (< (char-code c) 128))
+	  (let* ((port (sb-ext:truly-the sb-sys:fd-stream port))
+		 (buffer (sb-impl::fd-stream-obuf port))
+		 (column (sb-impl::fd-stream-output-column port)))
+	    (when (and buffer (typep column 'fixnum))
+	      (let ((tail (sb-impl::buffer-tail buffer)))
+		(when (< (+ tail 4) (sb-impl::buffer-length buffer))
+		  (setf (sb-sys:sap-ref-8 (sb-impl::buffer-sap buffer) tail) (char-code c)
+			(sb-impl::buffer-tail buffer) (1+ tail)
+			(sb-impl::fd-stream-output-column port) (if (char= c #\Newline) 0 (1+ column)))
+		  (return-from put-char c))))))
 	;; a string's: ASCII into its buffer, if there's room and it's open
 	(if (and (typep port 'sb-impl::string-output-stream)
 		 (< (char-code c) 128)

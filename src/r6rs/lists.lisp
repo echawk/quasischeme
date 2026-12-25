@@ -90,6 +90,12 @@ shortest list.)"
 (defprim "remv" (obj list) (remove obj list :test #'qs:scheme-eqv-p))
 (defprim "remq" (obj list) (remove obj list :test #'eq))
 
+(declaim (inline eql-comparable-p))
+(defun eql-comparable-p (x)
+  "Whether X is EQUAL? only to what it's EQL to, being a symbol, a character
+or an integer."
+  (typep x '(or symbol fixnum character)))
+
 (defun mem-tail (pred list)
   (loop for tail on list
 	when (funcall pred (car tail)) return tail
@@ -98,11 +104,14 @@ shortest list.)"
 (defprim "memp" (proc list) (mem-tail (lambda (x) (truthy (funcall proc x))) list))
 (defprim "member" (obj list &optional compare)
   ;; R7RS's optional third argument; R6RS has two.
-  (if compare
-      (mem-tail (lambda (x) (truthy (funcall compare obj x))) list)
-      (loop for tail on list
-	    when (qs:scheme-equal-p obj (car tail)) return tail
-	    finally (return qs:false))))
+  (cond (compare (mem-tail (lambda (x) (truthy (funcall compare obj x))) list))
+	((eql-comparable-p obj)
+	 (loop for tail on list
+	       when (eql obj (car tail)) return tail
+	       finally (return qs:false)))
+	(t (loop for tail on list
+		 when (qs:scheme-equal-p obj (car tail)) return tail
+		 finally (return qs:false)))))
 ;; memq and memv are the translator's, open-coded as CL's MEMBER.
 
 (defun ass (pred alist)
@@ -111,18 +120,25 @@ shortest list.)"
     (when (funcall pred (car pair)) (return pair))))
 
 (defprim "assp" (proc alist) (ass (lambda (x) (truthy (funcall proc x))) alist))
+(defmacro ass-loop (name test obj alist)
+  "The first pair of ALIST whose car TEST says matches OBJ, or #f."
+  `(let ((l ,alist))
+     (loop
+       (if (consp l)
+	   (let ((pair (car l)))
+	     (unless (consp pair) (qs:scheme-error "~A: not an association list" ,name))
+	     (when (,test ,obj (car pair)) (return pair))
+	     (setq l (cdr l)))
+	   (return (if (endp l) qs:false nil))))))
 (defprim "assoc" (obj alist &optional compare)
-  (ass (if compare
-	   (lambda (x) (truthy (funcall compare obj x)))
-	   (lambda (x) (qs:scheme-equal-p obj x)))
-       alist))
-(defmacro def-ass (name test)
-  `(defprim ,name (obj alist)
-     (dolist (pair alist qs:false)
-       (unless (consp pair) (qs:scheme-error "~A: not an association list" ,name))
-       (when (,test obj (car pair)) (return pair)))))
-(def-ass "assv" qs:scheme-eqv-p)
-(def-ass "assq" eq)
+  (cond (compare (ass (lambda (x) (truthy (funcall compare obj x))) alist))
+	((eql-comparable-p obj) (ass-loop "assoc" eql obj alist))
+	(t (ass-loop "assoc" qs:scheme-equal-p obj alist))))
+(defprim "assv" (obj alist)
+  (if (eql-comparable-p obj)
+      (ass-loop "assv" eql obj alist)
+      (ass-loop "assv" qs:scheme-eqv-p obj alist)))
+(defprim "assq" (obj alist) (ass-loop "assq" eq obj alist))
 
 (defprim "cons*" (obj &rest objs)
   (if objs (apply #'list* obj objs) obj))
