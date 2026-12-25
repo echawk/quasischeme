@@ -658,6 +658,9 @@ check "chez: a program with any name" '(5 #t)#f' $PS --chez --script "$tmp/n[1]*
 check "a program with any name" "#f(#t" sh -c '$1 "$2" "$3" | cut -c 1-5' sh $PS "$tmp/n[1]*?.scm" $tmp
 printf '(display 9)' > "$tmp/n[1]*?.g"
 [ $guile = no ] || check "guile: a program with any name" "9" $PS --guile "$tmp/n[1]*?.g"
+[ $guile = no ] || check "guile: a script from a pipe" "42" sh -c "echo '(display (* 6 7))' | $PS --guile /dev/stdin"
+[ $guile = no ] || check "guile: another script from it" "43" sh -c "echo '(display (+ 6 37))' | $PS --guile /dev/stdin"
+[ $guile = no ] || check "guile: documentation, and Guile's directories" "#t string-append" $PS --guile -c '(use-modules (ice-9 documentation) (ice-9 session)) (display (string? (object-documentation string-append))) (display " ") (display (car (apropos-internal "^string-append$")))'
 
 # a Racket module's compiled code loads into the ordinary heap: SBCL's
 # space for code is fixed in size, and Typed Racket alone fills it

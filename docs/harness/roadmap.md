@@ -815,6 +815,7 @@ host matrix.
 | QSM-5.7 | Spike: slideshow | Report on slideshow's dependencies (`racket/gui`, `racket/draw`): go/no-go. | report |
 | QSM-5.8 | rhombus | A Rhombus hello world runs, with output equal to Racket's. | a new program |
 | QSM-5.9 | Faster cold start | The cold `#lang racket/base` time (428 s with parallel load on 2026-11-12; "a minute" in `docs/racket.md`) measured alone, profiled, and reduced. | measurement |
+| QSM-5.10 | Guile: `(ice-9 documentation)`, scripts from pipes | The module loads, and what needs it (`(ice-9 session)`, many of Guile's tests); `guile /dev/stdin` runs what's piped in. | contrib/cli/test.sh; Guile's test suite |
 
 **Gate 5 demo:** `tests/racket/run.sh linklet` and the suite table
 against the baseline; typed/racket, brag and scribble programs in the
