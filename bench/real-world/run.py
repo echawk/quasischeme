@@ -170,6 +170,7 @@ def run(p, count, limit):
             message = (errors + text).decode("utf-8", "replace").strip()
             for place in (str(ROOT), str(WORK)):
                 message = message.replace(place, "")
+            message = re.sub(r"/home/[^/\s]+/", "/", message)
             record[system]["error"] = message[-600:]
     # a program that ends with a failure of its own tests is still timed
     alive = [s for s in systems if record[s]["first"]["status"] != "time limit"]

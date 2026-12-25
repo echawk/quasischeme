@@ -23,7 +23,7 @@ rebuild from changed sources starts afresh. Old generations are pruned.
 |---|---|---|---|
 | `QUASISCHEME_HOME` | root directory containing `src/srfi/` | the installed executable's directory or its parent, then the build tree | set the root for bundled Scheme sources and default mode-specific paths |
 | `QUASISCHEME_LIBRARY_PATH` | directories, `:`-separated | | searched for libraries before `-L` directories |
-| `QUASISCHEME_LIBRARY_CACHE` | `0`, `no`, `off` | on | turn off the compiled-library cache |
+| `QUASISCHEME_LIBRARY_CACHE` | `0`, `no`, `off` | on | turn off the compiled-library cache, and that of the code of files Chez programs load (docs/chez.md) |
 | `QUASISCHEME_LIBRARY_CACHE_DIRECTORY` | a directory | see above | where compiled libraries (and, beside them, Racket's cache) go |
 | `QUASISCHEME_THREAD_STACK_SIZE` | megabytes | 32 | control stack of each thread a program makes (the main thread's is 256 MB) |
 | `QUASISCHEME_NURSERY` | kilobytes | see effect | how much is allocated between garbage collections. By default, on Linux half of what the last collection left, but at least 64 MB and at most 400 MB, or a tenth of the heap if that is less; elsewhere that most. A smaller one uses less memory |
@@ -52,6 +52,7 @@ source and replaces the cache file after a successful build.
 | `QUASISCHEME_FIXNUM_VERSIONS` | `0` | on | turn off its copies for a parameter stepped by a constant, for fixnums |
 | `QUASISCHEME_LIBRARY_INLINES` | `0` | on | turn off inlining across libraries and of R6RS record operations (src/cplibrary.lisp) |
 | `QUASISCHEME_MODCONS` | `0` | on | don't make loops of recursion that builds a list (src/cpmodcons.lisp) |
+| `QUASISCHEME_UNPACK` | `0` | on | don't make versions of loops that work on unboxed copies of vectors of flonums (src/cpunpack.lisp) |
 | `QUASISCHEME_SPECIALIZE` | `0` | on | turn off copies of a procedure for the procedures passed to it (src/cpspecialize.lisp) |
 | `QUASISCHEME_CPDX` | `0`, `closures`, `rest` | both | which closures and rest lists may go on the stack |
 | `QUASISCHEME_FAST` | `0` | on | turn off the SBCL fast layer (src/sbcl-vops.lisp, src/sbcl-vops-x86-64.lisp: stack sites, fixnum addition, deep self-recursion, frame pointers; SBCL on arm64 and x86-64) |

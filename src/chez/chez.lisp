@@ -432,6 +432,13 @@ calls with those are still open-coded."
 				   (unless (funcall type x)
 				     (wrong-argument name x (if (eq type 'characterp) "character" "string"))))
 				 (apply old a more)))))
+  ;; none of these calls a procedure of the program's, but vector-sort!: a
+  ;; call of one is no call site (src/continuations.lisp)
+  (let ((names (mapcar (lambda (name) (concatenate 'string "chez:" name))
+		       (append '("vector" "string") (remove "vector-sort!" (mapcar #'car *chez-checked-mutators*) :test #'string=)
+			       *chez-empty-constructors* (mapcar #'car *chez-checked-comparisons*)))))
+    (qsx::register-primitive-names names)
+    (qsx::register-inert-primitives names))
   (flet ((iterator (name kind for-each)
 	   (let ((old (qsx:host-ref name)))
 	     (chez-rename name (lambda (f s &rest more)
@@ -559,7 +566,9 @@ calls with those are still open-coded."
 	     (lambda (form env)
 	       (cond ((not (or (eq env qs:false) (eq env *interaction-environment*)))
 		      (qs:scheme-error "eval: not an environment: ~S" env))
-		     ((at-chez-top-level-p) (eval-at-chez-top-level form))
+		     ((at-chez-top-level-p)
+		      ;; a program's own code: it may be anything, and as much
+		      (let ((qsx::*code-file* nil)) (eval-at-chez-top-level form)))
 		     (t (eval-at-current-repl form)))))))
 
 (defun install-chez-libraries ()
@@ -714,9 +723,11 @@ its source (src/core.lisp), the file named NAME in its descriptor."
   (let ((qs:*annotating-sfd* (qs::make-sfd name (qs::file-checksum path))))
     (read-forms path)))
 
-(defun load-file-at-chez-top-level (path &optional library (name (namestring path)))
+(defun load-file-at-chez-top-level (path &optional library (name (namestring path)) (keep t))
   "Load PATH's forms one by one at Chez's top level (see
-EVAL-AT-CHEZ-TOP-LEVEL), annotated with their source in the Chez mode."
+EVAL-AT-CHEZ-TOP-LEVEL), annotated with their source in the Chez mode.
+Its compiled code is kept for the next time (src/code-cache.lisp), unless
+KEEP is false."
   #+sbcl
   (let ((mode (ignore-errors (sb-posix:stat-mode (sb-posix:stat (uiop:native-namestring path))))))
    (when (and mode (not (sb-posix:s-isreg mode)))
@@ -725,10 +736,11 @@ EVAL-AT-CHEZ-TOP-LEVEL), annotated with their source in the Chez mode."
        (uiop:with-temporary-file (:stream out :pathname copy)
 	 (with-open-file (in path) (uiop:copy-stream-to-stream in out))
 	 (finish-output out)
-	 (load-file-at-chez-top-level copy library name)))))
+	 (load-file-at-chez-top-level copy library name nil)))))
   (when (qsx::compiled-file-p path)
     (return-from load-file-at-chez-top-level (qsx::load-compiled-file path)))
   (let ((*include-directory* (make-pathname :name nil :type nil :defaults (pathname path)))
+	(qsx::*code-file* (and keep (qsx::code-file-for path)))
 	(value qs:unspecific))
     (dolist (form (if qs:*chez-reader* (read-annotated-forms path name) (read-forms path)) value)
       (setq value (eval-at-chez-top-level form library)))))
@@ -814,7 +826,8 @@ the library cache, as a file that begins with its library form does."
 (defun quoted (x) (list (ssym "quote") x))
 
 (defun install-chez-top-level-primitives ()
-  (qsx:defhost "chez:eval-at-top-level" (form) (eval-at-chez-top-level form))
+  (qsx:defhost "chez:eval-at-top-level" (form)
+    (let ((qsx::*code-file* nil)) (eval-at-chez-top-level form)))
   (qsx:defhost "chez:load" (path)
     (load-file-at-chez-top-level (merge-pathnames path) nil (if (stringp path) path (namestring path)))
     qs:unspecific)

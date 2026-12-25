@@ -239,15 +239,17 @@
 	       (:file "cplibrary" :depends-on ("cp0"))
 	       (:file "cptypes" :depends-on ("cp0" "cplibrary"))
 	       (:file "cpcommonize" :depends-on ("cp0" "cptypes"))
+	       (:file "cpunpack" :depends-on ("cp0" "cptypes" "cpmodcons"))
 	       (:file "cpdx" :depends-on ("cp0" "cptypes" "cpcommonize"))
 	       (:file "cpmodcons" :depends-on ("cp0" "psyntax"))
 	       (:file "cpspecialize" :depends-on ("cp0" "cplibrary" "cptypes" "cpdx"))
 	       (:file "check-core" :depends-on ("psyntax" "continuations" "cp0"))
 	       (:file "library-cache" :depends-on ("psyntax" "continuations" "return-continuations" "cptypes" "cpdx"))
+	       (:file "code-cache" :depends-on ("library-cache"))
 	       (:file "compiled-files" :depends-on ("psyntax" "continuations" "cptypes" "cpdx"))
 	       (psyntax-image "psyntax-quasischeme"
 		:pathname "../vendor/psyntax/psyntax-quasischeme"
-		:depends-on ("r6rs" "chez" "compat" "psyntax" "continuations" "cptypes" "cpcommonize" "cpdx" "cpspecialize" "cpmodcons" "check-core" "library-cache"))))
+		:depends-on ("r6rs" "chez" "compat" "psyntax" "continuations" "cptypes" "cpcommonize" "cpdx" "cpspecialize" "cpmodcons" "cpunpack" "check-core" "library-cache" "code-cache"))))
 
 ;;; The Common Lisp face: packages R5RS, R6RS and R7RS (EVAL, LOAD,
 ;;; REPL, EXPAND, USE-LIBRARY, ...), and the bridge between the

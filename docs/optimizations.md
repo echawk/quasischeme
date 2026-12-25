@@ -725,9 +725,10 @@ against Chez's:
 | cptypes: known procedures' results | src/cptypes.lisp | done | |
 | fixnum loop counters | cptypes: bounds from tests, and fixnum versions (QSM-0.30) | done | a step by more than a constant, as in `(+ i k)`; a recursion that's also a loop (`ack`), and an argument that's a call's result (`tak`) keep their tests |
 | unboxed flonums in loops | `declare-loop-types`, flonum versions | done | complex numbers (`mbrotZ`) are boxed |
-| unboxed flonums in expressions | `ADD-FLONUM-EXPRESSIONS`, src/cptypes.lisp (QSM-0.42) | done | flonums stored in a vector or record are boxed (QSM-0.43) |
+| unboxed flonums in expressions | `ADD-FLONUM-EXPRESSIONS`, src/cptypes.lisp (QSM-0.42) | done | flonums stored in a record are boxed |
 | unboxed flonum results | `MARK-FLONUM-RESULTS`, src/cptypes.lisp (QSM-0.42) | done | a call in tail position returns what its caller's callee does |
 | recursion that builds a list as a loop | src/cpmodcons.lisp (QSM-0.33) | done | recursion through `append` or arithmetic is a recursion |
+| vectors of flonums unboxed while loops run | src/cpunpack.lisp (QSM-0.43, [flonum-vectors.md](flonum-vectors.md)) | done | a nest that calls an unknown procedure, or reaches a vector through another, stays boxed |
 | dynamic extent (closures and rest lists on the stack) | src/cpdx.lisp | partly | rest lists passed to `apply` or a loop; procedures written in Scheme (Guile mode's `map`) |
 | cpcommonize (merging similar lambdas) | src/cpcommonize.lisp | done | code size only |
 | optimize-level 3 (unsafe) | | not started | idea 1 |

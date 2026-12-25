@@ -545,6 +545,37 @@ is too; each has the LOCALLY's DECLARATIONS."
 	`(lambda () (call-with-continuation-base (lambda () ,body)))
 	`(lambda () ,body))))
 
+(defvar *library-code* nil "The form COMPILE-FILE is compiling, for LIBRARY-CODE.")
+
+(defmacro library-code () *library-code*)
+
+(defun compile-library-code (lisp fasl &optional size)
+  "Compile the file LISP, which is (LIBRARY-CODE), to FASL: whether that
+worked.  SIZE is the code's, in conses, if it's to be compiled as the form
+would be in memory (EVAL-COMPILED-OR-INTERPRETED)."
+  (handler-bind ((warning #'muffle-warning))
+    (with-standard-io-syntax
+      (let ((*package* (find-package "SCHEME"))
+	    ;; the compiler's notes on generated code are noise; a failure
+	    ;; still shows as FAILURE-P
+	    (*error-output* (make-broadcast-stream))
+	    (*standard-output* (make-broadcast-stream)))
+	(labels ((compile-it ()
+		   (compile-file lisp :output-file fasl :verbose nil :print nil))
+		 (compiled-p ()
+		   (multiple-value-bind (output warnings-p failure-p)
+		       ;; with constraint propagation, whatever
+		       ;; CALL-WITH-SIZE-POLICY is loading this in: SBCL
+		       ;; can fail without it (src/psyntax.lisp)
+		       (let (#+sbcl (sb-c::*constraint-propagate* t))
+			 (cond (size (call-with-size-policy size #'compile-it *eval-constraint-propagation-limit*))
+			       (*full-continuations* (call-with-full-policy #'compile-it))
+			       (t (compile-it))))
+		     (declare (ignore warnings-p))
+		     (and output (not failure-p)))))
+	  (or (call-with-host-compiler-options #'compiled-p)
+	      #+sbcl (call-without-jump-tables #'compiled-p)))))))
+
 (defun write-compiled-library (key text data visit invoke &optional safe-locations captureless inlines)
   "Compile a library into its fasl and load it: what it registers, or
 NIL if that didn't work.  SAFE-LOCATIONS are its exports' locations
@@ -557,7 +588,7 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 	 (temp-fasl (make-pathname :name temp :type "fasl" :defaults fasl)))
     (prog1
 	(handler-case
-	    (let ((code (dumpable-gensyms `(progn
+	    (let ((*library-code* (dumpable-gensyms `(progn
 			   ,@(and safe-locations `((note-safe-locations ',safe-locations)))
 			   ,@(and captureless `((note-captureless-locations ',captureless)))
 			   ,@(and inlines `((set-library-inlines ',inlines)))
@@ -567,34 +598,10 @@ and INLINES what importers may use in line (src/cplibrary.lisp)."
 			    ',text ,@(mapcar (lambda (x) `',x) data) ,visit ,invoke)))))
 	      (ensure-directories-exist lisp)
 	      (with-open-file (out lisp :direction :output :if-exists :supersede)
-		(with-standard-io-syntax
-		  (let ((*package* (find-package "SCHEME"))
-			(*print-circle* t)
-			(*print-readably* t))
-		    (format out ";;; ~A, compiled by Quasischeme.~%" (second data))
-		    (print `(in-package "SCHEME") out)
-		    (print (printable-nans code) out))))
-	      (handler-bind ((warning #'muffle-warning))
-		(with-standard-io-syntax
-		  (let ((*package* (find-package "SCHEME"))
-			;; the compiler's notes on generated code are noise;
-			;; a failure still shows as FAILURE-P
-			(*error-output* (make-broadcast-stream))
-			(*standard-output* (make-broadcast-stream)))
-		    (flet ((compiled-p ()
-			     (multiple-value-bind (output warnings-p failure-p)
-				 ;; with constraint propagation, whatever
-				 ;; CALL-WITH-SIZE-POLICY is loading this in: SBCL
-				 ;; can fail without it (src/psyntax.lisp)
-				 (let (#+sbcl (sb-c::*constraint-propagate* t))
-				   (if *full-continuations*
-				       (call-with-full-policy (lambda () (compile-file lisp :output-file temp-fasl :verbose nil :print nil)))
-				       (compile-file lisp :output-file temp-fasl :verbose nil :print nil)))
-			       (declare (ignore warnings-p))
-			       (and output (not failure-p)))))
-		      (unless (or (call-with-host-compiler-options #'compiled-p)
-				  #+sbcl (call-without-jump-tables #'compiled-p))
-			(error "compiling ~A failed" lisp))))))
+		;; the code itself isn't printed and read back
+		(format out ";;; Compiled by Quasischeme.~%(cl:in-package \"SCHEME\")~%(quasischeme-psyntax::library-code)~%"))
+	      (unless (compile-library-code lisp temp-fasl)
+		(error "compiling ~A failed" lisp))
 	      (let ((*compiled-library* nil))
 		(handler-bind ((warning #'muffle-warning))
 		  (load temp-fasl))

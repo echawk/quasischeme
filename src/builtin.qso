@@ -45,7 +45,7 @@
             (SCHEME::ASSQ (SCHEME::SUBST
                            (SCHEME::OBJ SCHEME::LIST)
                            (TRUE? (ASSOC SCHEME::OBJ SCHEME::LIST :TEST #'EQ))))
-            (SCHEME::ASSV (SCHEME::PRED ASSOC 2))
+            (SCHEME::ASSV (SCHEME::PRED SCHEME-ASSV 2))
             (SCHEME::ATAN (SCHEME::FUN SCHEME-ATAN))
             (SCHEME::BOOLEAN? (SCHEME::PRED BOOLEANP 1))
             (SCHEME::CAAAAR
@@ -383,7 +383,7 @@
              (SCHEME::SUBST (SCHEME::OBJ) (TRUE? (EQ SCHEME::OBJ EOF-OBJECT))))
             (SCHEME::EQ? (SCHEME::PRED EQ 2))
             (SCHEME::EQUAL? (SCHEME::PRED SCHEME-EQUAL-P 2))
-            (SCHEME::EQV? (SCHEME::PRED EQL 2))
+            (SCHEME::EQV? (SCHEME::PRED SCHEME-EQV-P 2))
             (SCHEME::EVEN? (SCHEME::PRED SCHEME-EVENP 1))
             (SCHEME::EXACT? (SCHEME::PRED EXACT-P 1))
             (SCHEME::EXACT->INEXACT (SCHEME::FUN INEXACT))
@@ -428,7 +428,7 @@
             (SCHEME::MEMQ (SCHEME::SUBST
                            (SCHEME::OBJ SCHEME::LIST)
                            (TRUE? (MEMBER SCHEME::OBJ SCHEME::LIST :TEST #'EQ))))
-            (SCHEME::MEMV (SCHEME::PRED MEMBER 2))
+            (SCHEME::MEMV (SCHEME::PRED SCHEME-MEMV 2))
             (SCHEME::MIN (SCHEME::FUN SCHEME-MIN))
             (SCHEME::MODULO (SCHEME::FUN SCHEME-MODULO))
             (SCHEME::NEGATIVE? (SCHEME::PRED MINUSP 1))

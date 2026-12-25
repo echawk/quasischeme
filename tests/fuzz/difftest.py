@@ -57,6 +57,7 @@ CONFIGS = {
     "no-fixnum-versions": ([], {"QUASISCHEME_FIXNUM_VERSIONS": "0"}),
     "no-integer-ranges": ([], {"QUASISCHEME_INTEGER_RANGES": "0"}),
     "no-modcons": ([], {"QUASISCHEME_MODCONS": "0"}),
+    "no-unpack": ([], {"QUASISCHEME_UNPACK": "0"}),
     "no-specialize": ([], {"QUASISCHEME_SPECIALIZE": "0"}),
     "no-cpdx": ([], {"QUASISCHEME_CPDX": "0"}),
     "no-cpletrec": ([], {"QUASISCHEME_CPLETREC": "0"}),
@@ -70,6 +71,10 @@ CONFIGS = {
     # collections every 256 KB: what goes wrong across one (a store
     # without its card mark) shows
     "gc-stress": ([], {"QUASISCHEME_NURSERY": "256"}),
+    # the program as a Chez script; and run again, by the machine code kept
+    # from the first time (src/code-cache.lisp)
+    "chez-mode": (["--chez", "--script"], {"QUASISCHEME_LIBRARY_CACHE": "0"}),
+    "chez-kept": (["--chez", "--script"], {}),
     "guile-gc-stress": (["--guile"], {"QUASISCHEME_GUILE_CACHE": "0", "QUASISCHEME_NURSERY": "256"}),
 }
 
@@ -102,7 +107,7 @@ class Gen:
                 return self.rng.choice(vs)
             return str(self.rng.choice([0, 1, 2, 3, 7, -5, 100, 4611686018427387903,
                                          -4611686018427387904, 12345678901234567890]))
-        k = self.rng.randrange(17)
+        k = self.rng.randrange(18)
         a = lambda: self.int_(env, d - 1)
         if k == 0: return "(+ %s %s)" % (a(), a())
         if k == 1: return "(- %s %s)" % (a(), a())
@@ -131,6 +136,7 @@ class Gen:
                     state, v, change, state, state, a(), change, state)
             return a()
         if k == 15: return "(vector-ref %s 0)" % self.nonempty_vec(env, d - 1)
+        if k == 16: return self.flonum_sweeps()
         return self.closure_group(env, d)
 
     def nonempty_vec(self, env, d):
@@ -144,6 +150,34 @@ class Gen:
         step = "(+ %s (remainder %s 1000003))" % (acc, self.int_(body_env, d - 2))
         return "(let %s ((%s 0) (%s %s)) (if (= %s %d) %s (%s (+ %s 1) %s)))" % (
             lp, i, acc, self.int_(env, d - 1), i, n, acc, lp, i, step)
+
+    def flonum_sweeps(self):
+        """A nest of loops over vectors of flonums, perhaps one twice, which
+        may get a version that works on unboxed copies (src/cpunpack.lisp).
+        Its value says which elements are below their neighbors."""
+        v, w, i, j, n, a, up = (self.fresh(x) for x in ("v", "w", "i", "j", "n", "a", "up"))
+        size = self.rng.choice([1, 9, 70, 150])
+        index = lambda: self.pick(i, "(- %s %s 1)" % (n, i), "(modulo (+ %s %s) %s)" % (i, j, n),
+                                  "(modulo (* %s 7) %s)" % (i, n))
+        def flonum(d):
+            if d == 0:
+                return self.pick("(vector-ref %s %s)" % (v, index()), "(vector-ref %s %s)" % (w, index()), a, "1.5",
+                                 # not J itself: 0 times a flonum is 0 in Chez, 0.0 elsewhere
+                                 "(+ 1 %s)" % j)
+            return "(%s %s %s)" % (self.pick("+", "-", "+", "*"), flonum(d - 1), flonum(d - 1))
+        store = lambda: "(vector-set! %s %s (* 0.25 %s))" % (self.pick(v, w), index(), flonum(self.rng.randrange(1, 4)))
+        stores = " ".join(store() for _ in range(self.rng.randrange(1, 4)))
+        if self.chance(0.3):
+            stores = "(if (< (vector-ref %s %s) 1.0) (begin %s) %s)" % (v, i, stores, store())
+        ramp = lambda x, s: "(let %s ((%s (make-vector %d %s)) (%s 0)) (if (= %s %d) %s (begin (vector-set! %s %s (+ %s (* 0.125 %s))) (%s %s (+ %s 1)))))" % (
+            up, x, size, s, i, i, size, x, x, i, s, i, up, x, i)
+        return ("(let* ((%s %s) (%s %s) (%s %d) (%s (vector-ref (vector %s) 0)))"
+                " (do ((%s 0 (+ %s 1))) ((= %s %d)) (do ((%s 0 (+ %s 1))) ((= %s %s)) %s))"
+                " (do ((%s 1 (+ %s 1)) (%s 0 (+ (* 2 (modulo %s 1000003)) (if (< (vector-ref %s %s) (vector-ref %s (- %s 1))) 1 0)))) ((>= %s %s) %s)))") % (
+            v, ramp(v, self.pick("0.5", "-1.5")), w, v if self.chance(0.3) else ramp(w, "2.5"), n, size, a,
+            self.pick("0.75", "0.75", "2", "1/4"),
+            j, j, j, self.rng.choice([1, 3, 12]), i, i, i, n, stores,
+            i, i, up, up, w, i, v, i, i, n, up)
 
     def callcc(self, env, d):
         k = self.fresh("k")
@@ -267,6 +301,8 @@ def outputs(forms, configs, timeout, tmpdir, env):
             path = Path(tmpdir) / ("p-" + name + suffix)
             path.write_text(program_text(header, forms), encoding="utf-8")
             paths[header] = path
+        if name == "chez-kept":
+            run([*command, paths[header]], timeout, dict(env, **extra))
         results[name] = run([*command, paths[header]], timeout, dict(env, **extra))
     return results
 
@@ -313,7 +349,8 @@ def main():
             oracle_names.append(name)
         elif name in CONFIGS:
             args, extra = CONFIGS[name]
-            configs[name] = ([QS, *args], extra, R7RS_HEADER)
+            header = ORACLES["chez"][2] if "--chez" in args else R7RS_HEADER
+            configs[name] = ([QS, *args], extra, header)
         else:
             ap.error(f"unknown configuration {name!r}")
     if configs and not os.access(QS, os.X_OK):

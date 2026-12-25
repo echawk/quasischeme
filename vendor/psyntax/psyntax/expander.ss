@@ -89,6 +89,13 @@
   ;;; fine.
   (define (gen-global x) (gen-lexical x))
 
+  ;;; QUASISCHEME: the location of SYM, defined at LIB's top level: named
+  ;;; for LIB, SYM and how many times it was bound anew there, so that a
+  ;;; file loaded again, in another process, refers to the same names,
+  ;;; and its compiled code can be kept (src/code-cache.lisp).
+  (define (gen-top-global sym lib)
+    (gensym sym (library-name lib)))
+
   ;;; every identifier in the program would have a label associated
   ;;; with it in its substitution.  gen-label generates such labels.
   ;;; the labels have to have read/write eq? invariance to support 
@@ -3282,7 +3289,7 @@
       (unless lib (stx-error ctxt "cannot modify imported binding"))
       (let* ((sym (id->sym id))
              (label (gen-label sym))
-             (loc (gen-global sym)))
+             (loc (gen-top-global sym lib)))
         (extend-library-subst! lib sym label)
         (extend-library-env! lib label (cons 'global (cons lib loc)))
         loc)))
@@ -4265,24 +4272,20 @@
       ((interaction-library) =>
        (lambda (lib)
          (cond
-           ((assq sym (library-subst lib)) => cdr)
+           ((library-label lib sym))
            (else
-            (let ((subst 
-                   (if (library-exists? (interaction-source-name))
-                       (library-subst (find-library-by-name (interaction-source-name)))
-                       '())))
               (cond
-                ((assq sym subst) =>
-                 (lambda (sym/lab)
-                   (let ((label (cdr sym/lab)))
+                ((and (library-exists? (interaction-source-name))
+                      (library-label (find-library-by-name (interaction-source-name)) sym)) =>
+                 (lambda (label)
                      (extend-library-subst! lib sym label)
-                     label)))
+                     label))
                 (else
                  (let ((label (gen-label sym)))
                    (extend-library-subst! lib sym label)
                    (extend-library-env! lib label
-                     (cons 'global (cons lib (gen-global sym))))
-                   label))))))))
+                     (cons 'global (cons lib (gen-top-global sym lib))))
+                   label)))))))
       (else #f)))
 
 ;;; QUASISCHEME: for the REPL (src/repl/), without adding to the

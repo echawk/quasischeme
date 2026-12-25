@@ -23,7 +23,6 @@
 
 
 (defun scheme-equal (a b) (qs:scheme-equal-p a b))
-(defun scheme-eqv (a b) (or (eql a b) (and (numberp a) (numberp b) (= a b) (eq (type-of a) (type-of b)))))
 
 ;;; ------------------------------------------------------------------
 ;;; Lists
@@ -37,23 +36,23 @@
 	     (setq alist (cdr alist)))
 	finally (return qs:false)))
 (defguile "sloppy-assq" (key alist) (sloppy-ass #'eq key alist))
-(defguile "sloppy-assv" (key alist) (sloppy-ass #'scheme-eqv key alist))
+(defguile "sloppy-assv" (key alist) (sloppy-ass #'qs:scheme-eqv-p key alist))
 (defguile "sloppy-assoc" (key alist) (sloppy-ass #'scheme-equal key alist))
 
 (defguile "delq" (x list) (remove x list :test #'eq))
-(defguile "delv" (x list) (remove x list :test #'scheme-eqv))
+(defguile "delv" (x list) (remove x list :test #'qs:scheme-eqv-p))
 (defguile "delete" (x list &optional (eq qs:false))
   (if (truthy eq)
       (remove-if (lambda (y) (truthy (funcall eq x y))) list)
       (remove x list :test #'scheme-equal)))
 (defguile "delq!" (x list) (delete x list :test #'eq))
-(defguile "delv!" (x list) (delete x list :test #'scheme-eqv))
+(defguile "delv!" (x list) (delete x list :test #'qs:scheme-eqv-p))
 (defguile "delete!" (x list &optional (eq qs:false))
   (if (truthy eq)
       (delete-if (lambda (y) (truthy (funcall eq x y))) list)
       (delete x list :test #'scheme-equal)))
 (defguile "delq1!" (x list) (delete x list :test #'eq :count 1))
-(defguile "delv1!" (x list) (delete x list :test #'scheme-eqv :count 1))
+(defguile "delv1!" (x list) (delete x list :test #'qs:scheme-eqv-p :count 1))
 (defguile "delete1!" (x list) (delete x list :test #'scheme-equal :count 1))
 (defguile "list-head" (list k) (subseq list 0 k))
 (defguile "list-copy" (list) (copy-list list))
@@ -289,6 +288,8 @@ past the range of doubles."
 	(t (host-call "log" z))))
 
 (defguile "log" (z) (guile-log "log" z))
+;; inexact of an exact 0 too, unlike sin's and the host's
+(defguile "exp" (z) (if (exact-zero-p z) 1d0 (host-call "exp" z)))
 (defguile "log10" (z)
   (let ((l (guile-log "log10" z)))
     (if (or (nan-p l) (and (floatp l) (sb-ext:float-infinity-p l)))
@@ -1131,7 +1132,7 @@ bytevector mutators read-only bytevectors."
 (defun all-adjacent (test args)
   (loop for tail on args while (cdr tail) always (funcall test (car tail) (cadr tail))))
 (defguile "eq?" (&rest args) (bool (all-adjacent #'eq args)))
-(defguile "eqv?" (&rest args) (bool (all-adjacent #'eql args)))
+(defguile "eqv?" (&rest args) (bool (all-adjacent #'qs:scheme-eqv-p args)))
 (defguile "equal?" (&rest args) (bool (all-adjacent #'qs:scheme-equal-p args)))
 
 (defun nan-p (x) (and (floatp x) (sb-ext:float-nan-p x)))
@@ -1202,7 +1203,9 @@ less than 0.0."
 		 ((and (not first) (eq slow fast)) (return nil)))))
 
 (defun check-proper-list (who pos x)
-  (unless (proper-list-p x) (wrong-type who pos x)))
+  "X, a proper list: another is an error of WHO's argument POS."
+  (unless (proper-list-p x) (wrong-type who pos x))
+  x)
 
 (defguile "append!" (&rest lists)
   (let ((lists (remove '() lists :end (max 0 (1- (length lists))))))
@@ -1453,6 +1456,56 @@ warn that it overrode core bindings, which only differing variables do."
 	       ;; the exports were made already, holding the old variables
 	       (when (and interface (funcall (root-value "module-local-variable") interface name))
 		 (funcall (root-value "module-add!") interface name root))))))
+
+;;; (srfi srfi-1)'s C half in Guile 3.0.9 and before; later ones have it in
+;;; Scheme.  A predicate is called from Lisp here, as it was from C.
+
+(defextension "scm_init_srfi_1"
+  (macrolet ((definitions (&rest specs)
+	       `(list ,@(loop for (name lambda-list . body) in specs
+			      collect `(cons ,name (lambda ,lambda-list (block nil ,@body)))))))
+    (labels ((remove-if* (pred list)
+	       (remove-if (lambda (x) (truthy (funcall (the function pred) x))) list))
+	     (without-duplicates (list same)
+	       (let ((kept '()))
+		 (dolist (x list (nreverse kept))
+		   (unless (if same
+			       (some (lambda (y) (truthy (funcall (the function same) y x))) (reverse kept))
+			       (member x kept :test #'qs:scheme-equal-p))
+		     (push x kept))))))
+      (definitions
+       ("length+" (list)
+	(handler-case (or (list-length list) qs:false)
+	  (type-error () (wrong-type "length+" 1 list))))
+       ("concatenate" (lists) (apply #'append (check-proper-list "concatenate" 1 lists)))
+       ("concatenate!" (lists) (apply #'nconc (check-proper-list "concatenate!" 1 lists)))
+       ("append-reverse" (list tail)
+	(loop while (consp list) do (push (pop list) tail))
+	(unless (null list) (wrong-type "append-reverse" 1 list))
+	tail)
+       ("append-reverse!" (list tail)
+	(loop while (consp list) do (rotatef (cdr list) tail list))
+	(unless (null list) (wrong-type "append-reverse!" 1 list))
+	tail)
+       ("count" (pred list &rest more)
+	(let ((lists (cons list more)))
+	  (loop for l in lists for i from 2 unless (listp l) do (wrong-type "count" i l))
+	  (loop while (every #'consp lists)
+		count (truthy (apply (the function pred) (mapcar #'car lists)))
+		do (setq lists (mapcar #'cdr lists)))))
+       ("partition!" (pred list)
+	(loop for x in (check-proper-list "partition!" 2 list)
+	      if (truthy (funcall (the function pred) x)) collect x into in else collect x into out
+	      finally (return (values in out))))
+       ("remove!" (pred list) (remove-if* pred (check-proper-list "remove!" 2 list)))
+       ("delete-duplicates" (list &optional same)
+	(without-duplicates (check-proper-list "delete-duplicates" 1 list) same))
+       ("delete-duplicates!" (list &optional same)
+	(without-duplicates (check-proper-list "delete-duplicates!" 1 list) same))
+       ("lset-difference!" (same list &rest lists)
+	(remove-if (lambda (x)
+		     (some (lambda (l) (some (lambda (y) (truthy (funcall (the function same) x y))) l)) lists))
+		   (check-proper-list "lset-difference!" 2 list)))))))
 
 (defvar *extension-primitives* (make-hash-table :test 'equal)
   "Procedures of Guile's C extensions that aren't in the root module:

@@ -94,8 +94,8 @@
   (LET ((LEN (LENGTH (THE-WHO SIMPLE-STRING "string-length" NAME))))
     (PROG (.I.0)
       (SETQ .I.0 0)
-      (GO |.loop.449|)
-      |.loop.449|
+      (GO |.loop.450|)
+      |.loop.450|
       (LET ((I .I.0))
         (IF (SCHEME= I LEN)
             (RETURN (SCHEME-WRITE-CHAR #\| PORT))
@@ -113,7 +113,7 @@
                           (SCHEME-WRITE-CHAR #\; PORT))
                         (SCHEME-WRITE-CHAR C PORT))))
               (SETQ .I.0 (SCHEME+ I 1))
-              (GO |.loop.449|)))))))
+              (GO |.loop.450|)))))))
 (SET-VALUE-FROM-FUNCTION 'WRITE-BARRED-SYMBOL 'SCHEME::WRITE-BARRED-SYMBOL)
 (DEFUN WRITE-BOOLEAN (MUMBLE PORT)
   (SCHEME-WRITE-CHAR #\# PORT)
@@ -138,8 +138,8 @@
   (LET ((LEN (LENGTH (THE-WHO SIMPLE-STRING "string-length" OBJ))))
     (PROG (.I.0)
       (SETQ .I.0 0)
-      (GO |.loop.461|)
-      |.loop.461|
+      (GO |.loop.462|)
+      |.loop.462|
       (LET ((I .I.0))
         (IF (SCHEME= I LEN)
             (RETURN (SCHEME-WRITE-CHAR #\" PORT))
@@ -153,7 +153,7 @@
                         (WRITE-STRING (CHEZ-STRING-ESCAPE C) PORT)
                         (SCHEME-WRITE-CHAR C PORT))))
               (SETQ .I.0 (SCHEME+ I 1))
-              (GO |.loop.461|)))))))
+              (GO |.loop.462|)))))))
 (SET-VALUE-FROM-FUNCTION 'WRITE-STRING-LITERAL 'SCHEME::WRITE-STRING-LITERAL)
 (DEFUN CHEZ-STRING-ESCAPE (C)
   (LET ((N (CHAR-CODE C)))
@@ -317,8 +317,8 @@
                    PORT)
                   (PROG (.I.0)
                     (SETQ .I.0 1)
-                    (GO |.loop.501|)
-                    |.loop.501|
+                    (GO |.loop.502|)
+                    |.loop.502|
                     (LET ((I .I.0))
                       (OR (SCHEME>= I LEN)
                           (PROGN
@@ -326,7 +326,7 @@
                              (CHAR-DOWNCASE (CHECKED-SCHAR "string-ref" S I))
                              PORT)
                             (SETQ .I.0 (SCHEME+ I 1))
-                            (GO |.loop.501|))))))
+                            (GO |.loop.502|))))))
                 (DISPLAY NAME PORT)))))
       (DISPLAY NAME PORT)))
 (SET-VALUE-FROM-FUNCTION 'DISPLAY-TYPE-NAME 'SCHEME::DISPLAY-TYPE-NAME)

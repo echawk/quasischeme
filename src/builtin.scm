@@ -49,7 +49,7 @@
       (assq
        (subst (obj list)
 	 (qs:true? (qs-lisp:assoc obj list :test (qs-lisp:function qs-lisp:eq)))))
-      (assv                           (pred qs-lisp:assoc 2))
+      (assv                           (pred qs:scheme-assv 2))
       (atan                           (fun qs:scheme-atan))
       (boolean?			      (pred qs:booleanp 1))
       (caaaar                          (subst (x) (qs-lisp:car (qs:the-who qs-lisp:cons "caaaar" (qs-lisp:car (qs:the-who qs-lisp:cons "caaaar" (qs-lisp:car (qs:the-who qs-lisp:cons "caaaar" (qs-lisp:car (qs:the-who qs-lisp:cons "caaaar" x))))))))))
@@ -134,7 +134,7 @@
 	 (qs:true? (qs-lisp:eq obj qs:eof-object))))
       (eq?                            (pred qs-lisp:eq 2))
       (equal?			      (pred qs:scheme-equal-p 2))
-      (eqv?                           (pred qs-lisp:eql 2))
+      (eqv?                           (pred qs:scheme-eqv-p 2))
       (even?                          (pred qs:scheme-evenp 1))
       (exact?                         (pred qs:exact-p 1))
       (exact->inexact                 (fun qs:inexact))
@@ -174,7 +174,7 @@
       (memq
        (subst (obj list)
 	 (qs:true? (qs-lisp:member obj list :test (qs-lisp:function qs-lisp:eq)))))
-      (memv                           (pred qs-lisp:member 2))
+      (memv                           (pred qs:scheme-memv 2))
       (min                            (fun qs:scheme-min))
       (modulo                         (fun qs:scheme-modulo))
       (negative?                      (pred qs-lisp:minusp 1))

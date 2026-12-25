@@ -766,7 +766,7 @@
      "memory_mb": 479,
      "total": 11913.2
     },
-    "error": "ontract\n  promised: answer?\n  produced: #<procedure>\n  in: the range of\n      (-> answer?)\n  contract from: \n      /home/claude/quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n  blaming: /home/claude/quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n   (assuming the contract is correct)\n  at: /home/claude/quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt:432:2\n/home/claude/rw/work/racklog/tests/holland.rkt:46:1: test failure in (%which () (%country (quote amsterdam)))\n  expected: #f\n       got: #<procedure>\n1 test passed",
+    "error": "ontract\n  promised: answer?\n  produced: #<procedure>\n  in: the range of\n      (-> answer?)\n  contract from: \n      /quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n  blaming: /quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n   (assuming the contract is correct)\n  at: /quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt:432:2\n/rw/work/racklog/tests/holland.rkt:46:1: test failure in (%which () (%country (quote amsterdam)))\n  expected: #f\n       got: #<procedure>\n1 test passed",
     "first": {
      "load": 14911.2,
      "memory_mb": 775,

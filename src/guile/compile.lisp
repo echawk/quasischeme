@@ -285,6 +285,7 @@ references to these."
     ("memq" 2 2) ("memv" 2 2) ("length" 1 1) ("append" 2 nil) ("list" 0 nil)
     ("quotient" 2 2) ("remainder" 2 2) ("modulo" 2 2)
     ("/" 2 2) ("exact->inexact" 1 1) ("sqrt" 1 1) ("abs" 1 1) ("1+" 1 1) ("1-" 1 1)
+    ("sin" 1 1) ("cos" 1 1) ("tan" 1 1) ("atan" 1 1)
     ("positive?" 1 1) ("negative?" 1 1)
     ;; the host's, which the continuation transformation sees: an escape
     ;; (call/cc (lambda (k) ...)) of a K only called isn't a capture
@@ -306,33 +307,41 @@ resolving it mustn't load one (or NIL)."
 (defvar *resolve-primitives* t
   "Whether calls of the root module's primitives compile to primcalls.")
 
+(defun root-primitive-name (name)
+  "The name (a string) the root module has for what NAME, a variable's name,
+is likely to be: R7RS's libraries export exact->inexact as inexact."
+  (and (qs:scheme-symbol-p name)
+       (let ((string (qs:scheme-symbol-name name)))
+	 (if (string= string "inexact") "exact->inexact" string))))
+
 (defun resolved-primitive (f args)
   "The name (a symbol) of the root primitive that the call (F . ARGS)
 calls, if F is a reference to the root module's variable of a primitive in
 *RESOLVABLE-PRIMITIVES* and ARGS fit it; else NIL."
   (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)))
     (let* ((name (node-field f 2))
-	   (entry (and (qs:scheme-symbol-p name)
-		       (assoc (qs:scheme-symbol-name name) *resolvable-primitives* :test #'string=))))
+	   (root-name (root-primitive-name name))
+	   (entry (and root-name (assoc root-name *resolvable-primitives* :test #'string=))))
       (when entry
 	(let ((n (length args)))
 	  (when (and (>= n (second entry)) (or (null (third entry)) (<= n (third entry)))
 		     (not (goops-generic-primitive-p (car entry))))
 	    ;; (@@ (guile) memv), say, from a macro of boot-9's (case): Guile's
 	    ;; pass resolves a module reference too
-	    (let ((root (obarray-variable name))
+	    (let ((root (obarray-variable (ssym root-name)))
 		  (module (if (eq (node-type f) :module-ref)
 			      (existing-module (node-field f 1) (truthy (node-field f 3)))
 			      (node-module f))))
 	      (and root (not (eq module :root)) (module-p* module)
 		   (eq root (module-variable* module name))
-		   name))))))))
+		   (ssym root-name)))))))))
 
 (defparameter *inline-root-ops*
   '(("+" 2 t) ("*" 2 t) ("-" 2) ("<" 2) (">" 2) ("<=" 2) (">=" 2) ("=" 2)
     ("quotient" 2) ("remainder" 2) ("modulo" 2) ("equal?" 2)
     ("1+" 1) ("1-" 1) ("zero?" 1) ("positive?" 1) ("negative?" 1) ("odd?" 1) ("even?" 1)
-    ("/" 2) ("sqrt" 1) ("abs" 1) ("exact->inexact" 1))
+    ("/" 2) ("sqrt" 1) ("abs" 1) ("exact->inexact" 1)
+    ("sin" 1) ("cos" 1) ("tan" 1) ("atan" 1) ("exp" 1))
   "Root procedures, with their arguments' number (and T if more fold to the
 left), whose common case is done in line and whose others call the root
 variable's value: those of *RESOLVABLE-PRIMITIVES* once GOOPS is loaded,
@@ -346,10 +355,10 @@ number.")
 calls, if F is a reference to the root module's variable of one; else NIL."
   (when (and *resolve-primitives* (member (node-type f) '(:toplevel-ref :module-ref)))
     (let* ((name (node-field f 2))
-	   (entry (and (qs:scheme-symbol-p name)
-		       (assoc (qs:scheme-symbol-name name) *inline-root-ops* :test #'string=))))
+	   (root-name (root-primitive-name name))
+	   (entry (and root-name (assoc root-name *inline-root-ops* :test #'string=))))
       (when (and entry (if (third entry) (>= (length args) 2) (= (length args) (second entry))))
-	(let ((root (obarray-variable name))
+	(let ((root (obarray-variable (ssym root-name)))
 	      (module (if (eq (node-type f) :module-ref)
 			  (existing-module (node-field f 1) (truthy (node-field f 3)))
 			  (node-module f))))
@@ -411,6 +420,8 @@ its read-only check)."
 					   (">=" . "%guile->=") ("=" . "%guile-=")
 					   ("/" . "%guile-/") ("exact->inexact" . "%guile-inexact")
 					   ("sqrt" . "%guile-sqrt") ("abs" . "%guile-abs")
+					   ("sin" . "%guile-sin") ("cos" . "%guile-cos")
+					   ("tan" . "%guile-tan") ("atan" . "%guile-atan")
 					   ("positive?" . "%guile-positive?") ("negative?" . "%guile-negative?")
 					   ("null?" . "%guile-null?") ("not" . "%guile-not")
 					   ("symbol?" . "%guile-symbol?")
@@ -1293,12 +1304,14 @@ is (%guile-set! 'site value) or defines the same variable
   (qsx::register-inert-primitives
    '("%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-sub2"
      "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-positive?" "%guile-negative?"
+     "%guile-sin" "%guile-cos" "%guile-tan" "%guile-atan"
      "%guile-null?" "%guile-not" "%guile-true" "%guile-symbol?"))
   ;; what they do is the standard ones', but for a wrong type's error
   (loop for (name standard) in '(("%guile-<" "<") ("%guile->" ">") ("%guile-<=" "<=") ("%guile->=" ">=")
 				 ("%guile-=" "=") ("%guile-sub2" "-") ("%guile-quotient" "quotient")
 				 ("%guile-remainder" "remainder") ("%guile-modulo" "modulo")
 				 ("%guile-/" "/") ("%guile-inexact" "exact->inexact") ("%guile-sqrt" "sqrt")
+				 ("%guile-sin" "sin") ("%guile-cos" "cos") ("%guile-tan" "tan") ("%guile-atan" "atan")
 				 ("%guile-abs" "abs") ("%guile-positive?" "positive?") ("%guile-negative?" "negative?")
 				 ("%guile-bv-length" "bytevector-length") ("%guile-bv-u8-ref" "bytevector-u8-ref")
 				 ("%guile-bv-u8-set!" "bytevector-u8-set!"))
@@ -1383,6 +1396,10 @@ is (%guile-set! 'site value) or defines the same variable
   (qsx:defhost "%guile-inexact" (x) (funcall (root-value "exact->inexact") x))
   (qsx:defhost "%guile-sqrt" (x) (funcall (root-value "sqrt") x))
   (qsx:defhost "%guile-abs" (x) (funcall (root-value "abs") x))
+  (qsx:defhost "%guile-sin" (x) (funcall (root-value "sin") x))
+  (qsx:defhost "%guile-cos" (x) (funcall (root-value "cos") x))
+  (qsx:defhost "%guile-tan" (x) (funcall (root-value "tan") x))
+  (qsx:defhost "%guile-atan" (x) (funcall (root-value "atan") x))
   (qsx:defhost "%guile-positive?" (x) (funcall (root-value "positive?") x))
   (qsx:defhost "%guile-negative?" (x) (funcall (root-value "negative?") x))
   (qsx:defhost "%guile-quotient" (n d) (funcall (root-value "quotient") n d))
@@ -1455,7 +1472,7 @@ is (%guile-set! 'site value) or defines the same variable
    '("%guile-append2" "%guile-nil:memq" "%guile-nil:memv" "%guile-nil:assq" "%guile-nil:assv"
      "%guile-nil:length" "%guile-nil:list?" "%guile-nil:reverse" "%guile-nil:last-pair"
      "%guile-nil:append"
-     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-positive?" "%guile-negative?" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
+     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-sin" "%guile-cos" "%guile-tan" "%guile-atan" "%guile-positive?" "%guile-negative?" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
      "%guile-bv-length" "%guile-bv-u8-ref" "%guile-bv-u8-set!"
      "%guile-quotient" "%guile-remainder" "%guile-modulo"
      "%guile-with-meta" "%guile-inline"
@@ -1540,6 +1557,8 @@ is (%guile-set! 'site value) or defines the same variable
     ;; not of a subnormal, whose root the host gets wrong (primitives.lisp)
     ("%guile-sqrt" (x)
      (if (and (typep x 'double-float) (>= x least-positive-normalized-double-float)) (sqrt x) :call))
+    ,@(loop for (name op) in '(("sin" sin) ("cos" cos) ("tan" tan) ("atan" atan))
+	    collect `(,(format nil "%guile-~A" name) (x) (if (typep x 'double-float) (,op x) :call)))
     ("%guile-abs" (x)
      (cond ((typep x 'double-float) (abs x)) ((typep x 'fixnum) (abs x)) (t :call)))
     ,@(loop for (name test) in '(("positive?" plusp) ("negative?" minusp))
@@ -1589,6 +1608,8 @@ is (%guile-set! 'site value) or defines the same variable
      (if (and (typep x 'double-float) (>= x least-positive-normalized-double-float)) (sqrt x) :call))
     ("%guile-root:abs" (s x)
      (cond ((typep x 'double-float) (abs x)) ((typep x 'fixnum) (abs x)) (t :call)))
+    ,@(loop for (name op) in '(("sin" sin) ("cos" cos) ("tan" tan) ("atan" atan) ("exp" exp))
+	    collect `(,(format nil "%guile-root:~A" name) (s x) (if (typep x 'double-float) (,op x) :call)))
     ("%guile-root:exact->inexact" (s x)
      (cond ((typep x 'double-float) x) ((typep x 'fixnum) (coerce x 'double-float)) (t :call)))
     ("%guile-root:equal?" (s x y)

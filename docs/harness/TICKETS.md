@@ -77,7 +77,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.40 | Loop-invariant motion | — | done | Tried by hand, left out: notes/QSM-0.47.md |
 | QSM-0.41 | Compare with Hawk | QSM-0.24 | done | |
 | QSM-0.42 | Flonum copies of procedures | QSM-0.30 | done | From QSM-0.41 |
-| QSM-0.43 | Vectors of flonums, unboxed | — | todo | From QSM-0.41; the design is written: docs/flonum-vectors.md |
+| QSM-0.43 | Vectors of flonums, unboxed | — | done | From QSM-0.41. src/cpunpack.lisp: loops work on unboxed copies; `fft` takes 0.23 s, from 0.62 |
 | QSM-0.44 | String operations | — | done | From QSM-0.41 |
 | QSM-0.45 | Port operations | — | done | From QSM-0.41 |
 | QSM-0.46 | Guile mode's arithmetic through the optimizer | QSM-0.42 | done | Its own `-` and comparisons hid the types |
@@ -177,18 +177,20 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.6 | R7RS-Large Foundations tracking | GATE-1, GATE-2, GATE-3 | todo | |
 | QSM-6.7 | Resumption code compiled when first resumed | | done | Found by QSM-6.5 |
 | QSM-6.8 | An evaluator for code that runs once | | done | Found by QSM-6.5 |
-| QSM-6.9 | Compiled code of files Chez programs `load` is kept | | in-progress | Found by QSM-6.5 |
+| QSM-6.9 | Compiled code of files Chez programs `load` is kept | | done | Found by QSM-6.5 |
 | QSM-6.10 | Racket's collections come compiled | Claude | in-progress | `utils/racket/compile.sh` compiles them ahead; not yet part of an installation |
 | QSM-6.11 | Typed Racket's checker faster | | todo | Found by QSM-6.5 |
-| QSM-6.12 | Every NaN `eqv?` to every other | | todo | Found by QSM-6.5 |
-| QSM-6.13 | A library's first compilation, cheaper | | todo | Found by QSM-6.9 |
-| QSM-6.14 | Guile's `compile-file`, natively | | todo | Found by QSM-6.5 |
-| QSM-6.15 | Chez: empty pattern tails, exact zeros, environments | | todo | Found by QSM-6.5 |
+| QSM-6.12 | Every NaN `eqv?` to every other | | done | Found by QSM-6.5 |
+| QSM-6.13 | A library's first compilation, cheaper | | done | Found by QSM-6.9 |
+| QSM-6.14 | Guile 3.0.9's srfi-1, and `simplex`'s slowdown | | done | Found by QSM-0.41 |
+| QSM-6.15 | Compiled code of whole programs is kept | | todo | Found by QSM-6.9: `quasischeme prog.scm` compiles the program at every run (`dynamic` 2.7 s) |
 | QSM-6.16 | Racket: marks and module prompts when a continuation is entered again | | todo | Found by QSM-6.5 |
 | QSM-6.17 | Racket: a failed check names its procedure | Claude | done | Found by QSM-6.5; an index out of range still names none |
 | QSM-6.18 | `case-lambda` without a rest list | | todo | Found by QSM-6.5 |
 | QSM-6.19 | Compiled Racket code loads faster | Claude | done | Found by QSM-6.5; a .zo kept no key for linklets that quote a gensym |
 | QSM-6.20 | Racket: big modules and keyword calls compiled as small ones | Claude | done | Found by QSM-6.5 |
+| QSM-6.21 | Guile's `compile-file`, natively | | todo | Found by QSM-6.5 |
+| QSM-6.22 | Chez: empty pattern tails, exact zeros, environments | | todo | Found by QSM-6.5 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)
