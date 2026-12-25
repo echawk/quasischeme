@@ -544,12 +544,25 @@ these are (DIR/share/guile/3.0/), which (ice-9 slib) and others look in."
 	 (prefix (if (and share (search "/share" share :from-end t))
 		     (subseq share 0 (search "/share" share :from-end t))
 		     "/usr/local"))
-	 (share (or share "/usr/local/share")))
+	 (share (or share "/usr/local/share"))
+	 ;; Debian's is lib/x86_64-linux-gnu, or the like
+	 (lib (or (loop for dir in (cons (format nil "~A/lib/" prefix)
+					 (ignore-errors
+					  (mapcar #'uiop:native-namestring
+						  (uiop:subdirectories (uiop:parse-native-namestring
+									(format nil "~A/lib/" prefix))))))
+			when (uiop:directory-exists-p (uiop:parse-native-namestring (format nil "~Aguile/3.0/" dir)))
+			  return (string-right-trim "/" dir))
+		  (format nil "~A/lib" prefix))))
     (loop for (k . v) in `(("prefix" . ,prefix) ("datadir" . ,share) ("pkgdatadir" . ,(format nil "~A/guile" share))
-			   ("libdir" . ,(format nil "~A/lib" prefix)) ("bindir" . ,(format nil "~A/bin" prefix))
+			   ("libdir" . ,lib) ("bindir" . ,(format nil "~A/bin" prefix))
+			   ;; guile-procedures.txt, the primitives' documentation
+			   ("pkglibdir" . ,(format nil "~A/guile" lib))
+			   ("ccachedir" . ,(format nil "~A/guile/3.0/ccache" lib))
 			   ("includedir" . ,(format nil "~A/include" prefix))
+			   ("pkgincludedir" . ,(format nil "~A/include/guile" prefix))
 			   ;; where (system foreign-library) looks for a library
-			   ("extensiondir" . ,(format nil "~A/lib/guile/3.0/extensions" prefix))
+			   ("extensiondir" . ,(format nil "~A/guile/3.0/extensions" lib))
 			   ("guileversion" . "3.0.11") ("effective-version" . "3.0"))
 	  collect (cons (ssym k) v))))
 
@@ -805,12 +818,35 @@ continuation captured in it)."
   (let ((*current-load-file* filename) (*guile-fold-case* nil) (*curly-infix* nil) (*bracket-lists* nil))
     (load-forms filename text position scanned line line-start nil value)))
 
+(defun regular-file-p (filename)
+  "False of a pipe, say (guile <(echo ...)): what it holds is there once."
+  (let ((stat (ignore-errors (sb-posix:stat (uiop:native-namestring filename)))))
+    (and stat (sb-posix:s-isreg (sb-posix:stat-mode stat)))))
+
+(defun latin-1-text (octets start end)
+  (map 'string #'code-char (subseq octets start end)))
+
+(defun file-text (filename)
+  "What FILENAME holds, in the encoding its coding: comment names, as Guile
+reads it, else UTF-8.  It's opened only once."
+  (let ((bytes (with-open-file (in filename :element-type '(unsigned-byte 8))
+		 (let* ((buffer (make-octets (max 4096 (1+ (file-length in)))))
+			(end 0))
+		   (loop (let ((n (read-sequence buffer in :start end)))
+			   (when (< n (length buffer)) (return (subseq buffer 0 n)))
+			   (setq end n buffer (replace (make-octets (* 2 n)) buffer))))))))
+    (sb-ext:octets-to-string
+     bytes :external-format
+     (let ((coding (scan-for-coding (latin-1-text bytes 0 (min 1024 (length bytes))))))
+       (or (and coding (external-format-of coding)) :utf-8)))))
+
 (defun primitive-load (filename)
   "Load FILENAME: from its compiled fasl if the cache has one (cache.lisp),
 otherwise form by form, each compiled into the cache as it runs."
   (when *trace-loads* (format *trace-output* "~&;; loading ~A~%" filename))
   (let* ((*interpret-eval* nil)		; compiled, even from an eval
 	 (fasl (and *cacheable-load* (guile-cache-p)
+		    (regular-file-p filename)
 		    ;; a reader of the program's own isn't in the key
 		    (not (functionp (fluid-value *current-reader*)))
 		    (cache-fasl filename *cacheable-load*)))
@@ -827,12 +863,7 @@ otherwise form by form, each compiled into the cache as it runs."
 	    (done nil))
 	(unwind-protect
 	     (progn
-	       ;; in the encoding its coding: comment names, as Guile reads it
-	       (with-open-file (in filename :external-format (let ((coding (file-coding filename)))
-								(or (and coding (external-format-of coding)) :utf-8)))
-		 (let ((text (let ((s (make-string (file-length in))))
-			       (subseq s 0 (read-sequence s in)))))
-		   (setq value (load-forms filename text 0 0 0 0 kept *unspecified*))))
+	       (setq value (load-forms filename (file-text filename) 0 0 0 0 kept *unspecified*))
 	       (setq done t))
 	  ;; the chunks: the file's fasl if it loaded, gone either way.  A
 	  ;; script that ends in (exit) never does, but is all there.
