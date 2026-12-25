@@ -395,8 +395,13 @@ syntax and not Racket's, which has no keywords like :HOST."
       (and (listp known) (list-length known) (every (lambda (safe) (and (listp safe) (safe-exports-p safe))) known)
 	   known))))
 
+(defvar *zo-new-keys* nil
+  "True once ZO-ENCODE has given a linklet a key that it hadn't: the one in
+memory isn't cached, the one read back is (sources.lisp).")
+
 (defun zo-encode (x)
   (cond ((compiled-linklet-p x)
+	 (unless (compiled-linklet-source-key x) (setq *zo-new-keys* t))
 	 ;; with its cache key, a digest of the linklet before this round
 	 ;; trip: what it was compiled under, so reading it finds that code
 	 (let* ((text (zo-text-bytes (zo-encode (zo-linklet-form (linklet-source-form x)))))
@@ -416,6 +421,10 @@ syntax and not Racket's, which has no keywords like :HOST."
 	((eq x *void*) (list (rsym "#%quasischeme-void")))
 	((eq x qs:eof-object) (list (rsym "#%quasischeme-eof")))
 	((rpath-p x) (list (rsym "#%quasischeme-path") (rpath-string x)))
+	;; a symbol of a Lisp package, which (cl PACKAGE)'s variables quote
+	((and (qs:scheme-symbol-p x) (symbol-package x) (not (keywordp x))
+	      (not (eq x (rsym (qs:scheme-symbol-name x)))))
+	 (list (rsym "#%quasischeme-lisp-symbol") (package-name (symbol-package x)) (symbol-name x)))
 	;; a mutable hash table or an extflonum a macro quoted (Racket's fasl
 	;; writes them too)
 	((rhash-p x)
@@ -478,6 +487,7 @@ bundle being decoded (*ZO-BYTES*)."
 		 ((string= head "#%quasischeme-void") *void*)
 		 ((string= head "#%quasischeme-eof") qs:eof-object)
 		 ((string= head "#%quasischeme-path") (make-rpath (second x)))
+		 ((string= head "#%quasischeme-lisp-symbol") (intern (third x) (second x)))
 		 ((string= head "#%quasischeme-fxvector")
 		  (make-fxvector* (coerce (cdr x) 'simple-vector)))
 		 ((string= head "#%quasischeme-flvector")

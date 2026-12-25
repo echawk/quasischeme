@@ -617,6 +617,24 @@ if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
 (write (list (same? '#s(p 5) '#s(p 6)) (same? '#s(p 5) '#s(p 5)) (same? '#&5 '#&6)))
 S
   check "racket: a prefab struct's fields" "(#f #t #f)" $PS --racket $tmp/prefab.rkt
+  # a module that quotes a name of its own (class, match) is compiled
+  # once: its code was kept at the second run only
+  cat > $tmp/fresh.rkt <<'S'
+#lang racket/base
+(require (for-syntax racket/base))
+(define-syntax (fresh stx) (with-syntax ([s (gensym)]) #'(quote s)))
+(define (f x) (eq? x (fresh)))
+(write (list (f 1) (eq? (fresh) (fresh))))
+S
+  check "racket: a name of its own" "(#f #f)" $PS --racket $tmp/fresh.rkt
+  find "${QUASISCHEME_LIBRARY_CACHE_DIRECTORY:-$HOME/.cache/quasischeme/libraries}/../racket" -name '*.fasl' | sort > $tmp/fresh.1
+  check "racket: and again" "(#f #f)" $PS --racket $tmp/fresh.rkt
+  find "${QUASISCHEME_LIBRARY_CACHE_DIRECTORY:-$HOME/.cache/quasischeme/libraries}/../racket" -name '*.fasl' | sort > $tmp/fresh.2
+  check "racket: compiled once" "same" sh -c "cmp -s $tmp/fresh.1 $tmp/fresh.2 && echo same"
+  # a Lisp variable, in a module read back from its .zo
+  echo '(module v racket/base (require (prefix-in cl: cl/common-lisp)) (set! cl:*print-base* 16) (display (cl:format #f "~a" 255)))' > $tmp/v.rkt
+  check "racket: a Lisp variable" "FF" $PS --racket $tmp/v.rkt
+  check "racket: a Lisp variable, compiled" "FF" $PS --racket $tmp/v.rkt
 fi
 
 echo "$((n-fail)) of $n CLI tests passed"
