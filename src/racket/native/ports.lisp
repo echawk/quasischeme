@@ -316,7 +316,7 @@ byte string), for some of the bytes the caller asked for: the count
 	      ((consp r) (return (cdr r)))
 	      (t (return r)))))))
 
-(defun custom-read (p dest dstart dend blocking)
+(defun custom-read-1 (p dest dstart dend blocking)
   "Read P's read procedure for the bytes of DEST[DSTART,DEND): see IP-READ-BYTES."
   (let ((c (rinport-custom p)))
     (loop
@@ -330,6 +330,13 @@ byte string), for some of the bytes the caller asked for: the count
 	      ((and (consp r) (eq (car r) :pipe)) (setf (custom-in-pipe c) (cdr r)))
 	      ((consp r) (return (cdr r)))
 	      (t (return r)))))))
+
+(defun custom-read (p dest dstart dend blocking)
+  "CUSTOM-READ-1, counting what it read, for file-position (a special counts as one)."
+  (let ((r (custom-read-1 p dest dstart dend blocking)))
+    (cond ((integerp r) (incf (rinport-base p) r))
+	  ((functionp r) (incf (rinport-base p))))
+    r))
 
 (defun custom-fill (p need blocking)
   "The fill procedure of a custom port without a peek procedure: ask its read procedure."

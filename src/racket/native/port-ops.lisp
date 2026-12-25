@@ -357,6 +357,7 @@ count, eof or a special); 0 for none yet."
 	       (cond ((eq r qs:false) qs:false)
 		     (t (let ((vec (if (typep r 'octets) r (make-array amt :element-type '(unsigned-byte 8)
 									 :initial-element (char-code #\x)))))
+			  (incf (rinport-base p) (length vec))
 			  (note-bytes p vec 0 (length vec))
 			  (ip-progress p)
 			  qs:true)))))

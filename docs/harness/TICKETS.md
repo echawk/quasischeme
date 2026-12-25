@@ -191,8 +191,9 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.19 | Compiled Racket code loads faster | Claude | done | Found by QSM-6.5; a .zo kept no key for linklets that quote a gensym |
 | QSM-6.20 | Racket: big modules and keyword calls compiled as small ones | Claude | done | Found by QSM-6.5 |
 | QSM-6.21 | Guile's `compile-file`, natively | | todo | Found by QSM-6.5 |
-| QSM-6.22 | Chez: empty pattern tails, exact zeros, environments | | todo | Found by QSM-6.5 |
+| QSM-6.22 | Chez: exact zeros, `copy-environment` | | todo | Found by QSM-6.5. Empty pattern tails, and seven more faults scmutils found, are fixed |
 | QSM-6.23 | Racket: marks and module prompts when a continuation is entered again | | todo | Found by QSM-6.5 |
+| QSM-6.24 | Chez: `pretty-print` breaks lines | | todo | Found by QSM-6.5 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)

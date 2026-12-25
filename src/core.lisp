@@ -453,7 +453,7 @@ NIL if it can't be one: reals become floats in a float vector."
     (unless type (scheme-error "unknown homogeneous vector type ~A" tag))
     (make-array (length list) :element-type type
 	        :initial-contents
-		(mapcar (lambda (x)
+		(mapcar (lambda (x &aux (x (if (annotation-p x) (annotation-stripped x) x)))
 			  (or (numeric-vector-element type x)
 			      (scheme-error "#~A(...): not a valid element: ~S" tag x)))
 			list))))

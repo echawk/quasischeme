@@ -4,13 +4,13 @@
 
 ;;; format, printf and fprintf are Chez's own (format.scm).
 
-;; errorf and friends format their message (a format condition, in
-;; Chez); error's message is taken as it is
+;; errorf and friends' message is a format string for the irritants (a
+;; format condition); error's message is taken as it is
 (define (raise-format-condition base who fmt args)
   (raise (apply condition base (make-format-condition)
                 (append (if who (list (make-who-condition who)) '())
-                        (list (make-message-condition (apply format #f fmt args))
-                              (make-irritants-condition '()))))))
+                        (list (make-message-condition fmt)
+                              (make-irritants-condition args))))))
 (define (errorf who fmt . args)
   (raise-format-condition (make-error) who fmt args))
 (define (assertion-violationf who fmt . args)
@@ -56,6 +56,12 @@
           (condition-text "Exception" (and (who-condition? c) (condition-who c)) (condition-message c) '())
           " "
           (format #f "~s" (syntax->datum (syntax-violation-form c)))))
+        ((and (format-condition? c) (message-condition? c) (irritants-condition? c))
+         (condition-text (if (warning? c) "Warning" "Exception")
+                         (and (who-condition? c) (condition-who c))
+                         (guard (x [#t (condition-message c)])
+                           (apply format #f (condition-message c) (condition-irritants c)))
+                         '()))
         ((message-condition? c)
          (condition-text (if (warning? c) "Warning" "Exception")
                          (and (who-condition? c) (condition-who c))

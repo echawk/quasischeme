@@ -1149,9 +1149,38 @@ took twice as long); its body of 53,000 conses took 80 MB more to compile
 with it, and 7% more time.")
 
 (defvar *force-constraint-propagation* nil
-  "True to compile with constraint propagation whatever the size: SBCL
-2.6.9 can fail without it (\"full call to DATA-VECTOR-REF\", a bug) on
-code it compiles with it, so a compile that fails is tried again so.")
+  "True to compile with constraint propagation whatever the size: a
+compile that fails without it is tried again so.")
+
+;;; SBCL's own switch, *CONSTRAINT-PROPAGATE*, has a fault: a transform
+;;; that waits for constraint propagation (DELAY-IR1-TRANSFORM), as those
+;;; of TYPEP on a structure and DATA-VECTOR-REF do, is tried again only
+;;; after it.  With the switch off they stay full calls, or stop the
+;;; compiler ("full call to SB-C::%INSTANCE-TYPEP").  So the switch stays
+;;; on, and the pass itself does nothing.
+#+sbcl
+(progn
+  (defvar *skip-constraints* nil "True while SBCL is to leave out constraint propagation.")
+  (sb-int:encapsulate 'sb-c::constraint-propagate 'skip-constraints
+		      (lambda (propagate component)
+			(unless *skip-constraints* (funcall propagate component))))
+  ;; A transform that branches on an array's type (SCHAR of a string that
+  ;; may hold base characters) leaves it to the pass to tell each branch's
+  ;; reference which type it has.  Without the pass that reference is a
+  ;; call of one of these, which SBCL takes for a fault of its own; let
+  ;; it be a call.
+  (sb-ext:without-package-locks
+    (loop for (name . definition) in
+	  `(("DATA-VECTOR-REF" . ,(lambda (v i) (row-major-aref v i)))
+	    ("DATA-VECTOR-SET" . ,(lambda (v i x) (setf (row-major-aref v i) x)))
+	    ("DATA-VECTOR-REF-WITH-OFFSET" . ,(lambda (v i offset) (row-major-aref v (+ i offset))))
+	    ("DATA-VECTOR-SET-WITH-OFFSET" . ,(lambda (v i offset x) (setf (row-major-aref v (+ i offset)) x))))
+	  for symbol = (find-symbol name "SB-KERNEL")
+	  for info = (and symbol (sb-int:info :function :info symbol))
+	  when info
+	    do (setf (sb-c::fun-info-attributes info)
+		     (logandc2 (sb-c::fun-info-attributes info) (sb-c::ir1-attributes sb-c::always-translatable)))
+	       (unless (fboundp symbol) (setf (fdefinition symbol) definition)))))
 
 ;;; SBCL promotes what's live at a collection, and collects older
 ;;; generations seldom: a session that compiles a lot (412 libraries, one
@@ -1177,7 +1206,7 @@ without SBCL's constraint propagation if that's past LIMIT (and not
 well known."
   #+sbcl (make-room-to-compile)
   #+sbcl (if (and (> size limit) (not *force-constraint-propagation*))
-	     (let ((sb-c::*constraint-propagate* nil)) (funcall thunk))
+	     (let ((*skip-constraints* t)) (funcall thunk))
 	     (funcall thunk))
   #-sbcl (progn size limit (funcall thunk)))
 

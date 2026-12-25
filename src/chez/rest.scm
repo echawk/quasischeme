@@ -185,9 +185,10 @@
 (define (ieee-environment) (environment '(rnrs) '(rnrs r5rs)))
 (define (define-top-level-syntax s v . env)
   (eval `(define-syntax ,s ,v) (interaction-environment)))
+;; Chez counts a variable too, and any name at the top level
 (define (top-level-syntax? s . env)
-  (and (memq s (environment-symbols (if (pair? env) (car env) (interaction-environment))))
-       (not (top-level-bound? s))))
+  (or (null? env) (top-level-environment? (car env))
+      (and (memq s (environment-symbols (car env))) #t)))
 (define (top-level-syntax s . env)
   (unless (top-level-syntax? s) (assertion-violation 'top-level-syntax "not defined as syntax" s))
   s)
@@ -224,7 +225,10 @@
 ;;; The REPL ("cafe") and transcripts
 
 (define waiter-prompt-string (make-parameter ">"))
-(define waiter-write (make-parameter (lambda (x) (unless (eq? x (void)) (pretty-print x)))))
+;; The REPL (src/repl/) prints by itself as long as this one is in force
+(define $waiter-write (lambda (x) (unless (eq? x (void)) (pretty-print x))))
+(define waiter-write (make-parameter $waiter-write))
+(%chez:repl-writer! (lambda () (let ([w (waiter-write)]) (and (not (eq? w $waiter-write)) w))))
 (define waiter-prompt-and-read
   (make-parameter (lambda (n)
                     (display (waiter-prompt-string) (console-output-port))

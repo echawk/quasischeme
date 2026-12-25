@@ -655,6 +655,43 @@ printf '(define f "%s/c[1]*.ss") (call-with-output-file f (lambda (p) (write (qu
 check "chez: files with any name" '(5 #t)#f' $PS --chez --script $tmp/names.ss
 cp $tmp/names.ss "$tmp/n[1]*?.ss"; cp $tmp/names.scm "$tmp/n[1]*?.scm"
 check "chez: a program with any name" '(5 #t)#f' $PS --chez --script "$tmp/n[1]*?.ss"
+cat > $tmp/tails.ss <<'EOF'
+(define-syntax tails
+  (lambda (x)
+    (syntax-case x ()
+      [(_ (a . r) (b c ... . d)) #`'#,(datum->syntax #'tails (list (null? #'r) (null? #'d) (null? #'(c ...))))])))
+(library (dup) (export a b a) (import (chezscheme)) (define a 1) (define b 2))
+(library (own) (export car) (import (except (chezscheme) car)) (define (car x) 'mine))
+(define (in . imports) (eval '(car '(1)) (apply environment imports)))
+(write (list (tails (1) (2)) (let () (import (dup)) (list a b)) (in '(rnrs) '(own)) (in '(own) '(rnrs))))
+EOF
+printf "(library (own) (export car) (import (except (chezscheme) car)) (define (car x) 'mine)) (import (rnrs) (own)) (write (car '(1))) (import (own) (rnrs)) (write (car '(1)))" > $tmp/order.ss
+check "chez: an import's first binding of a name" "1mine" $PS --chez --script $tmp/order.ss
+check "chez: empty tails, exports twice, environment's order" "((#t #t #t) (1 2) mine 1)" $PS --chez --script $tmp/tails.ss
+cat > $tmp/clauses.ss <<'EOF'
+(define a (case-lambda [(x) 1] [(x) 2] [(x y) 3] [(x . r) 4] [(x y z) 5] [(p q . r) 6] [r 7] [(n) 8]))
+(define b (case-lambda [(x) 1] [(x) 2]))
+(write (list (a) (a 1) (a 1 2) (a 1 2 3) (b 1) (guard (c (#t 'error)) (b)) (guard (c (#t 'error)) (b 1 2)) (procedure-arity-mask b)))
+EOF
+check "chez: case-lambda's clauses that nothing reaches" "(7 1 3 4 1 error error 2)" $PS --chez --script $tmp/clauses.ss
+cat > $tmp/bound.ss <<'EOF'
+(library (m) (export a mac) (import (chezscheme)) (define a 1) (define-syntax mac (syntax-rules () [(_ x) x])))
+(import (m))
+(define e (environment '(m)))
+(define (try p . args) (guard (c [#t (call-with-string-output-port (lambda (p) (display-condition c p)))]) (apply p args)))
+(write (list (map (lambda (s) (try top-level-bound? s e)) '(a mac nope)) (map (lambda (s) (try top-level-bound? s)) '(a mac nope))
+             (try top-level-value 'a e) (try top-level-value 'mac) (try top-level-value 'nope)))
+EOF
+check "chez: macros at top level aren't variables" '((#t #f #f) (#t #f #f) 1 "Exception in top-level-value: mac is not a variable" "Exception: variable nope is not bound")' $PS --chez --script $tmp/bound.ss
+cat > $tmp/inspect.ss <<'EOF'
+(define (f a b . c) a)
+(define code ((inspect/object f) 'code))
+(write (list (((inspect/object car) 'code) 'name) (cadr ((code 'source) 'value)) (((inspect/object '(1 . 2)) 'cdr) 'value) (vector #vfl(1.0))
+             (guard (c (#t (list (condition-message c) (condition-irritants c)))) (errorf 'x "~s!" 1))
+             (guard (c (#t (call-with-string-output-port (lambda (p) (display-condition c p))))) (errorf 'x "~s!" 1))))
+EOF
+check "chez: the inspector, errorf's condition" '("car" (x1 x2 . rest) 2 #(#vfl(1.0)) ("~s!" (1)) "Exception in x: 1!")' $PS --chez --script $tmp/inspect.ss
+check "chez: waiter-write" "<3>" sh -c 'echo "(waiter-write (lambda (x) (unless (eq? x (void)) (printf \"<~s>\" x)))) (+ 1 2)" | "$0" --chez -q | tr -d "\n"' $PS
 check "a program with any name" "#f(#t" sh -c '$1 "$2" "$3" | cut -c 1-5' sh $PS "$tmp/n[1]*?.scm" $tmp
 printf '(display 9)' > "$tmp/n[1]*?.g"
 [ $guile = no ] || check "guile: a program with any name" "9" $PS --guile "$tmp/n[1]*?.g"

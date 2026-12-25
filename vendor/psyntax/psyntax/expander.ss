@@ -28,7 +28,7 @@
           ;; QUASISCHEME
           scheme-report-environment
           interaction-library-name interaction-source-name
-          identifier-binding environment-symbols eval-hook
+          identifier-binding environment-symbols environment-lookup eval-hook
           interaction-symbols top-level-binding expand-top-level
           expansion-lock-hook expand-r6rs-top-level mixed-bodies syntax->annotation
           properties-of-library install-properties!)
@@ -2154,7 +2154,8 @@
     (lambda (e p)
       (define stx^
         (lambda (e m* s*)
-          (if (and (null? m*) (null? s*))
+          ;;; QUASISCHEME: a list's empty tail is (), as Chez's is.
+          (if (or (null? e) (and (null? m*) (null? s*)))
               e
               (mkstx e m* s*))))
       (define match-each
@@ -3426,13 +3427,19 @@
   
 ;;; QUASISCHEME: the bindings of import specs IMP* added to the
   ;;; interaction library, shadowing earlier ones.
+  ;;; Where two of the specs bind one name differently, the first's binding
+  ;;; is kept, as in Chez.
   (define (import-at-top-level imp*)
-    (let-values (((subst lib*) (parse-import-spec* imp*)))
-      (for-each
-        (lambda (x)
-          (extend-library-subst! (interaction-library) (car x) (cdr x)))
-        (reverse subst))
-      (for-each (lambda (lib) ((inv-collector) lib) ((vis-collector) lib)) lib*)))
+    (for-each
+      (lambda (imp)
+        (let-values (((subst lib*) (parse-import-spec* (list imp))))
+          (for-each
+            (lambda (x)
+              (extend-library-subst! (interaction-library) (car x) (cdr x)))
+            (reverse subst))
+          (for-each (lambda (lib) ((inv-collector) lib) ((vis-collector) lib))
+            (reverse lib*))))
+      (reverse imp*)))
 
   ;;; QUASISCHEME: Chez's top-level modules, by name: (name . library
   ;;; name), for (import name).
@@ -3505,10 +3512,25 @@
     (let f ((exp* exp*) (int* '()) (ext* '()))
       (cond
         ((null? exp*)
-         (let ((id* (map (lambda (x) (mkstx x top-mark* '())) ext*)))
-           (unless (valid-bound-ids? id*)
-             (error 'expander "invalid exports" (find-dups id*))))
-         (values int* ext*))
+         ;;; QUASISCHEME: an identifier exported twice, under one name, is
+         ;;; exported once, as in Chez.
+         (let g ((int* int*) (ext* ext*) (once? #f))
+           (let ((id* (map (lambda (x) (mkstx x top-mark* '())) ext*)))
+             (cond
+               ((valid-bound-ids? id*) (values int* ext*))
+               (once? (error 'expander "invalid exports" (find-dups id*)))
+               (else
+                (let h ((i* int*) (e* ext*) (int* '()) (ext* '()))
+                  (cond
+                    ((null? i*) (g (reverse int*) (reverse ext*) #t))
+                    ((let ((p (memq (car e*) (cdr e*))))
+                       (and p
+                            (eq? (car i*)
+                                 (list-ref i* (- (length e*) (length p))))))
+                     (h (cdr i*) (cdr e*) int* ext*))
+                    (else
+                     (h (cdr i*) (cdr e*) (cons (car i*) int*)
+                        (cons (car e*) ext*))))))))))
         (else
          (syntax-match (car exp*) ()
            ((rename (i* e*) ...)
@@ -3768,13 +3790,20 @@
   ;;; so, a name in a top rib maps to its label if and only if
   ;;; its set of marks is top-mark*.
   (define (make-top-rib subst)
+    ;;; QUASISCHEME: a subst's names are distinct, so the lists are made
+    ;;; at once; extend-rib! searched them for each of a few thousand.
     (let ((rib (make-empty-rib)))
-      (for-each
-        (lambda (x)
-          (let ((name (car x)) (label (cdr x)))
-            (extend-rib! rib (mkstx name top-mark* '()) label)))
-        subst)
-      rib))
+      (let f ((subst subst) (sym* '()) (mark** '()) (label* '()))
+        (if (null? subst)
+            (begin
+              (set-rib-sym*! rib sym*)
+              (set-rib-mark**! rib mark**)
+              (set-rib-label*! rib label*)
+              rib)
+            (f (cdr subst)
+               (cons (caar subst) sym*)
+               (cons top-mark* mark**)
+               (cons (cdar subst) label*))))))
 
   (define (make-collector)
     (let ((ls '()))
@@ -3936,7 +3965,10 @@
 
   ;;; An env record encapsulates a substitution and a set of
   ;;; libraries.
-  (define-record env (subst imp*)
+  ;;; QUASISCHEME: rib is the top rib made of subst, sealed, or #f
+  ;;; until something is expanded in the environment (expand-1); table maps
+  ;;; subst's names to their labels, or is #f until environment-lookup.
+  (define-record env (subst imp* rib table)
     (lambda (x p)
       (unless (env? x)
         (error 'record-type-printer "not an environment"))
@@ -3952,14 +3984,49 @@
       (unless (env? x)
         (assertion-violation 'environment-symbols "not an environment" x))
       (map car (env-subst x))))
+
+  ;;; QUASISCHEME: what NAME is in the environment x, without expanding it
+  ;;; (Chez's top-level-value and top-level-bound?, src/chez/top-level.scm):
+  ;;; #f, syntax, a library's variable as (value . its value), or eval, for
+  ;;; anything else, which eval knows.
+  (define (environment-lookup x name)
+    (unless (env-table x)
+      (let ((table (make-eq-hashtable)))
+        (for-each (lambda (a) (hashtable-set! table (car a) (cdr a))) (env-subst x))
+        (set-env-table! x table)))
+    (let* ((label (hashtable-ref (env-table x) name #f))
+           (b (and label (imported-label->binding label))))
+      (cond
+        ((not label) #f)
+        ((not b) 'eval)
+        ((eq? (car b) 'global)
+         (invoke-library (cadr b))
+         (cons 'value (symbol-value (cddr b))))
+        ((eq? (car b) 'core-prim) 'eval)
+        (else 'syntax))))
   
   ;;; This is R6RS's environment.  It parses the import specs 
   ;;; and constructs an env record that can be used later by 
   ;;; eval and/or expand.
   (define environment
     (lambda imp*
-      (let-values (((subst imp*) (parse-import-spec* imp*)))
-        (make-env subst imp*))))
+      ;;; QUASISCHEME: a name that two of the specs import is the later
+      ;;; one's, as in Chez (R6RS leaves it open).
+      (let f ((imp* imp*) (subst '()) (lib* '()))
+        (if (null? imp*)
+            (make-env subst lib* #f #f)
+            (let-values (((s l*) (parse-import-spec* (list (car imp*)))))
+              (if (null? subst)
+                  (f (cdr imp*) s l*)
+                  (let ((names (make-eq-hashtable)))
+                    (for-each (lambda (a) (hashtable-set! names (car a) #t)) s)
+                    (f (cdr imp*)
+                       (let g ((subst subst))
+                         (cond
+                           ((null? subst) s)
+                           ((hashtable-ref names (caar subst) #f) (g (cdr subst)))
+                           (else (cons (car subst) (g (cdr subst))))))
+                       (append l* lib*)))))))))
   
   ;;; R6RS's null-environment and scheme-report-environment are
   ;;; constructed simply using the corresponding libraries.
@@ -3984,8 +4051,11 @@
 
   (define expand-1
     (lambda (x env)
-      (let ((subst (env-subst env)))
-        (let ((rib (make-top-rib subst)))
+      (begin
+        (unless (env-rib env)
+          (set-env-rib! env (make-top-rib (env-subst env)))
+          (seal-rib! (env-rib env)))
+        (let ((rib (env-rib env)))
           (let ((x (mkstx x top-mark* (list rib)))
                 (rtc (make-collector))
                 (vtc (make-collector)))
@@ -3993,7 +4063,6 @@
                      (parameterize ((inv-collector rtc)
                                     (vis-collector vtc))
                         (chi-expr x '() '()))))
-                (seal-rib! rib)
                 (values x (rtc))))))))
 
   ;;; This is R6RS's eval.  It takes an expression and an environment,

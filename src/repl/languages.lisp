@@ -148,6 +148,7 @@ variable's (psyntax's location), or NIL if it isn't a variable."
   :read-forms (read-forms :chez t)
   :eval (lambda (form) (quasischeme-api::ensure-psyntax) (qs-r7rs::eval-at-chez-top-level form))
   :error-text #'qs-r7rs::chez-error-text
+  :writer (lambda () (quasischeme-r6rs::repl-writer))
   :load (lambda (path)
 	  (quasischeme-api::ensure-psyntax)
 	  (let ((qs:*chez-reader* t)) (qs-r7rs::load-file-at-chez-top-level path))))

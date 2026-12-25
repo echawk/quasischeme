@@ -666,11 +666,17 @@ here).
 | library invocation | lazy, when a variable is first referenced | when an expression that refers to it runs |
 | `print-precision`, `print-subnormal-precision` (`5e-324|1`) | honoured | accepted, not consulted |
 
+`inspect/object` answers what programs ask of it: an object's `type` and
+`value`, its parts, a procedure's `code`, `name` and `source`. The source
+is `(lambda (x1 x2 . rest) ...)`, the parameters it takes and no body, as
+the code itself isn't kept; and there are no free variables or
+continuations to look into. `pretty-print` writes one line (QSM-6.24).
+
 ## Not planned
 
 Of the 462 names still missing, most are Chez's internals: `$`-system
 procedures, compiler knobs (`cp0-*`, `enable-*`), boot files, fasl,
-profiling and cost centers, the inspector, the 56 port-buffer
+profiling and cost centers, the 56 port-buffer
 accessors, phantom bytevectors. The ones that matter
 to programs, in rough order:
 

@@ -90,16 +90,41 @@
                   (list n) (list (build-application ae
                                    (build-primref ae 'length)
                                    (list (build-lexical-reference ae g))))
-                  (let f ((vars* vars*) (exp* exp*))
+                  (let f ((vars* vars) (exp* exp*))
                     (if (null? vars*)
                         (build-error ae)
                         (build-conditional ae
                           (build-pred ae n (car vars*))
                           (build-apply ae g (car vars*) (car exp*))
                           (f (cdr vars*) (cdr exp*)))))))))
-        (if (= (length exp*) 1) 
-            (build-lambda ae (car vars*) (car exp*))
-            (expand-case-lambda ae vars* exp*)))))
+        ;;; QUASISCHEME: a clause that an earlier one leaves no call to
+        ;;; (as chez-mit's define* makes) is dropped; if one is left, the
+        ;;; procedure is a plain lambda.
+        (define (count vars)
+          (let f ((vars vars) (n 0))
+            (cond ((pair? vars) (f (cdr vars) (+ n 1)))
+                  ((null? vars) n)
+                  (else (- -1 n)))))	; n and a rest list
+        (define (reachable vars* exp* k)
+          (let f ((vars* vars*) (exp* exp*) (seen '()) (v* '()) (e* '()))
+            (if (null? vars*)
+                (k (reverse v*) (reverse e*))
+                (let ((n (count (car vars*))))
+                  (if (or (memv n seen)
+                          (let covered ((seen seen))
+                            (and (pair? seen)
+                                 (or (and (< (car seen) 0)
+                                          (<= (- -1 (car seen))
+                                              (if (< n 0) (- -1 n) n)))
+                                     (covered (cdr seen))))))
+                      (f (cdr vars*) (cdr exp*) seen v* e*)
+                      (f (cdr vars*) (cdr exp*) (cons n seen)
+                         (cons (car vars*) v*) (cons (car exp*) e*)))))))
+        (reachable vars* exp*
+          (lambda (vars* exp*)
+            (if (= (length exp*) 1)
+                (build-lambda ae (car vars*) (car exp*))
+                (expand-case-lambda ae vars* exp*)))))))
   (define build-let
     (lambda (ae lhs* rhs* body)
       (build-application ae (build-lambda ae lhs* body) rhs*)))

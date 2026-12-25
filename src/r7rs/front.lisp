@@ -46,7 +46,7 @@
     "r7rs:error" "r7rs:bytevector-copy!" "r7rs:load" "r7rs:translate-import-set"
     "r7rs:interaction-environment" "r7rs:eval-at-repl"
     "make-parameter" "make-list" "gensym" "open-input-string" "open-output-string" "get-output-string"
-    "psyntax:environment?" "psyntax:environment-symbols"
+    "psyntax:environment?" "psyntax:environment-symbols" "psyntax:environment-lookup"
     "r7rs:record-ref" "r7rs:record-set!" "r7rs:record?" "r7rs:make-record"
     "call-with-prompt" "abort-to-prompt")
   "Host globals (quasischeme host) exports besides R7RS procedure names.")

@@ -55,6 +55,7 @@
   (set-symbol-value! 'psyntax:environment environment)
   (set-symbol-value! 'psyntax:environment? environment?)
   (set-symbol-value! 'psyntax:environment-symbols environment-symbols)
+  (set-symbol-value! 'psyntax:environment-lookup environment-lookup)
   (set-symbol-value! 'psyntax:null-environment null-environment)
   (set-symbol-value! 'psyntax:syntax->datum syntax->datum)
   (set-symbol-value! 'psyntax:installed-libraries installed-libraries)

@@ -122,6 +122,18 @@ Each is marked `QUASISCHEME:` in the source.
   was (the name was bound to the host's), and `=>`, `else` and `...` are
   in both R5RS environments.
 * `(file-options ...)` is an enum set.
+* `case-lambda`'s clauses that no call can reach are dropped, and with one left
+  it is that `lambda` (builders.ss).
+* `eval`'s environment keeps the rib made of its names, and a rib of imported
+  names is made in one pass (scmutils simplifies by `eval`, with 5,000 names
+  in scope: a minute's work took twenty).
+* `environment`: where two import sets bind one name differently, the later
+  one's binding is kept, as in Chez Scheme (R6RS doesn't say).
+* An identifier exported twice under one name is exported once, as in Chez
+  Scheme (scmutils does so).
+* An empty tail or element matched by a pattern variable is `()`, not a
+  syntax object that holds it, so `(null? #'rest)` works, as in Chez
+  Scheme and Ikarus (R6RS leaves it open).
 * Three identifiers missing from the build script's table:
   `bytevector-ieee-single-set!`, `bytevector-ieee-double-set!`,
   `i/o-error-position`. (Found by comparing the table against the entries of

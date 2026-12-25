@@ -94,9 +94,19 @@
 				 (condition-accessor* rtd (funcall (prim "record-accessor") rtd k))))
     rtd))
 
-(defun prim (name)
-  (or (cdr (assoc name *primitives* :test #'string=))
+(defun prim-cell (name)
+  (or (assoc name *primitives* :test #'string=)
       (error "no primitive ~A" name)))
+
+(defun prim (name) (cdr (prim-cell name)))
+
+;; Each use looks its name up once: a Lisp error caught by a Scheme handler
+;; uses five, of some hundreds
+(define-compiler-macro prim (&whole form name)
+  (if (stringp name)
+      `(let ((cache (load-time-value (list nil))))
+	 (cdr (or (car cache) (setf (car cache) (prim-cell ,name)))))
+      form))
 
 (defun register-primitive (name value)
   (let ((cell (assoc name *primitives* :test #'string=)))

@@ -129,8 +129,26 @@
 
 ;;; Top-level values: what eval at the top level sees
 
+;; A library's variables in an environment are looked up, not evaluated:
+;; scmutils asks for each of 5,000 names, often
+(define ($top-level-lookup s env)
+  (if (or (null? env) (top-level-environment? (car env)))
+      'eval
+      (%psyntax:environment-lookup (car env) s)))
+
 (define (top-level-value s . env)
-  (eval s (if (pair? env) (car env) (interaction-environment))))
+  (let ([x ($top-level-lookup s env)])
+    (if (pair? x) (cdr x) (apply $eval-top-level-value s env))))
+(define ($eval-top-level-value s . env)
+  (guard (c [(apply $top-level-macro? s env)
+             (assertion-violationf 'top-level-value "~s is not a variable" s)])
+    (eval s (if (pair? env) (car env) (interaction-environment)))))
+;; Whether S is a macro's keyword there: alone, it is an expression that
+;; doesn't expand
+(define ($top-level-macro? s . env)
+  (guard (c [(message-condition? c) (string=? (condition-message c) "invalid syntax")] [#t #f])
+    (eval s (if (pair? env) (car env) (interaction-environment)))
+    #f))
 
 (define (set-top-level-value! s v . env)
   (%chez:set-top-level-value! s v))
@@ -139,9 +157,13 @@
   (%chez:define-top-level-value! s v))
 
 (define (top-level-bound? s . env)
-  (%chez:top-level-bound? s))
+  (if (or (null? env) (top-level-environment? (car env)))
+      (guard (c [#t #f]) (%chez:top-level-bound? s))
+      (let ([x ($top-level-lookup s env)])
+        (or (pair? x)
+            (and (eq? x 'eval) (guard (c [#t #f]) (eval s (car env)) #t))))))
 
-(define (top-level-mutable? s . env) (top-level-bound? s))
+(define (top-level-mutable? s . env) (apply top-level-bound? s env))
 
 ;;; Loading and compiling.  Compiling is what loading does here, so the
 ;;; compile- procedures load or do nothing; libraries are compiled when
@@ -797,7 +819,95 @@
 
 ;; Inspection and debugging: not here
 (define (inspect x) (if #f #f))
-(define (inspect/object x) (if #f #f))
+;;; What programs ask the inspector: an object's type and value, its
+;;; parts, a procedure's name and parameters.  A code object's source is a
+;;; lambda (or case-lambda) with the parameters the procedure takes, named
+;;; x1, x2, ..., and ... for its body: the source itself isn't kept.
+(define ($formals n rest?)
+  (let loop ([i n] [l (if rest? 'rest '())])
+    (if (= i 0) l (loop (- i 1) (cons (string->symbol (format "x~a" i)) l)))))
+(define ($code-source p)
+  (let* ([mask (procedure-arity-mask p)]
+         [clauses
+          (let loop ([mask mask] [n 0])
+            (cond [(= mask 0) '()]
+                  [(= mask -1) (list ($formals n #t))]
+                  [(odd? mask) (cons ($formals n #f) (loop (ash mask -1) (+ n 1)))]
+                  [else (loop (ash mask -1) (+ n 1))]))])
+    (if (and (pair? clauses) (null? (cdr clauses)))
+        `(lambda ,(car clauses) ...)
+        `(case-lambda ,@(map (lambda (c) (list c '...)) clauses)))))
+(define (inspect/object x)
+  (define (invalid type m) (assertion-violationf 'inspect-object "invalid message ~s to object type ~s" m type))
+  (define (object type ref)
+    (lambda (m . args)
+      (case m
+        [(type) type]
+        [(value) x]
+        [(print) (pretty-print x (car args))]
+        [(write) (write x (car args))]
+        [(size) (compute-size x)]
+        [else (ref m args)])))
+  (define (indexed type length ref)
+    (object type
+      (lambda (m args)
+        (case m
+          [(length) (length x)]
+          [(ref) (inspect/object (ref x (car args)))]
+          [else (invalid type m)]))))
+  (define (code)
+    (object 'code
+      (lambda (m args)
+        (case m
+          [(name) (%chez:sys-code-name x)]
+          [(source) (inspect/object ($code-source x))]
+          [(source-path) (values)]
+          [(source-object) #f]
+          [(free-count) 0]
+          [(arity-mask) (procedure-arity-mask x)]
+          [else (invalid 'code m)]))))
+  (cond
+    [(procedure? x)
+     (object 'procedure
+       (lambda (m args)
+         (case m
+           [(length) 0]
+           [(code) (code)]
+           [else (invalid 'procedure m)])))]
+    [(pair? x)
+     (object 'pair
+       (lambda (m args)
+         (case m
+           [(car) (inspect/object (car x))]
+           [(cdr) (inspect/object (cdr x))]
+           [(length)
+            (let loop ([l x] [slow x] [n 0])
+              (cond [(null? l) (list 'proper n)]
+                    [(not (pair? l)) (list 'improper n)]
+                    [(and (> n 0) (eq? l slow)) (list 'circular n)]
+                    [else (loop (cdr l) (if (odd? n) (cdr slow) slow) (+ n 1))]))]
+           [else (invalid 'pair m)])))]
+    [(symbol? x)
+     (object 'symbol
+       (lambda (m args)
+         (case m
+           [(name) (inspect/object (symbol->string x))]
+           [(top-level-value) (inspect/object (top-level-value x))]
+           [else (invalid 'symbol m)])))]
+    [(string? x) (indexed 'string string-length string-ref)]
+    [(vector? x) (indexed 'vector vector-length vector-ref)]
+    [(fxvector? x) (indexed 'fxvector fxvector-length fxvector-ref)]
+    [(bytevector? x) (indexed 'bytevector bytevector-length bytevector-u8-ref)]
+    [(box? x)
+     (object 'box (lambda (m args) (if (eq? m 'unbox) (inspect/object (unbox x)) (invalid 'box m))))]
+    [(port? x) (object 'port (lambda (m args) (invalid 'port m)))]
+    [(or (record? x) (record-type-descriptor? x) (hashtable? x))
+     (object 'record
+       (lambda (m args)
+         (case m
+           [(rtd) (inspect/object (record-rtd x))]
+           [else (invalid 'record m)])))]
+    [else (object 'simple (lambda (m args) (invalid 'simple m)))]))
 (define (debug) (if #f #f))
 (define (break . args) (if #f #f))
 (define procedure-arity-mask %chez:procedure-arity-mask)

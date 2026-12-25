@@ -2033,6 +2033,18 @@ reaches it goes to the invoker.")
   (let ((name (qs:procedure-display-name f)))
     (and (stringp name) name)))
 
+;;; waiter-write's procedure, for the REPL (src/repl/)
+
+(defvar *repl-writer* nil "A procedure returning the program's waiter-write, or #f if that's Chez's own.")
+
+(defprim "chez:repl-writer!" (procedure)
+  (setq *repl-writer* procedure)
+  qs:unspecific)
+
+(defun repl-writer ()
+  (let ((writer (and *repl-writer* (qsx::call-with-continuation-base *repl-writer*))))
+    (and (functionp writer) writer)))
+
 (defprim "chez:sys-code-name" (f)
   (or (and (functionp f) (procedure-name-string f)) qs:false))
 

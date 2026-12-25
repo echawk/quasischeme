@@ -17,6 +17,7 @@
   eval					; a function of one form, returning its values
   read-forms				; a function of a string, returning its forms
   (write #'default-write)		; a function of a value and a stream
+  writer				; a function of no arguments: a procedure the program set to show values, or NIL
   names					; a function of no arguments: the names bound at top level
   describe				; a function of a name (string) and a stream
   expand				; a function of a form, returning its expansion
@@ -99,9 +100,10 @@
 	(format (out) "~A~%" text))))
 
 (defun show-values (values)
-  (dolist (v values)
-    (unless (funcall (language-unspecified-p *language*) v)
-      (show-value v)))
+  (let ((writer (and (language-writer *language*) (funcall (language-writer *language*)))))
+    (dolist (v values)
+      (cond (writer (qsx::call-with-continuation-base (lambda () (funcall writer v))))
+	    ((not (funcall (language-unspecified-p *language*) v)) (show-value v)))))
   (finish-output (out)))
 
 (defun show-error (e)

@@ -567,7 +567,7 @@ would be in memory (EVAL-COMPILED-OR-INTERPRETED)."
 		       ;; with constraint propagation, whatever
 		       ;; CALL-WITH-SIZE-POLICY is loading this in: SBCL
 		       ;; can fail without it (src/psyntax.lisp)
-		       (let (#+sbcl (sb-c::*constraint-propagate* t))
+		       (let (#+sbcl (*skip-constraints* nil))
 			 (cond (size (call-with-size-policy size #'compile-it *eval-constraint-propagation-limit*))
 			       (*full-continuations* (call-with-full-policy #'compile-it))
 			       (t (compile-it))))
