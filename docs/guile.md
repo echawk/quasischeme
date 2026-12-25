@@ -579,11 +579,45 @@ and `suspendable-ports` (514 pass: a port's buffers are Guile's own
 
 ### Speed
 
-A program file given to `--guile` is read and evaluated form by form in
+A file's definitions are compiled together where they can be ("A file at
+once", below).  Otherwise a program file given to `--guile` is read and evaluated form by form in
 `(guile-user)`: psyntax (Guile's own) expands each form to Tree-IL, which
 compile.lisp turns to core Scheme and SBCL compiles to native code. Guile's
 evaluator, its compiler to bytecode and the VM are not involved; the VM runs
 only `.go` files that are loaded.
+
+#### A file at once
+
+Guile's compiler has a whole file before it, and its letrectify pass makes a
+declarative module's definitions (those made once and never assigned) one
+`letrec*`, so that they are inlined, and called directly. The native compiler
+does the same (src/guile/units.lisp, QSM-0.50): a file loaded from the load
+path, or the script given to `--guile`, is expanded whole, as `compile-file`
+expands it, and its definitions become the variables of one body, which the
+optimizer (docs/optimizations.md) goes over as it does an R7RS program. The
+module's variables are defined all the same.
+
+- A file that can't be expanded whole (a macro calls a procedure that the file
+  defines without `eval-when`), or of more than 60,000 conses of core code, is
+  loaded form by form, as before.
+- A script runs in `(guile-user)`, which isn't declarative: Guile reads the
+  variables there. Here a script's definitions are taken as fixed too, unless
+  its text has a name that could change them (`eval`, `load`, `module-set!`
+  and the like: `*REDEFINING-NAMES*`), or another file or the REPL follows it.
+  Two things differ from Guile then: a procedure used before its definition
+  works, as it does in a module, and a redefinition by a module that the
+  script uses goes unseen.
+- What another module's procedure does isn't assumed, but for one thing: that
+  a fixed procedure of a declarative module can't capture a continuation, so
+  that a call of it needs no frame. The code kept for a file checks, when it's
+  loaded again, that this still holds, and the file is compiled anew if not.
+- `QUASISCHEME_GUILE_UNITS=0` compiles form by form always.
+
+The stack's limit (`call-with-stack-overflow-handler`) is checked only by
+procedures whose calls of themselves take stack; a small one is compiled
+twice, and its calls of itself check nothing while no limit is set.
+
+#### Form by form
 
 What the native code costs, against `--r7rs` on the same program (the
 r7rs-benchmarks, `bench/run.sh quasischeme-guile`):
@@ -646,8 +680,8 @@ Guile's own passes, against what the native compiler does:
 | Guile pass | here |
 |---|---|
 | resolve-primitives | the same, by variable at compile time (above) |
-| peval | `memq`/`memv` of constant lists only; no inlining of procedures |
-| letrectify (declarative modules: a module's single, unassigned definitions are lexical within the compilation unit) | not done: each top-level form is compiled apart. A call of another procedure of a declarative module, already defined and unable to capture, needs no frame (`SAFE-SITE-P`) |
+| peval | cp0 (docs/optimizations.md), within a file at once; `memq`/`memv` of constant lists |
+| letrectify (declarative modules: a module's single, unassigned definitions are lexical within the compilation unit) | the same, and for a script's ("A file at once") |
 | fix-letrec, contification | psyntax's letrec of lambdas is a `LABELS`, which SBCL compiles as local functions and loops |
 | closure conversion, type inference, unboxing (CPS) | SBCL's |
 

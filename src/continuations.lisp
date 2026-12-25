@@ -3179,6 +3179,140 @@ W running M instead while one is in force.")
       (let ((*stack-limit* nil))
 	(error 'stack-limit-reached)))))
 
+;;; Which of them: a recursion that takes stack makes a call that isn't a
+;;; tail call in one of its procedures, which can reach that procedure
+;;; again.  A loop needs no check, nor a procedure that only calls others.
+
+(defvar *known-calls* nil
+  "While a top-level form is transformed, with *FRAMELESS-STACK-CHECKS*: a
+known procedure's variable -> what KNOWN-CALLS found.")
+
+(defun known-calls (body)
+  "The calls BODY makes, not those of the lambdas in it: a list of (callee
+. tail), CALLEE a known procedure's variable, or T for anything that
+might call any procedure."
+  (let ((calls '()))
+    (labels ((call (e tail)
+	       (let ((f (car e)))
+		 (cond ((and (symbolp f) *known-procedures* (gethash f *known-procedures*))
+			(push (cons f tail) calls))
+		       ;; a primitive or a procedure of another file that calls none
+		       ;; but what it's passed
+		       ((or (and (symbolp f) (not (scheme-symbol-p f))) (safe-operator-p f) (safe-location-p f)
+			    (and (primitive-name f) (not (member (primitive-name f) *calling-primitives* :test #'string=)))))
+		       (t (push (cons t tail) calls)))))
+	     (walk (e tail)
+	       (cond ((or (atom e) (quote-form-p e) (lambda-form-p e) (keyword-p (car e) "PRIMITIVE")))
+		     ((keyword-p (car e) "IF")
+		      (walk (cadr e) nil) (dolist (x (cddr e)) (walk x tail)))
+		     ((keyword-p (car e) "BEGIN")
+		      (loop for (x . more) on (cdr e) do (walk x (and tail (null more)))))
+		     ((or (keyword-p (car e) "SET!") (keyword-p (car e) "DEFINE")) (walk (caddr e) nil))
+		     ((keyword-p (car e) "LETREC")
+		      (dolist (b (cadr e)) (walk (cadr b) nil))
+		      (walk (caddr e) tail))
+		     ((lambda-form-p (car e))
+		      (dolist (x (cdr e)) (walk x nil))
+		      (walk (caddr (car e)) tail))
+		     (t (call e tail)
+			(walk (car e) nil)
+			(loop for x on (cdr e) while (consp x) do (walk (car x) nil))))))
+      (walk body t))
+    calls))
+
+(defun takes-stack-p (self body)
+  "Whether BODY, known procedure SELF's, makes a call that isn't a tail
+call and can reach SELF."
+  (let ((table (or *known-calls* (make-hash-table :test 'eq))) (seen (list self)))
+    (labels ((calls (v)
+	       (multiple-value-bind (found there) (gethash v table)
+		 (if there
+		     found
+		     (setf (gethash v table)
+			   (known-calls (let ((l (gethash v *known-procedures*))) (if l (caddr l) body)))))))
+	     (reaches (v)
+	       (cond ((or (eq v t) (eq v self)) t)
+		     ((member v seen :test #'eq) nil)
+		     (t (push v seen)
+			(loop for (callee) in (calls v) thereis (reaches callee))))))
+      (loop for (callee . tail) in (known-calls body)
+	      thereis (and (not tail) (reaches callee))))))
+
+;;; A small procedure that calls itself (fib) spends a good part of its
+;;; time on the check.  No limit can come into force while a procedure that
+;;; can't capture runs (a limit is set around a call of a procedure), so
+;;; that the one test at the call from outside does for all: the procedure
+;;; is made
+;;;
+;;;    (letrec ((P (lambda (n) (if <no limit> (F n) <checked: ... (P (- n 1)) ...>)))
+;;;             (F (lambda (n) ... (F (- n 1)) ...)))
+;;;      ...)
+
+(defparameter *unchecked-recursion-limit* 150
+  "The biggest procedure, in conses, compiled a second time without the
+check of the stack's limit.")
+
+(defun %as-boolean (x) (if x qs:true qs:false))
+(setf (get '%as-boolean 'truep-of) t)	; PUSH-TRUEP
+
+(defun copy-core (e renamed)
+  "E with fresh variables for those it binds; RENAMED: ((variable . new) ...)
+for others."
+  (let ((names (make-hash-table :test 'eq)))
+    (loop for (v . new) in renamed do (setf (gethash v names) new))
+    (labels ((bind (v) (setf (gethash v names) (fresh-named (or (get v :source-name) (symbol-name v)))))
+	     (formals (f) (cond ((null f) nil)
+				((symbolp f) (bind f))
+				(t (cons (bind (car f)) (formals (cdr f))))))
+	     (copy (e)
+	       (cond ((symbolp e) (values (gethash e names e)))
+		     ((atom e) e)
+		     ((or (quote-form-p e) (keyword-p (car e) "PRIMITIVE")) e)
+		     ((lambda-form-p e) (let ((f (formals (cadr e)))) (list* (car e) f (mapcar #'copy (cddr e)))))
+		     ((keyword-p (car e) "LETREC")
+		      (let ((new (mapcar (lambda (b) (bind (car b))) (cadr e))))
+			(list* (car e) (mapcar (lambda (n b) (list n (copy (cadr b)))) new (cadr e)) (mapcar #'copy (cddr e)))))
+		     (t (loop for x on e collect (copy (car x)) while (consp (cdr x)))))))
+      (copy e))))
+
+(defun add-unchecked-recursions (form)
+  "FORM with its small procedures that can't capture and take stack by
+calling themselves made two, as above.  Second value: whether any was."
+  (let ((changed nil))
+    (labels ((call-of (self e)
+	       ;; the calls E makes of SELF, its own but for those of lambdas in it
+	       (find self (known-calls e) :key #'car))
+	     (walk (e)
+	       (cond ((or (atom e) (quote-form-p e)) e)
+		     ((lambda-form-p e) (list* (car e) (cadr e) (walk-list (cddr e))))
+		     ((keyword-p (car e) "LETREC")
+		      (list* (car e)
+			     (loop for (v l) in (cadr e)
+				   for body = (and (lambda-form-p l) (listp (cadr l)) (null (cdr (last (cadr l)))) (caddr l))
+				   if (and body (gethash v *safe-procedures*) (gethash v *known-procedures*)
+					   (<= (tree-size body) *unchecked-recursion-limit*)
+					   (call-of v body) (takes-stack-p v body))
+				     append (let ((f (fresh-named (or (get v :source-name) (symbol-name v))))
+						  (l (list (car l) (cadr l) (walk body))))
+					      (setq changed t)
+					      (setf (gethash f *guarded-frameless*) t)
+					      (list (list v (list (car l) (cadr l)
+								  (multiple-value-bind (body name) (strip-procedure-name (caddr l))
+								    (let ((new `(,(sym "if") (%as-boolean (zerop **stack-limits**)) (,f ,@(cadr l)) ,body)))
+								      ;; the marker stays the body's first form
+								      (if name `(,(sym "begin") ,(cadr (caddr l)) ,new) new)))))
+						    (list f (copy-core l (list (cons v f))))))
+				   else collect (list v (walk l)))
+			     (walk-list (cddr e))))
+		     (t (walk-list e))))
+	     (walk-list (l)
+	       (if (consp l)
+		   (let ((a (walk (car l))) (d (walk-list (cdr l))))
+		     (if (and (eq a (car l)) (eq d (cdr l))) l (cons a d)))
+		   l)))
+      (let ((new (walk form)))
+	(values (if changed new form) changed)))))
+
 (defun transform-lambda-1 (e &optional self binder)
   (multiple-value-bind (body name) (strip-procedure-name (caddr e))
     (unless name
@@ -3193,7 +3327,8 @@ W running M instead while one is in force.")
 					    (let ((*m* (and *let-operator* *m*)) (*let-operator* nil))
 					      (simple body)))))
 				 ;; a named procedure's: recursion goes through one
-				 (if (and *frameless-stack-checks* self (not (gethash self *guarded-frameless*)))
+				 (if (and *frameless-stack-checks* self (not (gethash self *guarded-frameless*))
+					  (takes-stack-p self (caddr e)))
 				     `(,(sym "begin") (%check-stack-limit) ,body)
 				     body)))
 	  (build-machine formals body
@@ -3746,9 +3881,31 @@ a procedure, of 350,000 conses, code past arm64's branch reach."
 	(lift-chunks form (lexical-variables form))
 	form)))
 
+(defvar *direct-call-hook* nil
+  "NIL, or a function of a combination, once the procedures that can't
+capture are known: a primitive's call that does the same, or NIL (Guile
+mode's map of a procedure that can't).")
+
+(defun direct-calls (form)
+  "FORM with the calls *DIRECT-CALL-HOOK* has others for made those."
+  (labels ((walk (e)
+	     (cond ((or (atom e) (quote-form-p e)) e)
+		   ((lambda-form-p e) (list* (car e) (cadr e) (walk-list (cddr e))))
+		   ((keyword-p (car e) "LETREC")
+		    (list* (car e) (mapcar (lambda (b) (list (car b) (walk (cadr b)))) (cadr e)) (walk-list (cddr e))))
+		   (t (let ((e (walk-list e)))
+			(or (and (consp (car e)) (listp (cdr e)) (funcall *direct-call-hook* e)) e)))))
+	   (walk-list (l)
+	     (if (consp l)
+		 (let ((a (walk (car l))) (d (walk-list (cdr l))))
+		   (if (and (eq a (car l)) (eq d (cdr l))) l (cons a d)))
+		 l)))
+    (if *direct-call-hook* (walk form) form)))
+
 (defun cc-transform (form)
   "Top-level FORM for full continuations."
   (let* ((*chunk-markers* (make-hash-table :test 'eq))
+	 (*known-calls* (make-hash-table :test 'eq))
 	 (*safe-procedures* nil)
 	 (*known-procedures* nil)
 	 (*downward-parameters* nil)
@@ -3759,11 +3916,17 @@ a procedure, of 350,000 conses, code past arm64's branch reach."
 	 (original form)
 	 (form (clone-parametric-procedures (guard-top-level-self-calls (guard-self-calls form)))))
     (setq *safe-procedures* (find-safe-procedures form))
+    (when *frameless-stack-checks*
+      (multiple-value-bind (new changed) (add-unchecked-recursions form)
+	(when changed
+	  (clrhash *known-calls*)
+	  (setq form new *safe-procedures* nil *known-procedures* nil
+		*safe-procedures* (find-safe-procedures form)))))
     (multiple-value-setq (*downward-parameters* *downward-parameter-uses*) (find-downward-parameters))
     ;; the original's definitions: GUARD-SELF-CALLS made some others
     (setq *top-level-downward* (let ((*known-procedures* nil) (*downward-parameters* nil))
 				 (find-top-level-downward original)))
-    (setq form (note-downward-definitions form))
+    (setq form (direct-calls (note-downward-definitions form)))
     (find-safe-locations form)
     (cc-transform-1 (note-safe-definitions (mark-safe-lambdas form)))))
 
@@ -3907,10 +4070,17 @@ definitions are hoisted, as a bigger one's are, and it's many forms."
 (defun note-safe-definitions (form)
   "FORM with each top-level definition (by *DEFINITION-OPERATORS*) of a
 lambda that can't capture wrapped in %note-safe, which records the
-procedure in *SAFE-FUNCTIONS*."
+procedure in *SAFE-FUNCTIONS*; and so a definition as the value of a
+variable the form binds to one (Guile mode's units: src/guile/units.lisp)."
   (if (null *definition-operators*)
       form
-      (labels ((walk (e)
+      (labels ((safe-variable-p (x)
+		 (cond ((symbolp x) (and *safe-procedures* (gethash x *safe-procedures*)))
+		       ((and (consp x) (scheme-symbol-p (car x))
+			     (equal (qs:scheme-symbol-name (car x)) "%guile-with-meta"))
+			(safe-variable-p (cadr x)))))
+	       (walk-list (l) (if (consp l) (cons (walk (car l)) (walk-list (cdr l))) l))
+	       (walk (e)
 		 (cond ((atom e) e)
 		       ((quote-form-p e) e)
 		       ((lambda-form-p e) e)	; a definition inside isn't top-level
@@ -3918,11 +4088,17 @@ procedure in *SAFE-FUNCTIONS*."
 			     (member (qs:scheme-symbol-name (car e)) *definition-operators* :test #'string=)
 			     (= (length e) 4))
 			(let ((l (defined-lambda (fourth e))))
-			  (if (and l (not (may-capture-p (caddr l))))
+			  (if (if l (not (may-capture-p (caddr l))) (safe-variable-p (fourth e)))
 			      (list (first e) (second e) (third e) (list (sym "%note-safe") (fourth e)))
 			      e)))
 		       ((or (keyword-p (car e) "BEGIN") (keyword-p (car e) "IF"))
 			(cons (car e) (mapcar #'walk (cdr e))))
+		       ;; what a unit's body is made
+		       ((let-form-p e)
+			(cons (list* (car (car e)) (cadr (car e)) (mapcar #'walk (cddr (car e)))) (walk-list (cdr e))))
+		       ((keyword-p (car e) "LETREC")
+			(list* (car e) (cadr e) (mapcar #'walk (cddr e))))
+		       ((keyword-p (car e) "SET!") (list* (car e) (cadr e) (mapcar #'walk (cddr e))))
 		       (t e))))
 	(walk form))))
 
@@ -4438,8 +4614,11 @@ place of the reference the lambda makes."
 		   ;; variable a safe procedure, else M
 		   ;; ... and no stack limit is in force (Guile's
 		   ;; call-with-stack-overflow-handler): F's frameless calls
-		   ;; check none, M's frames do
-		   (dispatch (reduce (lambda (test inner) `(,(sym "if") ,test ,inner (,m ,@formals)))
+		   ;; check none, M's come back here, which does
+		   (otherwise (if *frameless-stack-checks*
+				  `(,(sym "begin") (%check-stack-limit) (,m ,@formals))
+				  `(,m ,@formals)))
+		   (dispatch (reduce (lambda (test inner) `(,(sym "if") ,test ,inner ,otherwise))
 				     (append '((%no-stack-limit))
 					     (and reference `((,(sym "eq?") ,reference ,w))) checks)
 				     :from-end t :initial-value `(,f ,@formals)))

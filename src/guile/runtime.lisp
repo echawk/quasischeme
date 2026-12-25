@@ -481,6 +481,9 @@ this hasn't changed.")
 
 (defstruct (gvariable (:constructor make-gvariable (&optional (%value +unbound+))) (:copier nil))
   %value
+  ;; (module name . name) if its module's file defines it once and for all
+  ;; (units.lisp)
+  (fixed nil)
   ;; true once something was found of the value, which other findings may
   ;; rest on
   (asked nil)

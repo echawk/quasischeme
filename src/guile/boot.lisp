@@ -153,7 +153,6 @@ an imported one, else its binder's.  MODULE :root is (guile)."
 push-fluid, ...), which are Quasischeme's own procedures instead: the
 name, and a function returning the replacement.")
 
-(defvar *r7rs-error* nil "(scheme base)'s error, once it's defined.")
 
 (defparameter *boot-wrappers*
   '(("map" . fast-map-wrapper)
@@ -681,7 +680,8 @@ Guile's evaluator does.  :SCRIPT or :LOAD for the latter two.")
   "Is a file given to load compiled into the cache?  The command line says
 so, unless --no-auto-compile or GUILE_AUTO_COMPILE=0 does otherwise.")
 (defvar *vicinity-load* nil
-  ":LOAD in load-in-vicinity (load), till it calls primitive-load.")
+  ":LOAD in load-in-vicinity (load), or :SCRIPT for the command line's
+script, till it calls primitive-load.")
 
 (defun top-level-form-start (text i)
   "The index in TEXT, from I, past whitespace and line comments."
@@ -712,12 +712,11 @@ that the reader records where in it each datum is (record-source).")
 	       (if (<= (aref starts mid) offset) (setq lo mid) (setq hi (1- mid)))))
     (values lo (- offset (aref starts lo)))))
 
-(defun load-forms (filename text position scanned line line-start kept value)
-  "Read and evaluate the forms of TEXT, FILENAME's, from POSITION; LINE and
-LINE-START are where SCANNED, before POSITION, is.  The last form's value.
-Each form is evaluated in a frame that goes on with the rest of the file,
-so that a continuation captured in it, re-entered, does (as Guile's
-primitive-load, written in Scheme, does)."
+(defun map-load-forms (function filename text &optional (position 0) (scanned 0) (line 0) (line-start 0))
+  "Read the forms of TEXT, FILENAME's, from POSITION, and call FUNCTION on
+each, once the one before returned, with the position after it, SCANNED,
+LINE and LINE-START: LINE and LINE-START are where SCANNED, before
+POSITION, is."
   (let* ((stream (make-string-input-stream text))
 	 (*load-text* (list stream text filename (line-starts text))))
     (file-position stream position)
@@ -737,18 +736,29 @@ primitive-load, written in Scheme, does)."
 	       (setf (gethash form *source-properties*)
 		     (list (cons (ssym "filename") filename) (cons (ssym "line") line)
 			   (cons (ssym "column") (- start line-start)))))
-	     (when *trace-loads*
-	       (let ((text (with-output-to-string (s) (guile-write form s))))
-		 (format *trace-output* "~&;;   ~A~%" (subseq text 0 (min 100 (length text))))))
-	     (when kept
-	       (note-last-form kept (= (top-level-form-start text (file-position stream)) (length text))))
-	     (setq value
-		   (let ((frame (vector :resume nil 'continue-load filename text (file-position stream)
-					start line line-start)))
-		     (declare (dynamic-extent frame))
-		     (qsx::with-frame (frame)
-		       (eval-load-form form kept text (file-position stream) filename)))))
-    value))
+	     (funcall function form (file-position stream) start line line-start))))
+
+(defun load-forms (filename text position scanned line line-start kept value)
+  "Read and evaluate the forms of TEXT, FILENAME's, from POSITION; LINE and
+LINE-START are where SCANNED, before POSITION, is.  The last form's value.
+Each form is evaluated in a frame that goes on with the rest of the file,
+so that a continuation captured in it, re-entered, does (as Guile's
+primitive-load, written in Scheme, does)."
+  (map-load-forms
+   (lambda (form position start line line-start)
+     (when *trace-loads*
+       (let ((text (with-output-to-string (s) (guile-write form s))))
+	 (format *trace-output* "~&;;   ~A~%" (subseq text 0 (min 100 (length text))))))
+     (when kept
+       (note-last-form kept (= (top-level-form-start text position) (length text))))
+     (setq value
+	   (let ((frame (vector :resume nil 'continue-load filename text position
+				start line line-start)))
+	     (declare (dynamic-extent frame))
+	     (qsx::with-frame (frame)
+	       (eval-load-form form kept text position filename)))))
+   filename text position scanned line line-start)
+  value)
 
 ;;; A module's procedures are defined before its other forms run, as in
 ;;; Guile, whose module is declarative: its definitions a letrec*, the
@@ -851,6 +861,7 @@ otherwise form by form, each compiled into the cache as it runs."
 		    (not (functionp (fluid-value *current-reader*)))
 		    (cache-fasl filename *cacheable-load*)))
 	 (value *unspecified*)		; the last form's, as Guile's primitive-load returns
+	 (kind *cacheable-load*)
 	 (*cacheable-load* nil)
 	 (*current-load-file* filename)
 	 (*guile-fold-case* nil)
@@ -863,7 +874,10 @@ otherwise form by form, each compiled into the cache as it runs."
 	    (done nil))
 	(unwind-protect
 	     (progn
-	       (setq value (load-forms filename (file-text filename) 0 0 0 0 kept *unspecified*))
+	       ;; its definitions compiled together, if they can be (units.lisp)
+	       (let ((text (file-text filename)))
+		 (multiple-value-bind (last loaded) (and kind *cache-ready* (load-as-unit filename text kept kind))
+		   (setq value (if loaded last (load-forms filename text 0 0 0 0 kept *unspecified*)))))
 	       (setq done t))
 	  ;; the chunks: the file's fasl if it loaded, gone either way.  A
 	  ;; script that ends in (exit) never does, but is all there.
@@ -1351,7 +1365,8 @@ keeps its .go; here its call of primitive-load does (*VICINITY-LOAD*)."
   (let ((load-in-vicinity (root-value "load-in-vicinity")))
     (obarray-define (ssym "load-in-vicinity")
 		    (lambda (&rest args)
-		      (let ((*vicinity-load* :load)) (apply load-in-vicinity args))))))
+		      (let ((*vicinity-load* (if (eq *cacheable-load* :script) :script :load)))
+			(apply load-in-vicinity args))))))
 
 (defparameter *macros-of-later-macros*
   "(define-syntax current-filename
