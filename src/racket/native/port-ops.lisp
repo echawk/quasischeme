@@ -16,7 +16,7 @@
 ;;; Checking arguments
 
 (defun contract-error (who expected value)
-  (racket-error who "contract violation~%  expected: ~A~%  given: ~A" expected (written value)))
+  (racket-error who "contract violation~%  expected: ~A~%  given: ~A" expected (error-value->string value)))
 
 (defun arity-includes-p (f k)
   (and (functionp f)

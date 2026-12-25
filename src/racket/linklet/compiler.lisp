@@ -705,17 +705,22 @@ calls of two (LOWER-EXPR).")
   "NAME without its unsafe-, if it has one."
   (if (uiop:string-prefix-p "unsafe-" name) (subseq name 7) name))
 
+(defun quoted-datum (x)
+  "X quoted.  SBCL loads the constant \"\" of a fasl as a string that can
+be changed."
+  (if (equal x "") (core "racket:empty-string") (quoted x)))
+
 (defun lower-expr (x env)
   (cond ((symbolp x)
 	 (if (or (null x) (eq x qs:false) (eq x qs:true)) (quoted x) (lookup x env)))
-	((atom x) (quoted x))
+	((atom x) (quoted-datum x))
 	((and (null (cdr x)) (symbolp (car x)) (string= (rname (car x)) "void") (not (assoc (car x) env))
 	      (not (gethash (car x) (linklet-info-variables *info*))))
 	 (quoted *void*))
 	((and (symbolp (car x)) (not (assoc (car x) env)) (special-form (car x)))
 	 (let ((args (cdr x)))
 	   (ecase (special-form (car x))
-	     (:quote (quoted (car args)))
+	     (:quote (quoted-datum (car args)))
 	     (:if (list (core "if") (lower-expr (first args) env) (lower-expr (second args) env)
 			(lower-expr (third args) env)))
 	     (:begin (lower-body args env))

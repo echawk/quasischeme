@@ -399,8 +399,7 @@ by KEY-HASH."
 
 (defun check-hash (who x)
   (unless (hash-table-p* x)
-    (racket-error who "contract violation~%  expected: hash?~%  given: ~A"
-		  (with-output-to-string (s) (funcall (qsx:host-ref "write") x s)))))
+    (racket-error who "contract violation~%  expected: hash?~%  given: ~A" (error-value->string x))))
 
 (defun hash-kind (h)
   (cond ((rhash-p h) (rhash-kind h)) ((ihash-p h) (ihash-kind h)) (t (hash-kind (chash-of h)))))

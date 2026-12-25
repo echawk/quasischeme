@@ -542,13 +542,20 @@ or a fixnum; else NIL."
     (cond ((null direct) (write-with-mode x port qs:false :display))
 	  ((stringp direct) (port-write-string direct port "display") *void*)
 	  (t (port-write-bytes direct port "display") *void*))))
+(defvar *port-handlers* (make-hash-table :test 'equal :weakness :key-or-value :synchronized t)
+  "(mode . port) -> the handler a program gave the port (below).")
 (defnative "print" (x &optional port (quote-depth 0)) ()
   (unless (member quote-depth '(0 1))
     (contract-error "print" "(or/c 0 1)" quote-depth))
   ;; at quote depth 1 the value is already quoted: written as write does
-  (if (eql quote-depth 1)
-      (write-with-mode x port 1 :write)
-      (write-with-mode x port 0 :print)))
+  (let ((handler (gethash (cons :print port) *port-handlers*))
+	(global (funcall (symbol-value '*global-port-print-handler*))))
+    ;; the port's print handler, and then the program's global one
+    (cond ((or handler (not (eq global #'print-as-usual)))
+	   (funcall (or handler global) x (or port (funcall *current-output-port*)) quote-depth)
+	   *void*)
+	  ((eql quote-depth 1) (write-with-mode x port 1 :write))
+	  (t (write-with-mode x port 0 :print)))))
 (defnative "writeln" (x &optional port) ()
   (to-port port (lambda (s) (print-value x s :write) (terpri s))))
 (defnative "displayln" (x &optional port) ()
@@ -622,26 +629,32 @@ evaluate IMPROPER."
 ;;; current-print: print, then a newline, for what isn't #<void>
 (define-primitive "#%kernel" "current-print"
   (make-parameter* (lambda (v)
-		     (unless (eq v *void*)
-		       (to-port nil (lambda (s) (print-quoted v s) (terpri s))))
+		     (cond ((eq v *void*))
+			   ((eq (funcall (symbol-value '*global-port-print-handler*)) #'print-as-usual)
+			    (to-port nil (lambda (s) (print-quoted v s) (terpri s))))
+			   (t (funcall (native-function (gethash "print" *natives*)) v)
+			      (to-port nil #'terpri)))
 		     *void*)))
 
 ;;; Port handlers: display, write and print through a port go through
 ;;; these, by default the printer's own
-(defvar *port-handlers* (make-hash-table :test 'equal :weakness :key-or-value :synchronized t))
 
 (macrolet ((handler (name mode default)
 	     `(defnative ,name (port &optional (handler nil handler-p)) (:leaf t)
 		(if handler-p
 		    (progn (setf (gethash (cons ,mode port) *port-handlers*) handler) *void*)
 		    (or (gethash (cons ,mode port) *port-handlers*)
-			(lambda (v p &optional depth) (declare (ignore depth)) ,default))))))
+			(lambda (v p &optional depth) (declare (ignorable depth)) ,default))))))
   (handler "port-display-handler" :display (write-with-mode v p qs:false :display))
   (handler "port-write-handler" :write (write-with-mode v p qs:true :write))
-  (handler "port-print-handler" :print (write-with-mode v p 0 :print)))
+  (handler "port-print-handler" :print
+	   (funcall (funcall (symbol-value '*global-port-print-handler*)) v p (or depth 0))))
 
-(defvar *global-port-print-handler*
-  (make-parameter* (lambda (v p &optional depth) (declare (ignore depth)) (write-with-mode v p 0 :print))))
+(defun print-as-usual (v p &optional depth)
+  "The global-port-print-handler that a program finds."
+  (declare (ignore depth))
+  (write-with-mode v p 0 :print))
+(defvar *global-port-print-handler* (make-parameter* #'print-as-usual))
 (define-primitive "#%kernel" "global-port-print-handler" *global-port-print-handler*)
 
 ;;; ------------------------------------------------------------------

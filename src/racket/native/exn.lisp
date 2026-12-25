@@ -276,9 +276,29 @@ name nothing, so it's told from the calls in progress."
 (defun lisp-error-exn (e)
   ;; "car: ...": the procedure whose inline check failed (qs:condition-who)
   (let ((exn (lisp-error-exn-1 e)) (who (or (qs:condition-who e) (arithmetic-who e))))
-    (when who
-      (setf (struct-field exn 0) (concatenate 'string who ": " (exn-message exn))))
+    (setf (struct-field exn 0) (adjusted-text who (exn-message exn)))
     exn))
+
+(defun adjusted-text (who message)
+  "\"WHO: MESSAGE\", or MESSAGE as it is if WHO is NIL, by way of the
+program's error-message adjusters if it has any: they are given WHO, or
+the name MESSAGE begins with, and the contract it says was expected."
+  (let ((realm (symbol-value '*primitive-realm*))
+	(colon (and (null who) (search ": " message :end2 (or (position #\Newline message) (length message))))))
+    (cond ((null (adjuster-procedures)) (if who (concatenate 'string who ": " message) message))
+	  ((or who (and colon (not (find #\Space message :end colon))))
+	   (let* ((text (if who message (subseq message (+ colon 2))))
+		  (expected (search (format nil "~%  expected: ") text))
+		  (start (and expected (+ expected 13)))
+		  (end (and expected (or (position #\Newline text :start start) (length text)))))
+	     (adjusted-message (rsym (or who (subseq message 0 colon))) realm
+			       (if expected
+				   (concatenate 'string (subseq text 0 start)
+						(adjusted-contract (subseq text start end) realm)
+						(subseq text end))
+				   text)
+			       realm)))
+	  (t message))))
 
 (defparameter *assertion-predicates*
   '(("not a flonum" . "flonum?") ("not a fixnum" . "fixnum?") ("not an exact integer" . "exact-integer?")
@@ -316,15 +336,34 @@ primitive raised; NIL if C is anything else."
 				 (format nil "index is out of range~%  index: ~A" (error-value->string (first irritants))))
 				(t (format nil "~A~{~%  ~A~}" message (mapcar #'error-value->string irritants))))))))))
 
+(defun refusing-procedure ()
+  "The procedure that an error being signalled says was called with the
+wrong number of arguments: its name, and a line on how many it takes."
+  (let ((n 0))
+    (block nil
+      #+sbcl
+      (sb-debug:map-backtrace
+       (lambda (frame)
+	 (let ((d (sb-di:frame-debug-fun frame)))
+	   (when (eq (sb-di:debug-fun-kind d) :external)
+	     (let* ((f (ignore-errors (sb-di:debug-fun-fun d)))
+		    (name (and (functionp f) (object-name-of f)))
+		    (mask (and (functionp f) (ignore-errors (arity-mask f)))))
+	       (return (values (if (racket-symbol-p name) (rname name) "#<procedure>")
+			       (if mask (expected-arity-string (mask->arity mask)) "")))))
+	   (when (> (incf n) 30) (return (values "#<procedure>" ""))))))
+      (values "#<procedure>" ""))))
+
 (defun lisp-error-exn-1 (e)
   (typecase e
     (racket-error (make-exn (or (racket-error-type e) "exn:fail:contract") (princ-to-string e)))
     ;; SBCL's: a function called with the wrong number of arguments
     (sb-int:simple-program-error
      (if (search "invalid number of arguments" (princ-to-string e))
-	 (make-exn "exn:fail:contract:arity"
-		   (format nil "#<procedure>: arity mismatch;~% the expected number of arguments does not match the given number~@[~%  given: ~A~]"
-			   (car (simple-condition-format-arguments e))))
+	 (multiple-value-bind (name expected) (refusing-procedure)
+	   (make-exn "exn:fail:contract:arity"
+		     (format nil "~A: arity mismatch;~% the expected number of arguments does not match the given number~%~A~@[  given: ~A~]"
+			     name expected (car (last (simple-condition-format-arguments e))))))
 	 (make-exn "exn:fail" (princ-to-string e))))
     ;; Racket's own full continuations don't end: it's an escape's
     (qsx::continuation-not-reentrant
@@ -334,7 +373,7 @@ primitive raised; NIL if C is anything else."
     (sb-int:invalid-array-index-error
      (let* ((array (sb-kernel::invalid-array-index-error-array e))
 	    (kind (typecase array (string "string") ((array (unsigned-byte 8) (*)) "bytes") (t "vector")))
-	    (shown (with-output-to-string (s) (print-quoted array s))))
+	    (shown (error-value->string array)))
        (make-exn "exn:fail:contract"
 		 (if (zerop (length array))
 		     (format nil "index is out of range for empty ~A~%  index: ~A~%  ~A: ~A"
@@ -345,10 +384,13 @@ primitive raised; NIL if C is anything else."
     (qs-r7rs::uncaught-raise
      (or (assertion-exn (qs-r7rs::uncaught-payload e)) (make-exn "exn:fail" (princ-to-string e))))
     (type-error (make-exn "exn:fail:contract"
+			  (if (equal (type-error-expected-type e) '(or function symbol))
+			      (format nil "application: not a procedure;~% expected a procedure that can be applied to arguments~%  given: ~A"
+				      (error-value->string (type-error-datum e)))
 			  (format nil "contract violation~%  expected: ~A~%  given: ~A"
 				  (racket-type-name (type-error-expected-type e))
 				  ;; as Racket prints it: 'a, "s"
-				  (error-value->string (type-error-datum e)))))
+				  (error-value->string (type-error-datum e))))))
     (t (make-exn "exn:fail" (princ-to-string e)))))
 
 (defun note-lisp-error (e)

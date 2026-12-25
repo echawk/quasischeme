@@ -356,8 +356,8 @@ numbers of arguments."
 
 (defun check-instance (type x who)
   (unless (and (struct-instance-p x) (subtype-p (struct-of-type x) type))
-    (racket-error who "contract violation~%  expected: ~A?~%  given: ~S"
-		  (rname (struct-type-name type)) x)))
+    (racket-error who "contract violation~%  expected: ~A?~%  given: ~A"
+		  (rname (struct-type-name type)) (error-value->string x))))
 
 ;;; ------------------------------------------------------------------
 ;;; The primitives
@@ -521,12 +521,31 @@ TYPE or a subtype: its fields can be read and written directly."
   (and (rstruct-p s) (not (cstruct-p s))
        (let ((ty (rstruct-type s))) (or (eq ty type) (subtype-p ty type)))))
 
+(defun field-procedure-name (type field-name contract format)
+  "What a field's accessor or mutator is called, a symbol: FIELD-NAME, a
+field's, in FORMAT, or as it is if CONTRACT says what the procedure
+takes.  NIL if it has no name."
+  (and type field-name (symbolp field-name) (not (eq field-name qs:false))
+       (if (or (null contract) (eq contract qs:false))
+	   (rsym (format nil format (rname (struct-type-name type)) (rname field-name)))
+	   field-name)))
+
+(defun check-field-owner (s type name contract realm)
+  "An error, in the words of the field procedure NAME, unless S is an
+instance of TYPE."
+  (when (and type name (not (and (struct-instance-p s) (subtype-p (struct-of-type s) type))))
+    (contract-violation name (if (or (null realm) (eq realm qs:false)) (symbol-value '*default-realm*) realm) "given"
+			(cond ((stringp contract) contract)
+			      ((and contract (symbolp contract) (not (eq contract qs:false))) (rname contract))
+			      (t (format nil "~A?" (rname (struct-type-name type)))))
+			nil s nil)))
+
 (defnative "make-struct-field-accessor" (accessor-proc field-pos &optional field-name contract realm)
     (:rumble "make-struct-field-accessor")
-  (declare (ignore contract realm))
   (let* ((type (cdr (gethash accessor-proc *struct-procedures*)))
 	 (index (and type (integerp field-pos) (< -1 field-pos (struct-type-field-count type))
 		     (+ field-pos (- (struct-type-total type) (struct-type-field-count type)))))
+	 (name (field-procedure-name type field-name contract "~A-~A"))
 	 (f (note-struct-procedure
 	     (if index
 		 ;; a plain instance's field directly; anything else (a
@@ -534,33 +553,31 @@ TYPE or a subtype: its fields can be read and written directly."
 		 (lambda (s)
 		   (if (plain-instance-of-p s type)
 		       (sb-kernel:%instance-ref s (+ index +rstruct-fields-start+))
-		       (funcall accessor-proc s field-pos)))
+		       (progn (check-field-owner s type name contract realm)
+			      (funcall accessor-proc s field-pos))))
 		 (lambda (s) (funcall accessor-proc s field-pos)))
 	     :field-accessor type)))
-    (when (and type (symbolp field-name) field-name (not (eq field-name qs:false)))
-      (setf (gethash f *renamed-procedures*)
-	    (rsym (format nil "~A-~A" (rname (struct-type-name type)) (rname field-name)))))
+    (when name (setf (gethash f *renamed-procedures*) name))
     (setf (gethash f *field-operations*) (list :accessor (cdr (gethash accessor-proc *struct-procedures*)) field-pos))
     f))
 
 (defnative "make-struct-field-mutator" (mutator-proc field-pos &optional field-name contract realm)
     (:rumble "make-struct-field-mutator")
-  (declare (ignore contract realm))
   (let* ((type (cdr (gethash mutator-proc *struct-procedures*)))
 	 (index (and type (integerp field-pos) (< -1 field-pos (struct-type-field-count type))
 		     (not (member field-pos (struct-type-immutables type)))
 		     (+ field-pos (- (struct-type-total type) (struct-type-field-count type)))))
+	 (name (field-procedure-name type field-name contract "set-~A-~A!"))
 	 (f (note-struct-procedure
 	     (if index
 		 (lambda (s v)
 		   (if (plain-instance-of-p s type)
 		       (progn (setf (sb-kernel:%instance-ref s (+ index +rstruct-fields-start+)) v) *void*)
-		       (funcall mutator-proc s field-pos v)))
+		       (progn (check-field-owner s type name contract realm)
+			      (funcall mutator-proc s field-pos v))))
 		 (lambda (s v) (funcall mutator-proc s field-pos v)))
 	     :field-mutator type)))
-    (when (and type (symbolp field-name) field-name (not (eq field-name qs:false)))
-      (setf (gethash f *renamed-procedures*)
-	    (rsym (format nil "set-~A-~A!" (rname (struct-type-name type)) (rname field-name)))))
+    (when name (setf (gethash f *renamed-procedures*) name))
     (setf (gethash f *field-operations*) (list :mutator (cdr (gethash mutator-proc *struct-procedures*)) field-pos))
     f))
 

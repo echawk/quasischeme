@@ -1,0 +1,29 @@
+|super to Hello|
+|_World curried|
+Loc.x
+Loc.z
+P-x
+Loc-Loc.x
+Loc.x
+|_World curried|
+super to Hello: arity mismatch;
+ the expected number of arguments does not match the given number
+  expected: 1
+  given: 0
+_World curried: arity mismatch;
+ the expected number of arguments does not match the given number
+  expected: 2
+  given: 1
+Loc.x: arity mismatch;
+ the expected number of arguments does not match the given number
+  expected: 1
+  given: 0
+Loc-Loc.x: contract violation
+  expected: Loc?
+  given: 0
+Loc.x: contract violation
+  expected: Loc
+  given: 0
+P-x: contract violation
+  expected: P?
+  given: 0

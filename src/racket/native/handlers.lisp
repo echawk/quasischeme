@@ -122,8 +122,18 @@ cyclic value is printed only as far as is shown."
     (get-output-stream-string (bounded-out s))))
 
 (defun default-error-value->string-handler (v len)
-  "Racket's: V as print writes it, in at most LEN characters."
-  (truncated-string (bounded-print v len) len))
+  "Racket's: V as print writes it, by the program's own
+global-port-print-handler (Rhombus's) if it has set one, in at most LEN
+characters."
+  (let ((print (funcall *global-port-print-handler*)))
+    (truncated-string
+     (if (eq print #'print-as-usual)
+	 (bounded-print v len)
+	 (flet ((native (name) (native-function (gethash name *natives*))))
+	   (let ((port (funcall (native "open-output-string"))))
+	     (funcall print v port 0)
+	     (funcall (native "get-output-string") port))))
+     len)))
 
 (define-param *error-value->string-handler* "error-value->string-handler"
   #'default-error-value->string-handler

@@ -20,7 +20,7 @@
 ;;; (OCTETS and MAKE-OCTETS are ports.lisp's.)
 
 (defun contract-error (who expected given)
-  (racket-error who "contract violation~%  expected: ~A~%  given: ~A" expected (written given)))
+  (racket-error who "contract violation~%  expected: ~A~%  given: ~A" expected (error-value->string given)))
 
 (defun printed-quoted (x) (with-output-to-string (s) (print-quoted x s)))
 

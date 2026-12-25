@@ -128,6 +128,7 @@ linklets (after every instance is filled: #%linklet's too)."
     (make-variable-reference instance name))
   (qsx:defhost "racket:unknown-primitive" (name)
     (racket-error (rname name) "undefined;~% cannot reference an identifier before its definition"))
+  (qsx::host-set! "racket:empty-string" (immutable! (make-string 0)))
   (qsx:defhost "racket:assign-error" (name)
     (racket-error "set!" "assignment disallowed;~% cannot assign a primitive or imported variable: ~A" (rname name)))
   (qsx:defhost "racket:with-arity" (mask f &optional name)

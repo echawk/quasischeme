@@ -1,0 +1,31 @@
+W:hash-count: M:contract violation
+  expected: C:hash?
+  given: <5>
+W:car: M:contract violation
+  expected: C:pair?
+  given: <5>
+W:vector-ref: M:contract violation
+  expected: C:vector?
+  given: <5>
+W:+: M:contract violation
+  expected: C:number?
+  given: <a>
+W:P-x: M:contract violation
+  expected: C:P?
+  given: <5>
+W:application: M:not a procedure;
+ expected a procedure that can be applied to arguments
+  given: <5>
+W:foo: M:contract violation
+  expected: C:bar?
+  given: <5>
+foo: x 5
+W:hash-keys: M:contract violation
+  expected: C:hash?
+  given: <5>
+foo: contract violation
+  expected: bar?
+  given: ~'(5 "x")
+hash-count: contract violation
+  expected: hash?
+  given: ~5
