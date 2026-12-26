@@ -139,6 +139,15 @@ characters."
   #'default-error-value->string-handler
   (guard-arity "error-value->string-handler" 2))
 
+(defvar *plain-print-options* (read-print-options)
+  "The print parameters' values that a program finds.")
+
+(defun printed-in-full (v)
+  "V as print writes it, all of it, whatever print handlers and
+parameters the program has set."
+  (let ((*print-options* *plain-print-options*) (*print-collecting* nil))
+    (with-output-to-string (s) (print-quoted v s))))
+
 (defun error-value->string (v)
   "V as the current error-value->string-handler shows it in an error message."
   (let ((s (funcall (funcall *error-value->string-handler*) v (funcall *error-print-width*))))

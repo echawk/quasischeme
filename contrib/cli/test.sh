@@ -752,9 +752,14 @@ if $PS --racket -I racket/base -e '(+ 1 2)' >/dev/null 2>&1; then
 (require (prefix-in cl: cl/common-lisp))
 (define hash-of (cl:eval (cl:read-from-string "(function quasischeme-racket::linklet-hash)")))
 (define (same? a b) (= (hash-of (list 'quote a)) (hash-of (list 'quote b))))
-(write (list (same? '#s(p 5) '#s(p 6)) (same? '#s(p 5) '#s(p 5)) (same? '#&5 '#&6)))
+(define (long x) (list->vector (append (for/list ([i 200]) i) (list x))))
+(define a (make-prefab-struct 'p (long 1)))
+(define b (make-prefab-struct 'p (long 2)))
+(write (list (same? '#s(p 5) '#s(p 6)) (same? '#s(p 5) '#s(p 5)) (same? '#&5 '#&6) (same? a b)
+             ;; a program's own way to print values isn't asked
+             (parameterize ([global-port-print-handler (lambda (v p [d 0]) (write-string "?" p))]) (same? '#s(p 5) '#s(p 6)))))
 S
-  check "racket: a prefab struct's fields" "(#f #t #f)" $PS --racket $tmp/prefab.rkt
+  check "racket: a prefab struct's fields" "(#f #t #f #f #f)" $PS --racket $tmp/prefab.rkt
   # a module that quotes a name of its own (class, match) is compiled
   # once: its code was kept at the second run only
   cat > $tmp/fresh.rkt <<'S'

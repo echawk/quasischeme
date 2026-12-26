@@ -331,9 +331,11 @@ is hashed by its printed text, Lisp's or Racket's."
 					  (prin1-to-string x)))))
 			    (mix-string text)
 			    ;; a prefab struct, a box or a hash table: as Racket
-			    ;; writes it, with what it holds
+			    ;; writes it, with what it holds: all of it, and not
+			    ;; by the program's print handler (DSSL2's writes any
+			    ;; prefab struct of syntax/parse's alike)
 			    (when (uiop:string-prefix-p "#<" text)
-			      (mix-string (or (ignore-errors (written x)) ""))))
+			      (mix-string (or (ignore-errors (printed-in-full x)) ""))))
 			  (return))))))
       (walk (correlated->datum form)))
     hash))
