@@ -183,10 +183,15 @@
        (flet ((call (name &rest args) (apply (find-symbol name "QUASISCHEME-R6RS") args)))
 	 (let* ((old (sb-ext:bytes-consed-between-gcs))
 		(guardian (call "NEW-GUARDIAN")) (kept (list 'kept)) (stop nil) (garbage nil)
+		(end (+ (get-internal-real-time) (* 5 internal-time-units-per-second)))
+		;; They stop by the clock too: collecting all the time, they can
+		;; keep the thread that would stop them from ever running.
 		(threads (loop repeat 3
 			       collect (sb-thread:make-thread
-					(lambda () (loop until stop do (setq garbage (make-list 10000))) garbage))))
-		(end (+ (get-internal-real-time) (* 5 internal-time-units-per-second)))
+					(lambda ()
+					  (loop until (or stop (> (get-internal-real-time) end))
+						do (setq garbage (make-list 10000)))
+					  garbage))))
 		(back '()) (rounds 0))
 	   ;; a hang says where
 	   (sb-thread:make-thread
@@ -208,7 +213,7 @@
 		    (loop while (< (get-internal-real-time) end)
 			  do (incf rounds)
 			     (call "GUARDIAN-REGISTER" guardian (list rounds))
-			     (sleep 0.002)
+			     (sb-thread:thread-yield)
 			     (ask)))
 	       (setq stop t)
 	       (setf (sb-ext:bytes-consed-between-gcs) old)
@@ -217,6 +222,29 @@
 	     (sb-ext:gc :full t)
 	     (ask)
 	     (and back (not (member kept back :test #'eq)))))))
+
+;;; QSM-0.54: the search took 4 ms for each object a guardian held.
+#+sbcl
+(check "a guardian of 3000 objects gives back the dead ones, in order, in good time"
+       (flet ((call (name &rest args) (apply (find-symbol name "QUASISCHEME-R6RS") args)))
+	 (let ((guardian (call "NEW-GUARDIAN")) (held (make-array 1000)) (back '()))
+	   (dotimes (i 3000)
+	     (let ((object (list i)))
+	       (when (zerop (mod i 3)) (setf (svref held (floor i 3)) object))
+	       (call "GUARDIAN-REGISTER" guardian object i)))
+	   (sb-ext:gc :full t)
+	   (call "NOTE-FULL-COLLECTION")
+	   (let ((start (get-internal-real-time)))
+	     (loop for x = (call "GUARDIAN-NEXT" guardian)
+		   while (integerp x) do (push x back))
+	     (setq back (nreverse back))
+	     (and (every (lambda (x) (plusp (mod x 3))) back)
+		  (apply #'< back)
+		  ;; the stack may still hold one or two
+		  (> (length back) 1990)
+		  (< (- (get-internal-real-time) start) (* 4 internal-time-units-per-second))
+		  (= 3000 (+ (length back) (length (call "GUARDIAN-UNREGISTER" guardian))))
+		  (loop for object across held for i from 0 by 3 always (eql (car object) i)))))))
 
 (format t "~&SBCL: ~D of ~D tests passed.~%" *passed* *run*)
 (uiop:quit (if (= *passed* *run*) 0 1))
