@@ -1315,7 +1315,7 @@ thunk."
 (defun raw-set (p offset size value)
   (let ((base (vm-pointer-base p)) (at (+ (vm-pointer-offset p) offset)))
     (if (stringp base)
-	(setf (char base (if (= size 4) (floor at 4) at)) (code-char value))
+	(setf (qs::string-char base (if (= size 4) (floor at 4) at)) (code-char value))
 	(dotimes (i size)
 	  (setf (aref base (+ at i)) (ldb (byte 8 (* 8 i)) value))))))
 

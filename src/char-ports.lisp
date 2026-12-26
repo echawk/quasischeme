@@ -10,13 +10,6 @@
 
 (in-package "QUASISCHEME")
 
-(deftype wide-string () '(simple-array character (*)))
-
-(defmacro fast-strings (&body body)
-  `(locally (declare (optimize (speed 3) (safety 1) (debug 0) (compilation-speed 0))
-		     #+sbcl (sb-ext:muffle-conditions sb-ext:compiler-note))
-     ,@body))
-
 #+sbcl
 (defmacro %utf-8-file-method ()
   "The method that writes a character to a buffered file in UTF-8, or NIL if
@@ -66,12 +59,16 @@ this SBCL calls it something else."
 #+sbcl (declaim (inline open-string-port-string))
 #+sbcl
 (defun open-string-port-string (port)
-  "The string PORT reads, if it's an open string port over one of
-characters, else NIL."
+  "The string PORT reads, if it's an open string port over a simple one,
+else NIL."
   (and (typep port 'sb-impl::string-input-stream)
        (not (eq (sb-kernel::ansi-stream-in port) (load-time-value #'sb-impl::closed-flame)))
        (let ((string (sb-impl::string-input-stream-string port)))
-	 (and (typep string 'wide-string) string))))
+	 (and (typep string '(or wide-string simple-base-string)) string))))
+
+#+sbcl
+(defmacro simple-char (string i)
+  `(if (typep ,string 'wide-string) (schar ,string ,i) (schar (the simple-base-string ,string) ,i)))
 
 (defun take-char (port eof)
   #+sbcl
@@ -89,7 +86,7 @@ characters, else NIL."
 			  (sb-impl::string-input-stream-limit port)))
 		  (let ((i (sb-impl::string-input-stream-index port)))
 		    (setf (sb-impl::string-input-stream-index port) (1+ i))
-		    (schar string i))
+		    (simple-char string i))
 		  (values (funcall (sb-kernel::ansi-stream-in port) port nil eof))))))
       (read-char port nil eof))
   #-sbcl (read-char port nil eof))
@@ -107,7 +104,7 @@ characters, else NIL."
 	      (if (and string
 		       (< (sb-impl::string-input-stream-index port)
 			  (sb-impl::string-input-stream-limit port)))
-		  (schar string (sb-impl::string-input-stream-index port))
+		  (let ((i (sb-impl::string-input-stream-index port))) (simple-char string i))
 		  (peek-char nil port nil eof)))))
       (peek-char nil port nil eof))
   #-sbcl (peek-char nil port nil eof))

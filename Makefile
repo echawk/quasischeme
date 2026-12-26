@@ -22,15 +22,20 @@ SBCL ?= sbcl
 SCHEME_RUN = QUASISCHEME_LIBRARY_CACHE=0 $(SBCL) --dynamic-space-size 1GB \
 	--control-stack-size 64MB --script
 
+# A suite that hangs is stopped, and says where its threads were
+SUITE_SECONDS = 900
+CAP = scripts/cap $(SUITE_SECONDS) env
+
 SUITES = syntax-case core-language library interop srfi-system r5rs r7rs r6rs continuation reports report-api sbcl optimizer fast-layer guile-vops
 
 test:
 	@# one run first, so ASDF compiles whatever is stale once
 	@$(SCHEME_RUN) tests/run-syntax-case-tests.lisp | tail -1
 	@for t in $(filter-out syntax-case,$(SUITES)); do \
-	  $(SCHEME_RUN) tests/run-$$t-tests.lisp > /tmp/quasischeme-test-$$t.log 2>&1; \
+	  $(CAP) $(SCHEME_RUN) tests/run-$$t-tests.lisp > /tmp/quasischeme-test-$$t.log 2>&1; \
 	  grep -hE "tests passed|of [0-9]+ tests" /tmp/quasischeme-test-$$t.log \
-	    || { echo "$$t: no result; see /tmp/quasischeme-test-$$t.log"; exit 1; }; \
+	    || { tail -100 /tmp/quasischeme-test-$$t.log; \
+		 echo "$$t: no result; see /tmp/quasischeme-test-$$t.log"; exit 1; }; \
 	done
 
 # The older reports' conformance tests (tests/reports/, docs/reports.md),

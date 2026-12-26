@@ -188,6 +188,15 @@
 					(lambda () (loop until stop do (setq garbage (make-list 10000))) garbage))))
 		(end (+ (get-internal-real-time) (* 5 internal-time-units-per-second)))
 		(back '()) (rounds 0))
+	   ;; a hang says where
+	   (sb-thread:make-thread
+	    (lambda ()
+	      (sleep 120)
+	      (unless stop
+		(format t "~&The guardians' test hangs, after ~D rounds:~%~S~%" rounds
+			(ignore-errors (funcall (find-symbol "BACKTRACE-ALL-THREADS" "SB-DEBUG"))))
+		(finish-output)
+		(sb-ext:exit :code 1 :abort t))))
 	   (flet ((ask ()
 		    (call "NOTE-FULL-COLLECTION")
 		    (loop for x = (call "GUARDIAN-NEXT" guardian)

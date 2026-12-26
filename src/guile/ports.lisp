@@ -626,7 +626,8 @@ mark, as Guile writes."
   "Put STRING[START,END) in PORT's write buffer, if all of it is printable
 ASCII or newlines and PORT an open, buffered UTF-8 output port with room
 there and no buffered input, its line and column kept: true if so."
-  (when (and (simple-string-p string)
+  (when (and (or (simple-string-p string)
+		 (and (qs::compact-string-p string) (progn (setq string (qs::compact-string-data string)) t)))
 	     (direct-gport-p port)
 	     (eq (gslot port codec) :utf-8) (gslot port open)
 	     (gslot port output) (gslot port registered)
@@ -749,7 +750,7 @@ there and no buffered input, its line and column kept: true if so."
   (if (stringp seq)
       (loop for i from start below end
 	    for c = (trivial-gray-streams:stream-read-char p)
-	    until (eq c :eof) do (setf (char seq i) c)
+	    until (eq c :eof) do (setf (qs::string-char seq i) c)
 	    finally (return i))
       (loop for i from start below end
 	    for b = (port-read-byte p)
@@ -995,7 +996,7 @@ read buffer, unread."
 			   (#\r (if plus sb-posix:o-rdwr sb-posix:o-rdonly))
 			   (#\w (logior (if plus sb-posix:o-rdwr sb-posix:o-wronly) sb-posix:o-creat sb-posix:o-trunc))
 			   (#\a (logior (if plus sb-posix:o-rdwr sb-posix:o-wronly) sb-posix:o-creat sb-posix:o-append))))))
-      (multiple-value-bind (fd errno) (sb-unix:unix-open filename flags #o666)
+      (multiple-value-bind (fd errno) (sb-unix:unix-open (qs::plain-string filename) flags #o666)
 	(unless fd
 	  (guile-error (ssym "system-error") "open-file" "~A: ~S"
 		       (list (sb-int:strerror errno) filename) (list errno)))
@@ -1592,7 +1593,7 @@ those bytes begin one, or :INVALID."
 			     (let ((n (loop for i from 0 below count
 					    for c = (port-read-char port)
 					    until (eq c :eof)
-					    do (setf (char string (+ start i)) c) (track-char port c)
+					    do (setf (qs::string-char string (+ start i)) c) (track-char port c)
 					    finally (return i))))
 			       (if (and (zerop n) (plusp count)) qs:eof-object n)))))
    (cons "put-u8" (lambda (p b)
@@ -1671,7 +1672,7 @@ end of file, or END: (delimiter-or-eof . count)."
 		   ((find c delims)
 		    (if (truthy gobble) (track-char port c) (port-unread-char port c))
 		    (return-from read-delimited-into (cons c (- i start))))
-		   (t (track-char port c) (setf (char buf i) c)))))
+		   (t (track-char port c) (setf (qs::string-char buf i) c)))))
   (cons qs:false (- end start)))
 
 (defguile "%init-rdelim-builtins" ()
@@ -1688,11 +1689,11 @@ end of file, or END: (delimiter-or-eof . count)."
 	      (when line (return-from %read-line-block (cons line #\Newline))))
 	    (loop (let ((c (port-read-char p)))
 		    (cond ((eq c :eof)
-			   (let ((s (get-output-stream-string out)))
+			   (let ((s (qs::made-string (get-output-stream-string out))))
 			     (return (cons (if (zerop (length s)) qs:eof-object s) qs:eof-object))))
 			  (t (track-char p c)
 			     (if (char= c #\Newline)
-				 (return (cons (get-output-stream-string out) c))
+				 (return (cons (qs::made-string (get-output-stream-string out)) c))
 				 (write-char c out))))))))))
     (def "write-line"
 	(lambda (obj &optional port)
@@ -1709,7 +1710,7 @@ end of file, or END: (delimiter-or-eof . count)."
 		 (n (loop for i from start below end
 			  for c = (if (or (= i start) (< (port-rpos p) (port-rend p))) (port-read-char p) :eof)
 			  until (eq c :eof)
-			  do (setf (char buf i) c)
+			  do (setf (qs::string-char buf i) c)
 			  finally (return (- i start)))))
 	    (if (and (zerop n) (< start end)) qs:false n))))
     (def "write-string/partial"

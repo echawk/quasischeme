@@ -273,7 +273,7 @@ flushed."
 (defimpl "scm_c_string_ref" (s i) (char s i))
 (defimpl "scm_c_string_set_x" (s i c) (setf (char s i) c) nil)
 (defimpl "scm_c_make_string" (n c) (make-string n :initial-element (if (characterp c) c #\Space)))
-(defimpl "scm_c_substring" (s start end) (subseq s start end))
+(defimpl "scm_c_substring" (s start end) (qs::copy-string s start end))
 (defimpl "scm_c_symbol_length" (s) (length (qs:scheme-symbol-name s)))
 
 ;;; Symbols and keywords

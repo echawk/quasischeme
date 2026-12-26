@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run a command with a wall-clock limit for its process group."""
 
+import glob
 import math
 import os
 import signal
@@ -14,6 +15,27 @@ def stop_group(child):
     except ProcessLookupError:
         pass
     child.wait()
+
+
+def show_group(group):
+    """Where each thread of the processes in GROUP is (Linux): for a hang
+    that only happens somewhere else."""
+    for path in glob.glob("/proc/[0-9]*/task/[0-9]*"):
+        try:
+            with open(f"{path}/stat") as f:
+                fields = f.read().rpartition(")")[2].split()
+            if int(fields[2]) != group:
+                continue
+            words = [path, "state " + fields[0], "ticks " + fields[11]]
+            for name in ("comm", "wchan", "syscall"):
+                try:
+                    with open(f"{path}/{name}") as f:
+                        words.append(f"{name} {f.read().strip()}")
+                except OSError:
+                    pass
+            print("cap:", ", ".join(words), file=sys.stderr)
+        except (OSError, ValueError, IndexError):
+            pass
 
 
 def main(args):
@@ -49,6 +71,7 @@ def main(args):
         stop_group(child)
         raise
     except subprocess.TimeoutExpired:
+        show_group(child.pid)
         stop_group(child)
         print(f"cap: timed out after {args[0]} seconds running {command[0]}", file=sys.stderr)
         return 124

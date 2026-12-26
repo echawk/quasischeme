@@ -971,16 +971,6 @@ procedures of record-type-equal-procedure.")
     (cond ((not (eq r :pass)) r)
 	  (*equal-extension* (funcall *equal-extension* obj1 obj2 recur)))))
 
-(declaim (inline character-strings-equal))
-(defun character-strings-equal (a b)
-  "Whether the strings of characters A and B are STRING=: without
-STRING='s dispatch on its arguments' kinds and its bounds."
-  (declare (type (simple-array character (*)) a b) (optimize speed (safety 0)))
-  (let ((n (length a)))
-    (and (= n (length b))
-	 (loop for i of-type fixnum below n
-	       always (char= (schar a i) (schar b i))))))
-
 ;;; File names.  Lisp's pathname syntax has wildcards; a Scheme program's
 ;;; string is the file system's own name, whatever characters are in it.
 ;;; (A leading ~ is still the home directory, where the host has it so.)
@@ -999,7 +989,7 @@ STRING='s dispatch on its arguments' kinds and its bounds."
   (when (and (stringp name) (plusp (length name)) (char/= (char name 0) #\~)
 	     (or (char= (char name 0) #\/) (equal (namestring *default-pathname-defaults*) "")))
     ;; one system call, where PROBE-FILE makes one for each part of the name
-    (return-from file-present-p (and (sb-unix:unix-access name sb-unix:f_ok) t)))
+    (return-from file-present-p (and (sb-unix:unix-access (plain-string name) sb-unix:f_ok) t)))
   (and (probe-file (file-pathname name)) t))
 
 (defun scheme-equal-p (obj1 obj2)
@@ -1065,10 +1055,8 @@ STRING='s dispatch on its arguments' kinds and its bounds."
          (and (consp obj2)
 	      (funcall recur (car obj1) (car obj2))
 	      (funcall recur (cdr obj1) (cdr obj2))))
-	((simple-string-p obj1)		;string?
-	 (and (simple-string-p obj2)
-	      (string= (the simple-string obj1)
-		       (the simple-string obj2))))
+	((stringp obj1)			;string?
+	 (and (stringp obj2) (strings-equal obj1 obj2)))
 	((simple-vector-p obj1)
 	 (and (simple-vector-p obj2)
 	      (let ((z (length (the simple-vector obj1))))
@@ -1669,7 +1657,7 @@ cost puzzle a third more instructions)."
   `(setf (svref (the-who simple-vector ,who ,vector) ,index) ,value))
 
 (defmacro checked-schar (who string index)
-  `(char (the-who simple-string ,who ,string) ,index))
+  `(string-char (the-who string ,who ,string) ,index))
 
 (defun condition-who (c)
   "The name (a string) of the procedure whose check signalled Lisp

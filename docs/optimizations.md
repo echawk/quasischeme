@@ -637,6 +637,11 @@ largest gains first:
   cache. 64 MB, more once more is live, and 2 MB pages took up to 40% off
   programs that allocate steadily. (On macOS smaller nurseries cost more
   than they saved: "Tried and not kept".)
+  The nursery is also kept: SBCL gives free memory back to the system after
+  a collection of more than its youngest generation, every few of them, and
+  the next 64 MB were page faults again, at one and a half times the time.
+  It does so now only after one of generation 2 or older (QSM-0.52: `deriv`
+  and `cps-fib` a quarter faster, `gcbench` a third).
 - **Immutable hash tables, parameters, byte-string ports**: tries whose
   hashes and shifts are typed, fixnum keys that are their own hash (so
   near keys share nodes), a parameter told by its code and not by a
@@ -736,6 +741,7 @@ against Chez's:
 | unboxed flonums in expressions | `ADD-FLONUM-EXPRESSIONS`, src/cptypes.lisp (QSM-0.42) | done | flonums stored in a record are boxed |
 | unboxed flonum results | `MARK-FLONUM-RESULTS`, src/cptypes.lisp (QSM-0.42) | done | a call in tail position returns what its caller's callee does |
 | recursion that builds a list as a loop | src/cpmodcons.lisp (QSM-0.33) | done | recursion through `append` or arithmetic is a recursion |
+| strings of ASCII at one byte a character | src/compact-strings.lisp (QSM-0.53, [compact-strings.md](compact-strings.md)) | done | from 256 characters; SBCL only |
 | vectors of flonums unboxed while loops run | src/cpunpack.lisp (QSM-0.43, [flonum-vectors.md](flonum-vectors.md)) | done | a nest that calls an unknown procedure, or reaches a vector through another, stays boxed |
 | dynamic extent (closures and rest lists on the stack) | src/cpdx.lisp | partly | rest lists passed to `apply` or a loop; procedures written in Scheme (Guile mode's `map`) |
 | cpcommonize (merging similar lambdas) | src/cpcommonize.lisp | done | code size only |

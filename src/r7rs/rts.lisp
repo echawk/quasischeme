@@ -114,13 +114,14 @@
 ;;; Characters and strings (the Unicode-sensitive parts of (scheme char))
 
 (defprim "char-foldcase" (c) (char-downcase c))
-(defprim "string-foldcase" (s) (string-downcase s))
+(defprim "string-foldcase" (s)
+  (or (qs::map-ascii-case s 0 (length (the string s)) nil) (qs::made-string (string-downcase s))))
 (defprim "string-upcase" (s)
   (or (qs::map-ascii-case s 0 (length (the string s)) t)
-      (coerce (string-upcase s) 'simple-string)))
+      (qs::made-string (string-upcase s))))
 (defprim "string-downcase" (s)
   (or (qs::map-ascii-case s 0 (length (the string s)) nil)
-      (coerce (string-downcase s) 'simple-string)))
+      (qs::made-string (string-downcase s))))
 (defprim "digit-value" (c)
   (or (qs::decimal-digit-value c) qs:false))
 
@@ -260,11 +261,14 @@
   (declare (string string) (fixnum start end))
   ;; the loops below for each kind of simple string, CHAR not dispatching
   ;; on it per character (string->utf8 took 2.7 times Guile's)
-  (typecase string
-    ((simple-array character (*))
-     (or (qs::ascii-octets string start end) (utf8-encode-1 string start end)))
-    (simple-base-string (utf8-encode-1 string start end))
-    (t (utf8-encode-1 string start end))))
+  (let ((string (qs::string-storage string)))
+    (typecase string
+      ((simple-array character (*))
+       (or (qs::ascii-octets string start end) (utf8-encode-1 string start end)))
+      #+(or sbcl ecl)
+      (simple-base-string
+       (or (qs::ascii-octets string start end) (utf8-encode-1 string start end)))
+      (t (utf8-encode-1 string start end)))))
 
 (declaim (inline utf8-decode-1))
 (defun utf8-decode-1 (bv start end)
@@ -606,12 +610,12 @@ the context when a continuation captured in THUNK is re-entered.")
 (defprim "read-line" (&optional (port *standard-input*))
   (multiple-value-bind (line missing-newline-p) (read-line port nil nil)
     (declare (ignore missing-newline-p))
-    (if line (coerce line 'simple-string) qs:eof-object)))
+    (if line (qs::made-string line) qs:eof-object)))
 
 (defprim "read-string" (k &optional (port *standard-input*))
   (let* ((buf (make-string k))
 	 (n (read-sequence buf port)))
-    (if (and (zerop n) (plusp k)) qs:eof-object (coerce (subseq buf 0 n) 'simple-string))))
+    (if (and (zerop n) (plusp k)) qs:eof-object (qs::copy-string buf 0 n))))
 
 (defprim "write-shared" (obj &optional (port *standard-output*))
   (funcall qs:*scheme-write-shared* obj port)

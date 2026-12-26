@@ -268,12 +268,12 @@ count, eof or a special); 0 for none yet."
 	    do (if skip
 		   (multiple-value-bind (c len) (inport-peek-char p offset who)
 		     (when (null c) (return))
-		     (setf (char str (+ start got)) c)
+		     (setf (qs::string-char str (+ start got)) c)
 		     (incf offset len)
 		     (incf got))
 		   (let ((c (inport-read-char p who)))
 		     (when (eq c qs:eof-object) (return))
-		     (setf (char str (+ start got)) c)
+		     (setf (qs::string-char str (+ start got)) c)
 		     (incf got))))
       (if (and (zerop got) (plusp n)) qs:eof-object got))))
 
@@ -294,7 +294,7 @@ count, eof or a special); 0 for none yet."
 	       (write-char c out)
 	       (incf offset len)
 	       (incf got)))
-    (if (and (zerop got) (plusp amt)) qs:eof-object (get-output-stream-string out))))
+    (if (and (zerop got) (plusp amt)) qs:eof-object (qs::made-string (get-output-stream-string out)))))
 
 (defnative "read-byte-or-special" (&optional port special-wrap (source-name qs:false)) ()
   (let* ((p (need-in "read-byte-or-special" port))

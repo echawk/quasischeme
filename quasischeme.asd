@@ -50,7 +50,8 @@
      (:file "sbcl-compiler")		; SBCL's own compiler, sped up for big code
      (:file "pack")
      (:file "spack" :depends-on ("pack"))
-     (:file "char-ports" :depends-on ("pack"))
+     (:file "compact-strings" :depends-on ("pack"))
+     (:file "char-ports" :depends-on ("compact-strings"))
      (:file "core" :depends-on ("pack" "char-ports"))
      (:file "numbers" :depends-on ("core"))
      (:file "strings" :depends-on ("core"))

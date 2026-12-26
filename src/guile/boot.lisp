@@ -191,7 +191,7 @@ with full continuations: no rest lists, no APPLY, no second check."
 	    (t (apply original f list more))))))
 
 (defun fast-map-wrapper (original)
-  (let ((map (fast-list-procedure-wrapper original "map" (lambda (f list) (qsx::map1-loop f list '() nil)))))
+  (let ((map (fast-list-procedure-wrapper original "map" (lambda (f list) (qsx::map1 f list)))))
     (push map *fast-maps*)
     map))
 
@@ -463,7 +463,7 @@ Lisp's message TEXT about keyword arguments."
       ((and type-error (satisfies qs:condition-who))
        (let* ((who (qs:condition-who c)) (v (type-error-datum c))
 	      (what (case (type-error-expected-type c)
-		      (cons "pair") (simple-vector "vector") (simple-string "string") (t "object"))))
+		      (cons "pair") (simple-vector "vector") (string "string") (t "object"))))
 	 (values (ssym "wrong-type-arg")
 		 (if (member who '("car" "cdr" "vector-ref" "vector-set!" "vector-length"
 				   "string-ref" "string-length")

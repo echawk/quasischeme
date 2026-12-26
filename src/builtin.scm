@@ -244,27 +244,27 @@
          (qs:scheme-string-copy s)))
       (string-fill!
        (subst (s val)
-	 (qs-lisp:fill (qs-lisp:the qs-lisp:simple-string s) val)))
+	 (qs:fill-string s val 0 (qs-lisp:length (qs-lisp:the qs-lisp:string s)))))
       (string-length
        (subst (s)
-         (qs-lisp:length (qs:the-who qs-lisp:simple-string "string-length" s))))
+         (qs-lisp:length (qs:the-who qs-lisp:string "string-length" s))))
       (string-ref
        (subst (s k)
 	 (qs:checked-schar "string-ref" s k)))
       (string-set!
        (subst (s k obj)
-	 (qs-lisp:setf (qs-lisp:char (qs-lisp:the qs-lisp:simple-string s) k) obj)
+	 (qs:set-string-char (qs-lisp:the qs-lisp:string s) k obj)
 	 qs:unspecific))
       (string<=?
        (subst (a b) (qs-lisp:if (qs-lisp:string<= a b) qs:true qs:false)))
       (string<?
        (subst (a b) (qs-lisp:if (qs-lisp:string< a b) qs:true qs:false)))
-      (string=?                       (pred qs-lisp:string= 2))
+      (string=?                       (pred qs:strings-equal 2))
       (string>=?
        (subst (a b) (qs-lisp:if (qs-lisp:string>= a b) qs:true qs:false)))
       (string>?
        (subst (a b) (qs-lisp:if (qs-lisp:string> a b) qs:true qs:false)))
-      (string?                        (pred qs-lisp:simple-string-p 1))
+      (string?                        (pred qs-lisp:stringp 1))
       (substring                      (fun qs:scheme-substring))
       (symbol?			      (pred qs:scheme-symbol-p 1))
       (tan                            (fun qs:scheme-tan))

@@ -17,9 +17,9 @@
   (format stream "#<path:~A>" (rpath-string p)))
 
 (defun path-string (who x)
-  "X (a path or a string) as a string."
-  (cond ((rpath-p x) (rpath-string x))
-	((stringp x) x)
+  "X (a path or a string) as a simple string."
+  (cond ((rpath-p x) (qs::plain-string (rpath-string x)))
+	((stringp x) (qs::plain-string x))
 	(t (racket-error who "contract violation~%  expected: path-string?~%  given: ~A" (written x)))))
 
 (defun utf8 (bytes) (sb-ext:octets-to-string bytes :external-format :utf-8))
@@ -30,7 +30,7 @@
 (defnative "path?" (x) (:leaf t) (bool (rpath-p x)))
 (defnative "path-for-some-system?" (x) (:leaf t) (bool (rpath-p x)))
 (defnative "string->path" (s) (:leaf t) (make-rpath (copy-seq s)))
-(defnative "path->string" (p) (:leaf t) (copy-seq (rpath-string p)))
+(defnative "path->string" (p) (:leaf t) (qs::copy-string (rpath-string p)))
 (defnative "bytes->path" (b &optional type) (:leaf t) (declare (ignore type)) (make-rpath (utf8 b)))
 (defnative "path->bytes" (p) (:leaf t) (utf8-bytes (rpath-string p)))
 (defnative "bytes->path-element" (b &optional type false-on-non-element?) (:leaf t)

@@ -499,11 +499,14 @@
             (SCHEME::STRING-FILL!
              (SCHEME::SUBST
               (SCHEME::S SCHEME::VAL)
-              (FILL (THE SIMPLE-STRING SCHEME::S) SCHEME::VAL)))
+              (FILL-STRING SCHEME::S
+                           SCHEME::VAL
+                           0
+                           (LENGTH (THE STRING SCHEME::S)))))
             (SCHEME::STRING-LENGTH
              (SCHEME::SUBST
               (SCHEME::S)
-              (LENGTH (THE-WHO SIMPLE-STRING "string-length" SCHEME::S))))
+              (LENGTH (THE-WHO STRING "string-length" SCHEME::S))))
             (SCHEME::STRING-REF
              (SCHEME::SUBST
               (SCHEME::S SCHEME::K)
@@ -511,7 +514,7 @@
             (SCHEME::STRING-SET!
              (SCHEME::SUBST
               (SCHEME::S SCHEME::K SCHEME::OBJ)
-              (SETF (CHAR (THE SIMPLE-STRING SCHEME::S) SCHEME::K) SCHEME::OBJ)
+              (SET-STRING-CHAR (THE STRING SCHEME::S) SCHEME::K SCHEME::OBJ)
               UNSPECIFIC))
             (SCHEME::STRING<=?
              (SCHEME::SUBST
@@ -521,7 +524,7 @@
              (SCHEME::SUBST
               (SCHEME::A SCHEME::B)
               (IF (STRING< SCHEME::A SCHEME::B) TRUE FALSE)))
-            (SCHEME::STRING=? (SCHEME::PRED STRING= 2))
+            (SCHEME::STRING=? (SCHEME::PRED STRINGS-EQUAL 2))
             (SCHEME::STRING>=?
              (SCHEME::SUBST
               (SCHEME::A SCHEME::B)
@@ -530,7 +533,7 @@
              (SCHEME::SUBST
               (SCHEME::A SCHEME::B)
               (IF (STRING> SCHEME::A SCHEME::B) TRUE FALSE)))
-            (SCHEME::STRING? (SCHEME::PRED SIMPLE-STRING-P 1))
+            (SCHEME::STRING? (SCHEME::PRED STRINGP 1))
             (SCHEME::SUBSTRING (SCHEME::FUN SCHEME-SUBSTRING))
             (SCHEME::SYMBOL? (SCHEME::PRED SCHEME-SYMBOL-P 1))
             (SCHEME::TAN (SCHEME::FUN SCHEME-TAN))

@@ -1386,7 +1386,7 @@ identity; or NIL."
     (mpair (let ((a (mpair-car v)) (d (mpair-cdr v))) (lambda () (make-mpair :car a :cdr d))))
     (cons (let ((a (car v)) (d (cdr v))) (lambda () (cons a d))))
     (simple-vector (let ((c (copy-seq v))) (lambda () (copy-seq c))))
-    (string (let ((c (copy-seq v))) (lambda () (copy-seq c))))
+    (string (let ((c (qs::copy-string v))) (lambda () (qs::copy-string c))))
     ((simple-array (unsigned-byte 8) (*)) (let ((c (copy-seq v))) (lambda () (copy-seq c))))
     (t nil)))
 

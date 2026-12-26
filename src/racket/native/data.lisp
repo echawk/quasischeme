@@ -59,9 +59,7 @@ and called KIND in messages: (values start end)."
 
 (defun fresh-string (s)
   "S as a fresh string of its own."
-  (let ((r (make-string (length s))))
-    (replace r s)
-    r))
+  (qs::copy-string s))
 
 ;;; ------------------------------------------------------------------
 ;;; Comparisons of one or more arguments
@@ -74,30 +72,15 @@ and called KIND in messages: (values start end)."
   (when (null args) (racket-arity-error who 0 "at least 1"))
   args)
 
-(defun ascii-simple-string-p (s)
-  (and (typep s '(simple-array character (*)))
-       (locally (declare (type (simple-array character (*)) s) (optimize speed))
-	 (loop for c across s always (< (char-code c) 128)))))
-
-(defun ascii-ci-order (a b)
-  "-1, 0 or 1 as ASCII simple strings A and B compare case-folded (to
-lower case, as Racket's string-foldcase does)."
-  (declare (type (simple-array character (*)) a b) (optimize speed))
-  (flet ((fold (c) (let ((code (char-code c))) (if (<= 65 code 90) (+ code 32) code))))
-    (let ((la (length a)) (lb (length b)))
-      (dotimes (i (min la lb) (cond ((< la lb) -1) ((> la lb) 1) (t 0)))
-	(let ((x (fold (schar a i))) (y (fold (schar b i))))
-	  (cond ((< x y) (return -1)) ((> x y) (return 1))))))))
-
 (defun string-chain (who test strings fold)
   ;; two simple strings, the usual call: compared in place
   (when (and strings (cdr strings) (null (cddr strings))
-	     (typep (first strings) 'simple-string) (typep (second strings) 'simple-string))
+	     (stringp (first strings)) (stringp (second strings)))
     (let ((a (first strings)) (b (second strings)))
       (cond ((not fold)
 	     (return-from string-chain (bool (funcall test a b))))
-	    ((and (ascii-simple-string-p a) (ascii-simple-string-p b))
-	     (let ((o (ascii-ci-order a b)))
+	    ((and (qs::ascii-string-p a) (qs::ascii-string-p b))
+	     (let ((o (qs-r6rs::ascii-ci-compare a b)))
 	       (return-from string-chain
 		 (bool (cond ((eq test #'string=) (= o 0))
 			     ((eq test #'string<) (< o 0))
@@ -192,11 +175,13 @@ lower case, as Racket's string-foldcase does)."
       (when (> (+ dest-start (- end start)) dest-length)
 	(racket-error who "not enough room in target ~A~%  target length: ~D~%  needed length: ~D"
 		      kind dest-length (+ dest-start (- end start))))
-      (cond ((eq dest src) (replace dest (subseq src start end) :start1 dest-start))
+      (cond ((and (eq dest src) (not (stringp dest)))
+	     (replace dest (subseq src start end) :start1 dest-start))
 	    ((and (simple-vector-p dest) (simple-vector-p src))
 	     (replace (the simple-vector dest) (the simple-vector src) :start1 dest-start :start2 start :end2 end))
 	    ((and (typep dest 'qs::wide-string) (typep src 'qs::wide-string))
 	     (qs::copy-chars dest dest-start src start end))
+	    ((stringp dest) (qs::move-string dest dest-start src start end))
 	    (t (replace dest src :start1 dest-start :start2 start :end2 end)))
       *void*)))
 
@@ -213,7 +198,7 @@ lower case, as Racket's string-foldcase does)."
 (defnative "string-fill!" (s c) (:leaf t)
   (unless (and (stringp s) (not (immutable-p s))) (contract-error "string-fill!" "mutable-string?" s))
   (check-char "string-fill!" c)
-  (fill s c)
+  (qs::fill-string s c 0 (length s))
   *void*)
 
 (defnative "vector-fill!" (v x) (:leaf t)

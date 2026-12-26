@@ -18,7 +18,7 @@ libraries in `tests/programs/` (`make test-programs`); examples are in
 | pair, list | cons, list | `'()` **is** `NIL` |
 | procedure | function | callable with `funcall` |
 | number | number | the full tower; inexact means `double-float` |
-| string, char | string, character | Unicode |
+| string, char | string, character | Unicode. A long string of ASCII isn't a `simple-string` on SBCL ([compact-strings.md](compact-strings.md)): `(coerce s 'simple-string)` for code that needs one |
 | vector | simple-vector | |
 | bytevector | `(simple-array (unsigned-byte 8) (*))` | |
 | symbol | symbol in `SCHEME` | name is case-inverted: `car` ↔ `SCHEME::CAR` |

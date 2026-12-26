@@ -412,7 +412,7 @@
     (loop for c = (read-char in nil :eof)
 	  until (eq c :eof)
 	  do (write-char c out))
-    (coerce (get-output-stream-string out) 'simple-string)))
+    (qs::made-string (get-output-stream-string out))))
 
 (defprim "string->bytevector" (string tc)
   (let* ((bin (make-instance 'bytevector-output-port))
@@ -721,13 +721,13 @@ waiting for the first unless NONBLOCKING; the number read, or :EOF."
 		  until (eq c :eof)
 		  do (setf (char s i) c)
 		  finally (return i))))
-    (if (and (zerop n) (plusp count)) qs:eof-object (coerce (subseq s 0 n) 'simple-string))))
+    (if (and (zerop n) (plusp count)) qs:eof-object (qs::copy-string s 0 n))))
 
 (defprim "get-string-n!" (port string start count)
   (let ((n (loop for i from 0 below count
 		 for c = (read-char port nil :eof)
 		 until (eq c :eof)
-		 do (setf (char string (+ start i)) c)
+		 do (setf (qs::string-char string (+ start i)) c)
 		 finally (return i))))
     (if (and (zerop n) (plusp count)) qs:eof-object n)))
 
@@ -737,11 +737,11 @@ waiting for the first unless NONBLOCKING; the number read, or :EOF."
 	  until (eq c :eof)
 	  do (write-char c out))
     (let ((s (get-output-stream-string out)))
-      (if (zerop (length s)) qs:eof-object (coerce s 'simple-string)))))
+      (if (zerop (length s)) qs:eof-object (qs::made-string s)))))
 
 (defprim "get-line" (port)
   (let ((line (read-line port nil :eof)))
-    (if (eq line :eof) qs:eof-object (coerce line 'simple-string))))
+    (if (eq line :eof) qs:eof-object (qs::made-string line))))
 
 (defprim "get-datum" (port) (funcall qs:*scheme-read* port))
 
@@ -757,15 +757,15 @@ waiting for the first unless NONBLOCKING; the number read, or :EOF."
 
 (defprim "open-string-output-port" ()
   (let ((s (make-string-output-stream)))
-    (values s (lambda () (coerce (get-output-stream-string s) 'simple-string)))))
+    (values s (lambda () (qs::made-string (get-output-stream-string s))))))
 
 (defprim "open-string-input-port" (string)
-  (make-string-input-stream string))
+  (make-string-input-stream (qs::string-storage string)))
 
 (defprim "call-with-string-output-port" (proc)
   (let ((s (make-string-output-stream)))
     (funcall proc s)
-    (coerce (get-output-stream-string s) 'simple-string)))
+    (qs::made-string (get-output-stream-string s))))
 
 ;;; (rnrs io simple) port predicates over Gray ports
 

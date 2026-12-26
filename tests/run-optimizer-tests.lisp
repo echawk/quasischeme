@@ -152,7 +152,7 @@ named X becomes (sym \"x\")."
 ;;; inlined), for every pair of these arguments, and its error
 (let ((program
 	"(import (scheme base) (rnrs arithmetic flonums (6)) (rnrs arithmetic fixnums (6))
-		 (rnrs arithmetic bitwise (6)))
+		 (rnrs arithmetic bitwise (6)) (scheme inexact))
 	 (define-syntax result
 	   (syntax-rules () ((_ e) (guard (x (#t 'error)) e))))
 	 (define (same? a b)
@@ -188,7 +188,7 @@ named X becomes (sym \"x\")."
 	 (define integers (list 0 1 -1 5 -7 30 31 32 60 61 62 1000007 ; (a shift by it too: 125 KB)
 				(greatest-fixnum) (least-fixnum) (+ 1 (greatest-fixnum)) 2.0 'x))
 	 (two flonums fl+ fl- fl* fl/ fl=? fl<? fl>? fl<=? fl>=? flmin flmax)
-	 (one flonums fl- flabs flsqrt flonum? fixnum->flonum)
+	 (one flonums fl- flabs flsqrt flonum? fixnum->flonum sqrt)
 	 (two integers fx+ fx- fx* fx=? fx<? fx>? fx<=? fx>=? fxand fxior fxxor
 	      fxarithmetic-shift-left fxarithmetic-shift-right
 	      bitwise-and bitwise-ior bitwise-xor bitwise-arithmetic-shift bitwise-bit-set?)

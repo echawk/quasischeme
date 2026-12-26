@@ -218,7 +218,7 @@
 		       (incf k 2)
 		       (write-char (code-char (+ #x10000 (ash (- u #xD800) 10) (- lo #xDC00))) out))
 		     (write-char (code-char (if (<= #xD800 u #xDFFF) #xFFFD u)) out))))
-      (coerce (get-output-stream-string out) 'simple-string))))
+      (qs::made-string (get-output-stream-string out)))))
 
 (defprim "string->utf32" (string &optional (e nil))
   (let ((endian (if e (endianness-of "string->utf32" e) :big)))
@@ -228,7 +228,7 @@
 (defprim "utf32->string" (bv e &optional mandatory)
   (check-bv "utf32->string" bv)
   (multiple-value-bind (endian start) (detect-bom bv 4 e (and mandatory (truthy mandatory)))
-    (coerce (loop for k from start below (- (length bv) 3) by 4
+    (qs::list-to-string
+	    (loop for k from start below (- (length bv) 3) by 4
 		  collect (let ((code (bv-uint-ref "utf32->string" bv k endian 4)))
-			    (if (or (> code #x10FFFF) (<= #xD800 code #xDFFF)) (code-char #xFFFD) (code-char code))))
-	    'simple-string)))
+			    (if (or (> code #x10FFFF) (<= #xD800 code #xDFFF)) (code-char #xFFFD) (code-char code)))))))

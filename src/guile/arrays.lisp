@@ -124,7 +124,7 @@
 (defun root-set (root type i x)
   (check-element type x)
   (cond ((simple-vector-p root) (setf (svref root i) x))
-	((stringp root) (setf (char root i) x))
+	((stringp root) (setf (qs::string-char root i) x))
 	((bit-vector-p root) (setf (sbit root i) (if (truthy x) 1 0)))
 	((and (typep root 'qs-r6rs::octets) (string/= type "vu8") (string/= type "u8"))
 	 (let* ((size (type-size type)) (at (* i size)))

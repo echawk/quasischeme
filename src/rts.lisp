@@ -220,21 +220,21 @@ PARSE-INTEGER reads as Scheme does."
   (cl:make-string-output-stream))
 
 (defune get-output-string (port)
-  (cl:get-output-stream-string port))
+  (qs::made-string (cl:get-output-stream-string port)))
 
 (defune open-input-string (string)
-  (cl:make-string-input-stream string))
+  (cl:make-string-input-stream (qs::string-storage string)))
 
 (defune call-with-output-string (proc)
   (let ((port (cl:make-string-output-stream)))
     (funcall proc port)
-    (cl:get-output-stream-string port)))
+    (qs::made-string (cl:get-output-stream-string port))))
 
 (defune with-output-to-string (thunk)
   (let ((port (cl:make-string-output-stream)))
     (let ((*standard-output* port))
       (funcall thunk))
-    (cl:get-output-stream-string port)))
+    (qs::made-string (cl:get-output-stream-string port))))
 
 (defune flush-output (&optional (port *standard-output*))
   (cl:force-output port)

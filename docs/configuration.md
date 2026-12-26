@@ -27,6 +27,7 @@ rebuild from changed sources starts afresh. Old generations are pruned.
 | `QUASISCHEME_LIBRARY_CACHE_DIRECTORY` | a directory | see above | where compiled libraries (and, beside them, Racket's cache) go |
 | `QUASISCHEME_THREAD_STACK_SIZE` | megabytes | 32 | control stack of each thread a program makes (the main thread's is 256 MB) |
 | `QUASISCHEME_NURSERY` | kilobytes | see effect | how much is allocated between garbage collections. By default, on Linux half of what the last collection left, but at least 64 MB and at most 400 MB, or a tenth of the heap if that is less; elsewhere that most. A smaller one uses less memory |
+| `QUASISCHEME_COMPACT_STRINGS` | a length, or `0` | `256` | the length from which a new string of ASCII takes one byte a character ([compact-strings.md](compact-strings.md)); `0` for none. SBCL only |
 | `QUASISCHEME_EVALUATOR` | `compile`, `auto`, `interpret` | `compile` | how top-level forms run: compiled by SBCL, interpreted when they make no closure, or always interpreted (docs/optimizations.md, "Interpreting instead of compiling") |
 | `TERM` | `dumb` | | `dumb`: no line editing at the REPL |
 | `COLUMNS` | a number | the terminal's | the REPL's width when the terminal won't say |
