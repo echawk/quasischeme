@@ -1061,7 +1061,7 @@ may be kept (in FILE, a CODE-FILE, src/code-cache.lisp), by KEY if given."
 		  (if code-file
 		      (call-with-kept-code form code-file procedure
 					   (lambda () (translate-core (funcall transformed) t))
-					   key)
+					   (or key (code-key form)))
 		      (eval-compiled-or-interpreted
 		       (with-identity (translate-core (funcall transformed) t) `',procedure)))))
 	   (handler-bind ((warning #'muffle-warning))

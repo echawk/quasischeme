@@ -615,6 +615,8 @@ cat > $tmp/kept/lib.ss <<'S'
 (define n 0)
 (define (h x) (let ((v (+ x (call/cc (lambda (c) (set! k c) 1))))) (set! n (+ n 1)) (if (< n 3) (k (* 10 n)) (list v n))))
 (define (undefined-later) (letrec ((a (lambda () b)) (b (a))) b))
+(define (marked x) (if (null? x) "kept-procedure-mark" x))
+(marked '())
 S
 printf '(load "%s/mac.ss") (load "%s/lib.ss")\n(write (list (g (list 1 2)) (h 5) (eval (quote (f 3)))))\n(write (guard (c (#t (condition-message c))) (undefined-later)))\n' $tmp/kept $tmp/kept > $tmp/kept/main.ss
 kept() { env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/kept/cache $PS --chez --script $tmp/kept/main.ss; }
@@ -625,6 +627,8 @@ check "chez: a loaded file's code, first run" "yes" sh -c 'case $1 in "$2"*) ech
 files=$(fasls)
 check "chez: a loaded file's code, kept" "$first" kept
 check "chez: nothing compiled the second time" "$files" fasls
+# a procedure's code too, not the top-level forms' alone
+check "chez: a called procedure's code is kept" "1" sh -c "find $tmp/kept/cache -name '*.fasl' | xargs grep -l kept-procedure-mark | wc -l | tr -d ' '"
 printf '(define-syntax twice (syntax-rules () ((_ e) (* 3 e))))\n' > $tmp/kept/mac.ss
 check "chez: kept code, another macro" "(((1 6 a \"s\" #\c 1.5 (b . #(1 2))) (2 9 a \"s\" #\c 1.5 (b . #(1 2)))) (25 3) 12)" sh -c '"$@" | sed "s/)[^)]*$/)/"' sh env QUASISCHEME_LIBRARY_CACHE_DIRECTORY=$tmp/kept/cache $PS --chez --script $tmp/kept/main.ss
 for f in $(find $tmp/kept/cache -name '*.fasl'); do head -c 3000 $f > $tmp/kept/cut; cp $tmp/kept/cut $f; done
