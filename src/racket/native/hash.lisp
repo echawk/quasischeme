@@ -39,7 +39,7 @@ objects, so an address won't do.")
     (symbol (logand (sxhash (the symbol x)) most-positive-fixnum))
     (character (char-code x))
     ;; SBCL keeps a structure's in the structure: a fortieth of the time
-    (structure-object (logand (sb-impl::instance-sxhash x) most-positive-fixnum))
+    #+sbcl (structure-object (logand (sb-impl::instance-sxhash x) most-positive-fixnum))
     (t (or (gethash x *identity-hashes*)
 	  ;; looked up again under the table's lock: threads (of places,
 	  ;; futures) asking at once get one hash
