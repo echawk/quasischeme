@@ -1,0 +1,16 @@
+#lang racket/base
+;; A procedure that a contract wraps keeps its arity, through
+;; procedure-rename too (DSSL2 asks its generic contracts' builders)
+(require racket/contract/base (only-in racket/unsafe/ops unsafe-chaperone-procedure unsafe-impersonate-procedure))
+(define (show . fs) (for ([f fs]) (printf "~s ~s\n" (procedure-arity f) (procedure-arity (procedure-rename f 'other)))))
+(define (one x) x)
+(define two (case-lambda [(x) 1] [(x y) 2]))
+(define (rest a . b) b)
+(show (contract (-> any/c any/c) one 'p 'n)
+      (contract (-> any/c any) one 'p 'n)
+      (contract (->i ([x any/c]) [r any/c]) one 'p 'n)
+      (contract (case-> (-> any/c any/c) (-> any/c any/c any/c)) two 'p 'n)
+      (contract (->* (any/c) #:rest any/c any/c) rest 'p 'n)
+      (chaperone-procedure two (case-lambda [(x) x] [(x y) (values x y)]))
+      (unsafe-chaperone-procedure one (lambda (x) x))
+      (unsafe-impersonate-procedure two (lambda a 1)))

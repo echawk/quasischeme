@@ -61,15 +61,17 @@
   (wrap-procedure :chaperone proc (and (truthy wrapper) (lambda (&rest args) (apply wrapper proc args))) props))
 (defnative "impersonate-procedure*" (proc wrapper &rest props) ()
   (wrap-procedure :impersonator proc (and (truthy wrapper) (lambda (&rest args) (apply wrapper proc args))) props))
-;;; The unsafe ones: WRAPPER is called instead of PROC, which it stands for
+;;; The unsafe ones: WRAPPER is called instead of PROC, which it stands
+;;; for, in its arity too
+(defun replace-procedure (kind proc wrapper props)
+  (let ((new (lambda (&rest args) (apply wrapper args))))
+    (setf (gethash new *impersonators*) (make-impersonation kind proc (plist->alist props))
+	  (gethash new *arity-masks*) (or (ignore-errors (arity-mask proc)) -1))
+    new))
 (defnative "unsafe-chaperone-procedure" (proc wrapper &rest props) (:instance "#%unsafe")
-  (let ((new (lambda (&rest args) (apply wrapper args))))
-    (setf (gethash new *impersonators*) (make-impersonation :chaperone proc (plist->alist props)))
-    new))
+  (replace-procedure :chaperone proc wrapper props))
 (defnative "unsafe-impersonate-procedure" (proc wrapper &rest props) (:instance "#%unsafe")
-  (let ((new (lambda (&rest args) (apply wrapper args))))
-    (setf (gethash new *impersonators*) (make-impersonation :impersonator proc (plist->alist props)))
-    new))
+  (replace-procedure :impersonator proc wrapper props))
 
 (defnative "impersonator?" (x) (:leaf t) (bool (impersonation x)))
 (defnative "chaperone?" (x) (:leaf t)

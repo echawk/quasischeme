@@ -1,0 +1,8 @@
+1 1
+1 1
+1 1
+(1 2) (1 2)
+#(struct:arity-at-least 1) #(struct:arity-at-least 1)
+(1 2) (1 2)
+1 1
+(1 2) (1 2)
