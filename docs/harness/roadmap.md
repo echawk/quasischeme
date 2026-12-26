@@ -717,6 +717,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.51 | Guardians, while another thread collects | A guardian's search for unreachable objects never ends the process; it looks again when the other threads' stacks can be read. | tests/run-sbcl-tests.lisp |
 | QSM-0.52 | Allocation in Racket mode: memory kept between collections | A program that allocates steadily has no page faults after its first nursery; `map` makes its list once, in order; `sqrt` of a positive flonum is open-coded in every mode. | tests/run-continuation-tests.lisp, tests/run-optimizer-tests.lisp; `deriv`, `gcbench`, `cps-fib` |
 | QSM-0.53 | Compact strings | A long string of ASCII takes one byte a character on SBCL, in every mode, and stays the same object when another character is stored in it; no program is slower for it. | tests/run-library-tests.lisp; difftest `compact-strings`; `string`, `bv2string` |
+| QSM-0.54 | Guardians with many objects, and while others collect | A search costs what the heap costs, not that times the objects guarded; it doesn't sleep while other threads collect; after a collection the program asked for, a guardian always looks. | tests/run-sbcl-tests.lisp |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp

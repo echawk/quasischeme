@@ -10,7 +10,8 @@
 ;;;; walks the whole heap, so it is done only when a guardian is asked
 ;;;; for an object and there has been a collection since the last search:
 ;;;; at once after one Scheme asked for (Chez's collect, Guile's gc:
-;;;; NOTE-FULL-COLLECTION), after SBCL's own at most once a second.  An
+;;;; NOTE-FULL-COLLECTION), after SBCL's own at most once a second, and for
+;;;; at most a tenth of the time (it takes longer the larger the heap).  An
 ;;;; object registered since the last collection isn't a candidate yet.
 ;;;; An object a stale slot of the stack still
 ;;;; points to (SBCL scans the stack conservatively) stays reachable, as
@@ -24,8 +25,12 @@
 
 (defstruct (guardian (:constructor %make-guardian (ordered)))
   ordered
-  (entries '())		; ((object representative collections) ...), newest first:
-			; COLLECTIONS, *COLLECTIONS* when it was registered
+  ;; OBJECT, REPRESENTATIVE and COLLECTIONS (*COLLECTIONS* when it was
+  ;; registered) of each entry, oldest first, up to COUNT.  One vector and not
+  ;; lists: the search looks through all it is told to ignore for each object
+  ;; of the heap.
+  (entries (vector) :type simple-vector)
+  (count 0 :type fixnum)
   (ready '()))		; representatives found inaccessible, to give back
 
 (defvar *guardians* '() "Weak pointers to the guardians.")
@@ -33,7 +38,8 @@
 (defvar *collections* 0 "Collections, SBCL's own and those Scheme asked for.")
 (defvar *guardians-checked-at* 0 "*COLLECTIONS* when guardians were last checked.")
 (defvar *asked-collection* nil "Has Scheme asked for a collection since then?")
-(defvar *last-search-time* 0 "GET-INTERNAL-REAL-TIME of the last search.")
+(defvar *last-search-time* 0 "GET-INTERNAL-REAL-TIME at the end of the last search.")
+(defvar *last-search-took* 0 "How long it took, in the same units.")
 
 (defun count-collection () (incf *collections*))
 #+sbcl (pushnew 'count-collection sb-ext:*after-gc-hooks*)
@@ -42,12 +48,15 @@
   "After a full collection that Scheme asked for: guardians look for
 inaccessible objects the next time they're asked."
   (bt:with-lock-held (*guardian-lock*)
+    ;; SBCL's hook may not have run yet: that is in its finalizer thread
+    (count-collection)
     (setq *asked-collection* t)))
 
 (defun search-due-p ()
   (and (/= *guardians-checked-at* *collections*)
        (or *asked-collection*
-	   (> (- (get-internal-real-time) *last-search-time*) internal-time-units-per-second))))
+	   (> (- (get-internal-real-time) *last-search-time*)
+	      (max internal-time-units-per-second (* 10 *last-search-took*))))))
 
 (defun new-guardian (&optional ordered)
   (let ((g (%make-guardian ordered)))
@@ -61,7 +70,17 @@ inaccessible objects the next time they're asked."
 
 (defun guardian-register (g object &optional (representative object))
   (bt:with-lock-held (*guardian-lock*)
-    (push (list object representative *collections*) (guardian-entries g)))
+    (let ((entries (guardian-entries g)) (count (guardian-count g)))
+      (when (= count (length entries))
+	(let ((new (make-array (max 12 (* 2 count)) :initial-element 0)))
+	  (replace new entries)
+	  ;; nothing but the new one is to hold the objects
+	  (fill entries 0)
+	  (setq entries (setf (guardian-entries g) new))))
+      (setf (svref entries count) object
+	    (svref entries (+ count 1)) representative
+	    (svref entries (+ count 2)) *collections*
+	    (guardian-count g) (+ count 3))))
   qs:unspecific)
 
 (defun live-guardians ()
@@ -69,18 +88,19 @@ inaccessible objects the next time they're asked."
   (mapcar #'tg:weak-pointer-value *guardians*))
 
 (declaim (notinline guarded-weak-pointers))
-(defun candidate-p (entry collections)
-  "Could ENTRY's object have become inaccessible: is it a heap object,
-registered before the last of so many COLLECTIONS?"
-  (and (heap-object-p (first entry)) (< (third entry) collections)))
+(defun candidate-p (entries i collections)
+  "Could the object of the entry at I have become inaccessible: is it a heap
+object, registered before the last of so many COLLECTIONS?"
+  (and (heap-object-p (svref entries i)) (< (svref entries (+ i 2)) collections)))
 
 (defun guarded-weak-pointers (guardians collections)
   "A weak pointer to each candidate object the GUARDIANS hold."
   (let ((pointers '()))
     (dolist (g guardians pointers)
-      (dolist (entry (guardian-entries g))
-	(when (candidate-p entry collections)
-	  (push (tg:make-weak-pointer (first entry)) pointers))))))
+      (loop with entries = (guardian-entries g)
+	    for i below (guardian-count g) by 3
+	    do (when (candidate-p entries i collections)
+		 (push (tg:make-weak-pointer (svref entries i)) pointers))))))
 
 ;;; SB-EXT:SEARCH-ROOTS stops the other threads and traces the heap from their
 ;;; stacks.  If one of them is itself in the middle of a collection, or of
@@ -138,6 +158,18 @@ the moment to look."
 	(sb-kernel::gc-start-the-world)))
     (and result paths)))
 
+#+sbcl
+(defun trace-roots-soon (pointers ignore)
+  "TRACE-ROOTS, tried again for a twentieth of a second: another thread's
+collection is soon over.  By the clock, and without SLEEP: a collection
+interrupts a sleep, which then begins again with the time that was left, so
+while other threads collect all the time, one of a millisecond can take a
+hundred."
+  (loop with end = (+ (get-internal-real-time) (floor internal-time-units-per-second 20))
+	thereis (trace-roots pointers ignore)
+	while (< (get-internal-real-time) end)
+	do (bt:thread-yield)))
+
 (defun find-inaccessible-objects ()
   "Move the entries of objects that only guardians reach to their
 guardians' ready lists.  False if they couldn't be looked for now."
@@ -152,14 +184,8 @@ guardians' ready lists.  False if they couldn't be looked for now."
       (return-from find-inaccessible-objects t))
     ;; the stack below us may still hold an object we just went past
     (sb-sys:scrub-control-stack)
-    (let* ((ignore (append guardians
-			   ;; the lists and entries holding the objects
-			   (loop for g in guardians
-				 append (loop for tail on (guardian-entries g)
-					      collect tail
-					      append (loop for cell on (car tail) collect cell)))))
-	   ;; another thread's collection is soon over
-	   (paths (loop repeat 50 thereis (trace-roots pointers ignore) do (sleep 0.001)))
+    (let* ((ignore (append guardians (mapcar #'guardian-entries guardians)))
+	   (paths (trace-roots-soon pointers ignore))
 	   (reachable (make-hash-table :test 'eq)))
       (when paths
 	(loop for pointer in pointers
@@ -167,14 +193,16 @@ guardians' ready lists.  False if they couldn't be looked for now."
 	      unless (eql path 0)
 		do (setf (gethash (tg:weak-pointer-value pointer) reachable) t))
 	(dolist (g guardians)
-	  (let ((kept '()) (dead '()))
-	    (dolist (entry (guardian-entries g))
-	      (if (or (not (candidate-p entry collections)) (gethash (first entry) reachable))
-		  (push entry kept)
-		  (push (second entry) dead)))
-	    ;; entries stay newest first; the ready, oldest first
-	    (setf (guardian-entries g) (nreverse kept)
-		  (guardian-ready g) (append (guardian-ready g) dead))))
+	  (let ((entries (guardian-entries g)) (kept 0) (dead '()))
+	    (loop for i below (guardian-count g) by 3
+		  do (cond ((or (not (candidate-p entries i collections))
+				(gethash (svref entries i) reachable))
+			    (replace entries entries :start1 kept :start2 i :end2 (+ i 3))
+			    (incf kept 3))
+			   (t (push (svref entries (+ i 1)) dead))))
+	    (fill entries 0 :start kept)
+	    (setf (guardian-count g) kept
+		  (guardian-ready g) (append (guardian-ready g) (nreverse dead)))))
 	t))))
 
 (defun guardian-next (g)
@@ -182,16 +210,22 @@ guardians' ready lists.  False if they couldn't be looked for now."
 or false."
   (bt:with-lock-held (*guardian-lock*)
     (when (search-due-p)
-      (let ((collections *collections*) (asked (shiftf *asked-collection* nil)))
+      (let ((collections *collections*) (asked (shiftf *asked-collection* nil))
+	    (start (get-internal-real-time)))
 	(if (find-inaccessible-objects)
 	    (setq *guardians-checked-at* collections)
 	    ;; the next call looks again
-	    (when asked (setq *asked-collection* t))))
-      (setq *last-search-time* (get-internal-real-time)))
+	    (when asked (setq *asked-collection* t)))
+	(setq *last-search-time* (get-internal-real-time)
+	      *last-search-took* (- *last-search-time* start))))
     (if (guardian-ready g) (pop (guardian-ready g)) qs:false)))
 
 (defun guardian-unregister (g)
   "Stop G guarding its objects: a list of them (not yet inaccessible)."
   (bt:with-lock-held (*guardian-lock*)
-    (prog1 (mapcar #'first (guardian-entries g))
-      (setf (guardian-entries g) '()))))
+    (let ((objects '()))
+      (loop for i below (guardian-count g) by 3
+	    do (push (svref (guardian-entries g) i) objects))
+      (fill (guardian-entries g) 0)
+      (setf (guardian-count g) 0)
+      objects)))
