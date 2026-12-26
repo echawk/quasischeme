@@ -424,7 +424,10 @@ lengths.)
     (`sb-ext:search-roots`, told to ignore the guardians) which of them
     nothing else reaches.
   - It searches when a guardian is asked for an object: at once after
-    `collect`, and after SBCL's own collections at most once a second.
+    `collect`, and after SBCL's own collections at most once a second and for
+    a tenth of the time. Every other thread waits for it. It takes about a
+    quarter of a second in a small heap, and longer where many guarded
+    objects are held only by one long list, which SBCL follows for each.
   - Guardians are unordered, and a stale stack slot keeps an object
     reachable, as with a conservative collector.
 - **`bin/chez`** is a link to the program that takes Chez's own command line:
