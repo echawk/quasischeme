@@ -1807,11 +1807,11 @@ the command line and exits; DROP-LAST skips it.)"
 		(if (null l0) qs:unspecific (progn :call)))
 	 :call))
     ;; two strings: CL's comparisons, which compare code points as R7RS does
-    ("string=?" (a b) (if (and (simple-string-p a) (simple-string-p b)) (if (string= a b) t qs:false) :call))
-    ("string<?" (a b) (if (and (simple-string-p a) (simple-string-p b)) (if (string< a b) t qs:false) :call))
-    ("string>?" (a b) (if (and (simple-string-p a) (simple-string-p b)) (if (string> a b) t qs:false) :call))
-    ("string<=?" (a b) (if (and (simple-string-p a) (simple-string-p b)) (if (string<= a b) t qs:false) :call))
-    ("string>=?" (a b) (if (and (simple-string-p a) (simple-string-p b)) (if (string>= a b) t qs:false) :call))
+    ("string=?" (a b) (if (and (stringp a) (stringp b)) (if (qs::strings-equal a b) t qs:false) :call))
+    ("string<?" (a b) (if (and (stringp a) (stringp b)) (if (string< a b) t qs:false) :call))
+    ("string>?" (a b) (if (and (stringp a) (stringp b)) (if (string> a b) t qs:false) :call))
+    ("string<=?" (a b) (if (and (stringp a) (stringp b)) (if (string<= a b) t qs:false) :call))
+    ("string>=?" (a b) (if (and (stringp a) (stringp b)) (if (string>= a b) t qs:false) :call))
     ;; the Chez mode's mutators (src/chez/chez.lisp), which refuse an immutable
     ;; object: one with the header flag of src/chez/host.lisp
     ("chez:vector-set!" (v k obj)
@@ -1833,9 +1833,9 @@ the command line and exits; DROP-LAST skips it.)"
 				      ("char>=?" char>= character) ("char-ci=?" char-equal character)
 				      ("char-ci<?" char-lessp character) ("char-ci>?" char-greaterp character)
 				      ("char-ci<=?" char-not-greaterp character) ("char-ci>=?" char-not-lessp character)
-				      ("string=?" string= simple-string) ("string<?" string< simple-string)
-				      ("string>?" string> simple-string) ("string<=?" string<= simple-string)
-				      ("string>=?" string>= simple-string))
+				      ("string=?" qs::strings-equal string) ("string<?" string< string)
+				      ("string>?" string> string) ("string<=?" string<= string)
+				      ("string>=?" string>= string))
 	    collect `(,(concatenate 'string "chez:" name) (a b)
 		      (if (and (typep a ',type) (typep b ',type)) (if (,test a b) t qs:false) :call)))
     ;; R7RS define-record-type's procedures (src/r7rs/syntax.sls), for a

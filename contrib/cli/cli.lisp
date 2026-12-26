@@ -725,6 +725,7 @@ current-command-line-arguments are."
   (qs:disable-float-traps)
   (limit-thread-stacks)
   (set-nursery)
+  (qs::set-compact-length)
   (configure-installation-directory)
   (set-program-arguments (car (uiop:raw-command-line-arguments)) (uiop:command-line-arguments))
   (handler-bind ((serious-condition
@@ -1002,6 +1003,7 @@ is reported, and the program runs anyway."
   (qs:disable-float-traps)
   (limit-thread-stacks)
   (set-nursery)
+  (qs::set-compact-length)
   (find-sbcl-contribs)
   (configure-installation-directory)
   (dolist (dir (uiop:split-string (or (uiop:getenv "QUASISCHEME_LIBRARY_PATH") "") :separator ":"))

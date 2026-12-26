@@ -741,6 +741,7 @@ against Chez's:
 | unboxed flonums in expressions | `ADD-FLONUM-EXPRESSIONS`, src/cptypes.lisp (QSM-0.42) | done | flonums stored in a record are boxed |
 | unboxed flonum results | `MARK-FLONUM-RESULTS`, src/cptypes.lisp (QSM-0.42) | done | a call in tail position returns what its caller's callee does |
 | recursion that builds a list as a loop | src/cpmodcons.lisp (QSM-0.33) | done | recursion through `append` or arithmetic is a recursion |
+| strings of ASCII at one byte a character | src/compact-strings.lisp (QSM-0.53, [compact-strings.md](compact-strings.md)) | done | from 256 characters; SBCL only |
 | vectors of flonums unboxed while loops run | src/cpunpack.lisp (QSM-0.43, [flonum-vectors.md](flonum-vectors.md)) | done | a nest that calls an unknown procedure, or reaches a vector through another, stays boxed |
 | dynamic extent (closures and rest lists on the stack) | src/cpdx.lisp | partly | rest lists passed to `apply` or a loop; procedures written in Scheme (Guile mode's `map`) |
 | cpcommonize (merging similar lambdas) | src/cpcommonize.lisp | done | code size only |

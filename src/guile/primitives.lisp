@@ -10,16 +10,8 @@
 (defun ascii-octets-string (bv start end)
   "BV's bytes from START to END as a string, if all are ASCII; else NIL."
   (let ((end (or end (length bv))))
-    (when (and (typep bv '(simple-array (unsigned-byte 8) (*)))
-	       (typep start 'fixnum) (typep end 'fixnum) (<= 0 start end (length bv)))
-      (locally (declare (type (simple-array (unsigned-byte 8) (*)) bv) (fixnum start end)
-			(optimize speed))
-	(when (loop for i of-type fixnum from start below end always (< (aref bv i) #x80))
-	  (let ((s (make-string (- end start))))
-	    (declare (type (simple-array character (*)) s))
-	    (loop for i of-type fixnum from start below end for j of-type fixnum from 0
-		  do (setf (schar s j) (code-char (aref bv i))))
-	    s))))))
+    (when (and (typep start 'fixnum) (typep end 'fixnum) (<= 0 start end (length bv)))
+      (qs::ascii-octets-string bv start end))))
 
 
 (defun scheme-equal (a b) (qs:scheme-equal-p a b))
@@ -455,10 +447,10 @@ or not: read without the reader's general syntax; else NIL."
 		(unless (and (integerp end) (<= start end (length s))) (out-of-range ,name end))
 		,(if in-place
 		     `(progn (loop for i from start below end
-				   do (setf (char s i) (,mapper (char s i))))
+				   do (setf (qs::string-char s i) (,mapper (char s i))))
 			     *unspecified*)
 		     `(or (qs::map-ascii-case s start end ,(eq mapper 'simple-upcase))
-			  (let ((result (copy-seq s)))
+			  (let ((result (coerce (copy-seq s) 'qs::wide-string)))
 			    (loop for i from start below end
 				  do (setf (char result i) (,mapper (char result i))))
 			    result))))))
@@ -561,14 +553,14 @@ or not: read without the reader's general syntax; else NIL."
 	(declare (fixnum start))
 	(loop for i = (position pred s :start start)
 	      while i
-	      do (push (subseq s start i) parts) (setq start (1+ i)))
-	(push (subseq s start) parts)
+	      do (push (qs::copy-string s start i) parts) (setq start (1+ i)))
+	(push (qs::copy-string s start) parts)
 	(nreverse parts))
   (let ((match (char-matcher pred)) (parts '()) (start 0))
     (loop for i from 0 below (length s)
 	  when (funcall match (char s i))
-	    do (push (subseq s start i) parts) (setq start (1+ i)))
-    (push (subseq s start) parts)
+	    do (push (qs::copy-string s start i) parts) (setq start (1+ i)))
+    (push (qs::copy-string s start) parts)
     (nreverse parts))))
 (defguile "string-rindex" (s pred &optional (start 0) (end (length s)))
   (let ((match (char-matcher pred)))
@@ -617,7 +609,7 @@ or not: read without the reader's general syntax; else NIL."
 		,@(loop for (name test) in pairs
 			collect `(defguile ,name (&optional (a nil a-p) (b nil b-p) &rest more)
 				   ;; two strings, nearly always, need no list
-				   (if (and (null more) (simple-string-p a) (simple-string-p b))
+				   (if (and (null more) (stringp a) (stringp b))
 				       (bool (,test a b))
 				       (let ((strings (append (and a-p (list a)) (and b-p (list b)) more)))
 					 (loop for x in strings for i from 1
@@ -771,7 +763,7 @@ bytevector mutators read-only bytevectors."
     (unless (and (integerp end) (<= start end (length s))) (out-of-range "substring/shared" end))
     (if (and (= start 0) (= end (length s)))
 	s
-	(let ((sub (subseq s start end)))
+	(let ((sub (qs::copy-string s start end)))
 	  (setq *last-mutated-string* nil)
 	  (setf (gethash sub *shared-substrings*) (cons s start))
 	  (push (trivial-garbage:make-weak-pointer sub) (gethash s *string-sharers*))
@@ -785,7 +777,7 @@ bytevector mutators read-only bytevectors."
 	       (let ((base (gethash s *shared-substrings*)))
 		 (when (and base (not (member (car base) done)))
 		   (push (car base) done)
-		   (replace (car base) s :start1 (cdr base))
+		   (qs::move-string (car base) (cdr base) s 0 (length s))
 		   (changed (car base))))
 	       (let ((live '()))
 		 (dolist (p (gethash s *string-sharers*))
@@ -794,7 +786,8 @@ bytevector mutators read-only bytevectors."
 		       (push p live)
 		       (unless (member sub done)
 			 (push sub done)
-			 (replace sub s :start2 (cdr (gethash sub *shared-substrings*)))
+			 (let ((start (cdr (gethash sub *shared-substrings*))))
+			   (qs::move-string sub 0 s start (+ start (length sub))))
 			 (changed sub)))))
 		 (if live
 		     (setf (gethash s *string-sharers*) live)
@@ -802,7 +795,7 @@ bytevector mutators read-only bytevectors."
       (changed s))))
 
 (defguile "substring/read-only" (s start &optional (end (length s)))
-  (read-only-string (subseq s start end)))
+  (read-only-string (qs::copy-string s start end)))
 
 (defguile "symbol->string" (sym)
   ;; its name, read-only, the same each time: kept on the symbol's
@@ -813,19 +806,27 @@ bytevector mutators read-only bytevectors."
     (let* ((old (symbol-plist sym))
 	   (string (getf old 'symbol-string)))
       (when string (return string))
-      (let ((new (read-only-string (copy-seq (qs:scheme-symbol-name sym)))))
+      (let ((new (read-only-string (qs::copy-string (qs:scheme-symbol-name sym)))))
 	(when (eq (sb-ext:compare-and-swap (symbol-plist sym) old (list* 'symbol-string new old)) old)
 	  (return new))))))
 
-(defguile "string-append/shared" (&rest strings) (apply #'concatenate 'string strings))
+(defguile "string-append/shared" (&rest strings) (qs::made-string (apply #'concatenate 'string strings)))
 (defguile "string-bytes-per-char" (s) (if (every (lambda (c) (< (char-code c) 256)) s) 1 4))
 (defguile "string-utf8-length" (s) (length (sb-ext:string-to-octets s :external-format :utf-8)))
-(defguile "string-capitalize" (s) (string-capitalize s))
+(defguile "string-capitalize" (s) (qs::made-string (string-capitalize s)))
 (defguile "string-capitalize!" (s) (nstring-capitalize s))
 (defguile "string-copy!" (to at from &optional (start 0) (end (length from)))
-  (replace to from :start1 at :start2 start :end2 end) *unspecified*)
+  (string-move! "string-copy!" to at from start end) *unspecified*)
+(defun string-move! (who to at from start end)
+  "FROM's characters from START to END, or as many as fit, into TO at AT."
+  (unless (stringp to) (wrong-type who 1 to))
+  (unless (stringp from) (wrong-type who 3 from))
+  (unless (and (typep start 'fixnum) (<= 0 start (length from))) (out-of-range who start))
+  (unless (and (typep end 'fixnum) (<= start end (length from))) (out-of-range who end))
+  (unless (and (typep at 'fixnum) (<= 0 at (length to))) (out-of-range who at))
+  (qs::move-string to at from start (min end (+ start (- (length to) at)))))
 (defguile "string-fill!" (s c &optional (start 0) (end (length s)))
-  (fill s c :start start :end end) *unspecified*)
+  (qs::fill-string s c start end) *unspecified*)
 (defguile "substring-move!" (from start end to at)
   (unless (stringp from) (wrong-type "substring-move!" 1 from))
   (unless (stringp to) (wrong-type "substring-move!" 4 to))
@@ -833,7 +834,7 @@ bytevector mutators read-only bytevectors."
   (unless (and (integerp end) (<= start end (length from))) (out-of-range "substring-move!" end))
   (unless (and (integerp at) (<= 0 at) (<= (+ at (- end start)) (length to)))
     (out-of-range "substring-move!" at))
-  (replace to from :start1 at :start2 start :end2 end) *unspecified*)
+  (qs::move-string to at from start end) *unspecified*)
 (defguile "char-is-both?" (c) (bool (both-case-p c)))	; has case: upper or lower
 
 ;;; ------------------------------------------------------------------
@@ -1942,7 +1943,7 @@ true (the predicate's value) if it matches."
 (defguile "string-replace" (s1 s2 &optional (start1 0) end1 (start2 0) end2)
   (let ((end1 (string-bounds "string-replace" s1 start1 end1))
 	(end2 (string-bounds "string-replace" s2 start2 end2)))
-    (concatenate 'string (subseq s1 0 start1) (subseq s2 start2 end2) (subseq s1 end1))))
+    (qs::append-parts "string-replace" s1 0 start1 s2 start2 end2 s1 end1 (length s1))))
 
 (defun check-string-list (who list)
   (check-proper-list who 1 list)

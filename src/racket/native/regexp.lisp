@@ -232,7 +232,7 @@ turns its single-line mode off."
 (defun input-text (input)
   "INPUT (a string, bytes or path) as a string to match, and whether its
 results are bytes."
-  (cond ((stringp input) (values input nil))
+  (cond ((stringp input) (values (qs::string-storage input) nil)) ; what CL-PPCRE would copy, if not simple
 	((typep input '(simple-array (unsigned-byte 8) (*))) (values (latin-1 input) t))
 	((rpath-p input) (values (rpath-string input) t))
 	(t (racket-error "regexp-match" "contract violation~%  expected: (or/c string? bytes? path? input-port?)~%  given: ~A"
@@ -250,7 +250,7 @@ groups (vectors), or NIL."
 
 (defun result-substring (text bytes s e)
   (if (and s e)
-      (if bytes (map '(simple-array (unsigned-byte 8) (*)) #'char-code (subseq text s e)) (subseq text s e))
+      (if bytes (map '(simple-array (unsigned-byte 8) (*)) #'char-code (subseq text s e)) (qs::copy-string text s e))
       qs:false))
 
 (defun last-bytes (text bytes e count)
@@ -302,7 +302,7 @@ with & and \\N for the match and its groups."
 	    (when (or (not all) (> pos (length text))) (return))))
 	(when (< pos (length text)) (write-string text out :start pos))
 	(let ((result (get-output-stream-string out)))
-	  (if bytes (map '(simple-array (unsigned-byte 8) (*)) #'char-code result) result))))))
+	  (if bytes (map '(simple-array (unsigned-byte 8) (*)) #'char-code result) (qs::made-string result)))))))
 
 (defnative "regexp-replace" (pattern input insert &optional prefix) ()
   (declare (ignore prefix))

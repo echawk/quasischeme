@@ -106,17 +106,8 @@
 
 (defun decode-utf-8 (bytes &optional (start 0) end)
   (let ((end (or end (length bytes))))
-    (if (and (typep bytes '(simple-array (unsigned-byte 8) (*)))
-	     (locally (declare (type (simple-array (unsigned-byte 8) (*)) bytes) (type fixnum start end))
-	       (loop for i of-type fixnum from start below end always (< (aref bytes i) #x80))))
-	;; ASCII, as most lines are: a character per byte
-	(locally (declare (type (simple-array (unsigned-byte 8) (*)) bytes) (type fixnum start end)
-			  (optimize speed))
-	  (let ((s (make-string (- end start))))
-	    (loop for i of-type fixnum from start below end
-		  for j of-type fixnum from 0
-		  do (setf (schar s j) (code-char (aref bytes i))))
-	    s))
+    ;; ASCII, as most lines are, or anything
+    (or (qs::ascii-octets-string bytes start end)
 	(sb-ext:octets-to-string bytes :start start :end end
 				       :external-format (list :utf-8 :replacement (code-char #xFFFD))))))
 
@@ -476,7 +467,7 @@ at eof (or a special, and 1)."
 	       (when (eq c qs:eof-object) (return))
 	       (write-char c out)
 	       (incf count)))
-    (if (and (zerop count) (plusp n)) qs:eof-object (get-output-stream-string out))))
+    (if (and (zerop count) (plusp n)) qs:eof-object (qs::made-string (get-output-stream-string out)))))
 
 (defun buffered-line (p mode)
   "For P's bytes all in its buffer (a file's, a string's), not counting

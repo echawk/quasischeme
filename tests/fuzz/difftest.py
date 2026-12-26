@@ -67,6 +67,8 @@ CONFIGS = {
     "site-closures": ([], {"QUASISCHEME_SITE_CLOSURES": "1"}),
     "parametric": ([], {"QUASISCHEME_PARAMETRIC": "1"}),
     "interpret": ([], {"QUASISCHEME_EVALUATOR": "interpret"}),
+    # every new string of ASCII compact, however short (src/compact-strings.lisp)
+    "compact-strings": ([], {"QUASISCHEME_COMPACT_STRINGS": "1"}),
     "guile-mode": (["--guile"], {"QUASISCHEME_GUILE_CACHE": "0"}),
     # each top-level form apart, not a file's definitions together (src/guile/units.lisp)
     "guile-forms": (["--guile"], {"QUASISCHEME_GUILE_CACHE": "0", "QUASISCHEME_GUILE_UNITS": "0"}),

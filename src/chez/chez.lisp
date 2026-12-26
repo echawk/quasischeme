@@ -910,7 +910,7 @@ car: ...\", \"Exception occurred with non-condition value 42\"."
 		 ;; Chez's: "Exception in car: 5 is not a pair"
 		 (format nil "Exception in ~A: ~A is not ~A" who (written (type-error-datum e))
 			 (case (type-error-expected-type e)
-			   (cons "a pair") (simple-vector "a vector") (simple-string "a string")
+			   (cons "a pair") (simple-vector "a vector") (simple-string "a string") (string "a string")
 			   (t (format nil "of type ~(~A~)" (type-error-expected-type e))))))
 		(t (format nil "Exception: ~A" (quasischeme-api-error-message e))))))))
 

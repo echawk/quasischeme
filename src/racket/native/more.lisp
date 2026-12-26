@@ -80,7 +80,7 @@
   ("list->bytes" (l) (make-array (length l) :element-type '(unsigned-byte 8) :initial-contents l))
   ("bytes>?" (a b) (bool (let ((m (mismatch a b)))
 			   (and m (< m (length a)) (or (= m (length b)) (> (aref a m) (aref b m)))))))
-  ("keyword->immutable-string" (k) (immutable! (copy-seq (rkeyword-name k))))
+  ("keyword->immutable-string" (k) (immutable! (qs::copy-string (rkeyword-name k))))
   ("interned-char?" (c) (bool (characterp c)))
   ("hash-clear" (h) (if (ihash-p h) (empty-ihash (ihash-kind h)) (progn (with-rhash-lock (h) (clrhash (rhash-table h)) (setf (rhash-snapshot h) nil)) h)))
   ("immutable-hash?" (x) (bool (ihash-p x)))

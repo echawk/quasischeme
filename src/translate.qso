@@ -255,7 +255,7 @@
       (IF (NOT (OR (SCHEME-SYMBOL-P FORM)
                    (NUMBERP FORM)
                    (BOOLEANP FORM)
-                   (SIMPLE-STRING-P FORM)
+                   (STRINGP FORM)
                    (CHARACTERP FORM)))
           (WRITE-FORM FORM PORT))
       (OR (EQ (CAR (THE-WHO CONS "car" FORM)) 'QUOTE)
