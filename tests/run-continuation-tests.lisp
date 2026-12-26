@@ -66,6 +66,11 @@
 ("(let ((k #f) (n 0)) (let ((v (vector-map (lambda (x) (call/cc (lambda (c) (if (= x 2) (set! k c)) x))) #(1 2 3)))) (set! n (+ n 1)) (if (= n 1) (k 20) (list n v))))" . "(2 #(1 20 3))")
 ("(let ((k #f) (acc '())) (string-for-each (lambda (c) (call/cc (lambda (r) (if (char=? c #\\b) (set! k r)))) (set! acc (cons c acc))) \"abc\") (if (< (length acc) 5) (k #f) (list->string (reverse acc))))" . "\"abcbc\"")
 ("(let ((k #f) (n 0)) (let ((l (map (lambda (x y) (call/cc (lambda (c) (if (= x 2) (set! k c)) (+ x y)))) '(1 2 3) '(10 20 30)))) (set! n (+ n 1)) (if (= n 1) (k 0) (list n l))))" . "(2 (11 0 33))")
+;; map makes its list in order, so what a continuation shares with it must not
+;; change when another goes on: each return's list is its own
+("(let ((ks '()) (n 0) (r '())) (let ((l (apply map (lambda (x . y) (call/cc (lambda (k) (if (memv x '(2 3)) (set! ks (append ks (list k)))) x))) '((1 2 3 4))))) (set! r (cons l r)) (set! n (+ n 1)) (if (< n 5) ((list-ref ks (if (odd? n) 0 1)) (* n 10)) (reverse r))))" . "((1 2 3 4) (1 10 3 4) (1 2 20 4) (1 30 3 4) (1 2 40 4))")
+("(let ((ks '()) (n 0) (r '())) (let ((l (apply map (lambda (x . y) (call/cc (lambda (k) (if (memv x '(2 3)) (set! ks (append ks (list k)))) x))) '((1 2 3 4) (a b c d))))) (set! r (cons l r)) (set! n (+ n 1)) (if (< n 5) ((list-ref ks (if (odd? n) 0 1)) (* n 10)) (reverse r))))" . "((1 2 3 4) (1 10 3 4) (1 2 20 4) (1 30 3 4) (1 2 40 4))")
+("(let ((ks '()) (n 0) (r '())) (let ((l (apply map (lambda (x . y) (call/cc (lambda (k) (if (memv x '(2 3)) (set! ks (append ks (list k)))) x))) '((1 2 3 4) (a b c d) (5 6 7 8))))) (set! r (cons l r)) (set! n (+ n 1)) (if (< n 5) ((list-ref ks (if (odd? n) 0 1)) (* n 10)) (reverse r))))" . "((1 2 3 4) (1 10 3 4) (1 2 20 4) (1 30 3 4) (1 2 40 4))")
 ;; re-entering through a Lisp procedure without a frame-aware version is an error
 ("(let ((k #f) (n 0)) (guard (e (#t 'barrier)) (let ((r (list-sort (lambda (a b) (call/cc (lambda (c) (if (not k) (set! k c)))) (< a b)) '(3 1 2)))) (set! n (+ n 1)) (if (< n 2) (k #t) r))))" . "barrier")
 ;; a continuation captured inside eval includes the frames outside it

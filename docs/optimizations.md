@@ -637,6 +637,11 @@ largest gains first:
   cache. 64 MB, more once more is live, and 2 MB pages took up to 40% off
   programs that allocate steadily. (On macOS smaller nurseries cost more
   than they saved: "Tried and not kept".)
+  The nursery is also kept: SBCL gives free memory back to the system after
+  a collection of more than its youngest generation, every few of them, and
+  the next 64 MB were page faults again, at one and a half times the time.
+  It does so now only after one of generation 2 or older (QSM-0.52: `deriv`
+  and `cps-fib` a quarter faster, `gcbench` a third).
 - **Immutable hash tables, parameters, byte-string ports**: tries whose
   hashes and shifts are typed, fixnum keys that are their own hash (so
   near keys share nodes), a parameter told by its code and not by a

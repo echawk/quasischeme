@@ -675,6 +675,8 @@ always the largest there: 400 MB, or a tenth of the heap if that's less."
   (let ((kb (ignore-errors (parse-integer (uiop:getenv "QUASISCHEME_NURSERY")))))
     #+sbcl
     (cond ((and kb (plusp kb))
+	   ;; (a saved image has the hook already)
+	   #+linux (setq sb-ext:*after-gc-hooks* (remove 'adjust-nursery sb-ext:*after-gc-hooks*))
 	   (setf (sb-ext:bytes-consed-between-gcs) (* kb 1024)))
 	  (t (let ((largest (max (sb-ext:bytes-consed-between-gcs)
 				 (min 400000000 (floor (sb-ext:dynamic-space-size) 10)))))
@@ -689,7 +691,21 @@ always the largest there: 400 MB, or a tenth of the heap if that's less."
      (sb-alien:extern-alien "madvise" (function sb-alien:int sb-alien:unsigned-long sb-alien:unsigned-long sb-alien:int))
      sb-vm:dynamic-space-start (sb-ext:dynamic-space-size)
      14)				; MADV_HUGEPAGE; refused, it changes nothing
+    #+(and sbcl linux) (keep-nursery-memory)
     kb))
+
+#+(and sbcl linux)
+(defun keep-nursery-memory ()
+  "Have SBCL give the heap's free memory back to the system after a
+collection of generation 2 or older only, not of 1 too.  That one comes
+every few collections, with little live, and the next 64 MB allocated were
+page faults again, each zeroing its page: half as slow again as memory
+that's kept, in one round of three or four.  (gencgc.c's
+small_generation_limit, a signed char; an SBCL without it is left as it
+is.)"
+  (let ((address (sb-sys:find-foreign-symbol-address "small_generation_limit")))
+    (when (and address (= (sb-sys:signed-sap-ref-8 (sb-sys:int-sap address) 0) 1))
+      (setf (sb-sys:signed-sap-ref-8 (sb-sys:int-sap address) 0) 2))))
 
 (defun set-program-arguments (argv0 args)
   "What (command-line), Guile's (program-arguments) and Racket's

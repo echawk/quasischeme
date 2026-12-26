@@ -112,6 +112,7 @@ the tickets marked done here (bench/RESULTS.md, "Against Hawk").
 | Strings: copying, appending, comparing | QSM-0.44, done | `bv2string` takes half its time; `string` doesn't change (9 times Hawk's time): a character is four bytes |
 | Ports: characters and lines | QSM-0.45, done | `cat` takes 2.7 times Hawk's time, from 3.1, `sum1` 1.9, from 3.6 |
 | Slow calls and repeated checks, found by profiling all 57 programs | QSM-0.49, done | 5% on average: `puzzle` 38%, `parsing` 32%, `maze` 28%, `simplex` 24%; Chez mode's `ctak` 30% |
+| Memory that SBCL gave back to the system and faulted in again | QSM-0.52, done | Racket mode: `gcbench` 33%, `deriv` and `cps-fib` 25%; about 1% on programs that hardly allocate |
 | Tail calls that take no stack on ECL and ABCL | QSM-3.2 | very long loops through unknown procedures, which now run out of stack there |
 | The `quasischeme` command on ECL and CCL | QSM-3.5 | today it's a saved SBCL image |
 | Guile and Racket modes on ECL and CCL | QSM-3.6 | today they need SBCL |
@@ -713,6 +714,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.49 | Slow calls found by profiling every benchmark | No program of r7rs-benchmarks spends much of its time in a procedure of ours that could be open-coded or do less. | tests/run-optimizer-tests.lisp; `puzzle`, `maze`, `simplex` |
 | QSM-0.50 | Guile mode: a file's definitions compiled together | A module's or a script's definitions are one body to the optimizer, as Guile's letrectify makes them. | tests/guile-units; r7rs-benchmarks in Guile mode |
 | QSM-0.51 | Guardians, while another thread collects | A guardian's search for unreachable objects never ends the process; it looks again when the other threads' stacks can be read. | tests/run-sbcl-tests.lisp |
+| QSM-0.52 | Allocation in Racket mode: memory kept between collections | A program that allocates steadily has no page faults after its first nursery; `map` makes its list once, in order; `sqrt` of a positive flonum is open-coded in every mode. | tests/run-continuation-tests.lisp, tests/run-optimizer-tests.lisp; `deriv`, `gcbench`, `cps-fib` |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp
