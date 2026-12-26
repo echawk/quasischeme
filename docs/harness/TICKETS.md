@@ -198,6 +198,8 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-6.26 | Chez: conditions carry their continuation, and the inspector walks it | | todo | Found by QSM-6.5 |
 | QSM-6.27 | Racket: primitives' error messages, word for word | | todo | Found by QSM-6.5 |
 | QSM-6.28 | A frame of 13 or more saved values doesn't compile | | todo | Found by QSM-6.5 |
+| QSM-6.29 | A machine with over 2,047 jump table entries is compiled, in vain, at every start | | todo | Found by QSM-6.5 |
+| QSM-6.30 | An assignment to a boxed variable gives back its box | | todo | Found by QSM-6.5 |
 | GATE-6 | Milestone 6 gate | QSM-6.1–QSM-6.6 | todo | |
 
 ## Milestone 7 — Chez (Track Z)

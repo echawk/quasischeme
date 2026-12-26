@@ -745,7 +745,12 @@ be changed."
 	     (:foreign-inline (lower-expr (first args) env))
 	     (:let-values (lower-let-values (car args) (cdr args) env))
 	     (:letrec-values (lower-let-values (car args) (cdr args) env t))
-	     (:set! (lower-set (first args) (lower-expr (second args) env) env))
+	     ;; #<void>: an assignment's own value, of a variable in a box
+	     ;; (continuations.lisp's), is the box (QSM-6.30)
+	     (:set! (let ((form (lower-set (first args) (lower-expr (second args) env) env)))
+		      (if (eq (car form) (core "set!"))
+			  (list (core "begin") form (quoted *void*))
+			  form)))
 	     (:with-continuation-mark
 	      (list (core "racket:call-with-mark") (lower-expr (first args) env)
 		    (lower-expr (second args) env)

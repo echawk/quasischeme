@@ -112,9 +112,14 @@
 	   (and (find #\t name :test #'char-equal)
 		(truthy (funcall (primitive "string->number") (substitute #\e #\t name :test #'char-equal)))))))
 
+(defvar *bar-numberlike-symbols* nil
+  "True to write a symbol like 10pt or -239_1067 between bars: a .zo is
+read by a simpler reader than Racket's, in which _ separates digits.")
+
 (defun write-racket-symbol (name stream)
   (cond ((loop for c across name for i from 0 always (symbol-character-simple-p c i name))
-	 (if (or (string= name "") (reads-as-number-p name))
+	 (if (or (string= name "") (reads-as-number-p name)
+		 (and *bar-numberlike-symbols* (find (char name 0) "+-.0123456789") (some #'digit-char-p name)))
 	     (format stream "|~A|" name)
 	     (write-string name stream)))
 	((find #\| name)

@@ -358,7 +358,9 @@ there is one, else compiled now, into the cache if COMPILED has a key."
 its linklets' forms as text, one after another.")
 
 (defun zo-text-bytes (x)
-  (bytes-of (with-output-to-string (s) (print-value x s :write))))
+  ;; printer.lisp's, defined later
+  (progv '(*bar-numberlike-symbols*) '(t)
+    (bytes-of (with-output-to-string (s) (print-value x s :write)))))
 
 (defun zo-linklet-form (x)
   "Linklet form X without its correlated objects, but those of its
