@@ -92,8 +92,8 @@ dependencies on the board.
 2026-12-24). The ratios are times Chez's time on x86-64, December 2026;
 what each would help is a guess from profiles until it's measured. On the
 same machine Hawk, a tracing JIT, takes 0.57 times Chez's time on
-r7rs-benchmarks and quasischeme took 0.90 when this was written, 0.75 since
-the tickets marked done here (bench/RESULTS.md, "Against Hawk").
+r7rs-benchmarks and quasischeme took 0.90 when this was written, 0.67 since
+the tickets marked done here (2026-12-26; bench/RESULTS.md, "Against Hawk").
 
 | Work | Ticket | Expected to help |
 |---|---|---|
