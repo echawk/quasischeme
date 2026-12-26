@@ -11,5 +11,7 @@
 (define text (file->string (build-path dest "manual.md")))
 (delete-directory/files dest)
 (mark! 'run)
-(printf "~a characters, ~a\n" (string-length text) (sha1 (open-input-string text)))
-(for ([line (string-split text "\n")] [i 4000] #:when (zero? (modulo i 100))) (displayln line))
+;; sorted: the index's entries of one name are in a hash table's order
+(define lines (sort (string-split text "\n") string<?))
+(printf "~a characters, ~a\n" (string-length text) (sha1 (open-input-string (string-join lines "\n"))))
+(for ([line lines] [i 4000] #:when (zero? (modulo i 100))) (displayln line))

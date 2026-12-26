@@ -124,6 +124,10 @@ k), or a list of them."
 	(t (racket-error "procedure-reduce-arity" "contract violation~%  expected: procedure-arity?~%  given: ~A"
 			 (written arity)))))
 
+(defvar *renamed-procedures* (make-hash-table :test 'eq :weakness :key :synchronized t)
+  "procedure-rename's procedures and their names (handlers.lisp),
+and those of procedures of a reduced arity.")
+
 (defvar *reduced-arity-of* (make-hash-table :test 'eq :weakness :key :synchronized t)
   "A procedure made by reduce-arity -> the procedure it wraps.")
 
@@ -132,12 +136,14 @@ k), or a list of them."
 they are some of PROC's; our arities of struct procedures and wrappers
 are approximate, so that isn't checked.)"
   (declare (ignore who))
-  (let ((new (lambda (&rest args)
+  (let* ((name (if (truthy name) name (object-name-of proc)))
+	 (new (lambda (&rest args)
 	       (if (logbitp (length args) mask)
 		   (apply proc args)
 		   (racket-arity-error (if (truthy name) (rname name) "#<procedure>") (length args))))))
     (setf (gethash new *arity-masks*) mask)
     (setf (gethash new *reduced-arity-of*) proc)
+    (when (truthy name) (setf (gethash new *renamed-procedures*) name))
     new))
 
 (defnative "procedure-reduce-arity" (proc arity &optional (name qs:false) realm) (:rumble "procedure-reduce-arity")

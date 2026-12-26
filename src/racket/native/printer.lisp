@@ -94,6 +94,35 @@
 		 (t (write-char c stream))))
   (write-char #\" stream))
 
+;;; By Racket's rules (io/print/symbol.rkt), not R7RS's: what would read
+;;; as another datum is between bars, or, if it has a bar, with \s.  What
+;;; only looks like a number (10pt, 1+), or starts with #%, is as it is.
+(defun symbol-character-simple-p (c i name)
+  (not (or (find c "()[]{}\"\\',;`|") (char= c (code-char #xFEFF)) (sb-unicode:whitespace-p c)
+	   (and (char= c #\#) (zerop i)
+		(not (and (> (length name) 1) (char= (char name 1) #\%))))
+	   (and (char= c #\.) (= (length name) 1)))))
+
+(defun reads-as-number-p (name)
+  "Whether NAME, a symbol's, reads as a number."
+  (and (plusp (length name))
+       (or (digit-char-p (char name 0)) (find (char name 0) "+-."))
+       (or (truthy (funcall (primitive "string->number") name))
+	   ;; an extflonum: 1t3
+	   (and (find #\t name :test #'char-equal)
+		(truthy (funcall (primitive "string->number") (substitute #\e #\t name :test #'char-equal)))))))
+
+(defun write-racket-symbol (name stream)
+  (cond ((loop for c across name for i from 0 always (symbol-character-simple-p c i name))
+	 (if (or (string= name "") (reads-as-number-p name))
+	     (format stream "|~A|" name)
+	     (write-string name stream)))
+	((find #\| name)
+	 (loop for c across name for i from 0
+	       do (unless (symbol-character-simple-p c i name) (write-char #\\ stream))
+		  (write-char c stream)))
+	(t (format stream "|~A|" name))))
+
 (defun host-write (x stream) (funcall (qsx:host-ref "write") x stream))
 (defun host-display (x stream) (funcall (qsx:host-ref "display") x stream))
 
@@ -343,7 +372,8 @@ and without the trailing elements equal to the one before."
 		     ((or (struct-type-prefab-key type) (struct-visible-p x))
 		      (format stream "#<~A>" (rname (struct-type-name type))))
 		     ((typep x 'applicable-rstruct)
-		      (unreadable (format nil "#<procedure:~A>" (rname (struct-type-name type)))))
+		      (unreadable (format nil "#<procedure:~A>"
+					  (or (procedure-name-string x) (rname (struct-type-name type))))))
 		     (t (unreadable (format nil "#<~A>" (rname (struct-type-name type))))))))
 	    ((struct-type-p x) (unreadable (format nil "#<struct-type:~A>" (rname (struct-type-name x)))))
 	    ((functionp x)
@@ -352,24 +382,8 @@ and without the trailing elements equal to the one before."
 	    ((extflonum-p x) (write-string (extflonum-str x) stream))
 	    ((numberp x) (write-string (racket-number-string x) stream))
 	    ((eq mode :display) (host-display x stream))
-	    ;; a symbol with a | in it: Racket's \-escapes, not R7RS's
-	    ;; |...\|...|, which Racket reads differently (a backslash between
-	    ;; bars is itself); the first character escaped too, so that it
-	    ;; can't read as a number
-	    ((and (symbolp x) x (not (eq x qs:true)) (not (eq x qs:false)) (find #\| (rname x)))
-	     (let ((name (rname x)))
-	       (loop for c across name for i from 0
-		     do (when (or (zerop i) (find c "|\\()[]{}\"';`,#") (sb-unicode:whitespace-p c))
-			  (write-char #\\ stream))
-			(write-char c stream))))
-	    ;; brackets and braces delimit in Racket, not in R7RS, whose
-	    ;; writer the host's is: such a symbol between bars (syntax-color's
-	    ;; lexer quotes '{, and its .zo didn't read back)
-	    ((and (symbolp x) x (not (eq x qs:true)) (not (eq x qs:false))
-		  (find-if (lambda (c) (find c "[]{}")) (rname x)))
-	     (write-char #\| stream)
-	     (write-string (rname x) stream)
-	     (write-char #\| stream))
+	    ((and (symbolp x) x (not (eq x qs:true)) (not (eq x qs:false)))
+	     (write-racket-symbol (rname x) stream))
 	    (t (host-write x stream))))))
 
 (defvar *print-constructors* nil

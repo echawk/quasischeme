@@ -338,6 +338,23 @@ run.chez = "{chez} --libdirs .:lib --script {drivers}/dataframe.ss"
 run.qs = "{qs} --chez --libdirs .:lib --script {drivers}/dataframe.ss"
 
 [[program]]
+name = "scmutils"
+repo = "fedeinthemix/chez-scmutils"
+commit = "1a1c8f42197cd3204b09df60603a409bbddb8bf7"
+also = [["fedeinthemix/chez-mit", "848914273663d18e818a4c119e7cf12ceae90b3b", "mit"], ["arcfide/chez-srfi", "925ec9bd043380886412b27b4169a7bfa22b1e32", "chez-srfi"]]
+own = "chez"
+changed = 2024
+kind = "computer algebra"
+about = "scmutils, algebra and classical mechanics: its example files, and the equations of motion of a pendulum and a central field"
+prepare = """
+mkdir -p srfi-root/srfi
+cd chez-srfi; for f in *; do ln -sfn "../../chez-srfi/$f" "../srfi-root/srfi/$f"; done
+for f in %3a*; do ln -sfn "../../chez-srfi/$f" "../srfi-root/srfi/:${f#%3a}"; done
+"""
+run.chez = "{chez} --libdirs .:mit:srfi-root --script {drivers}/scmutils.ss tests/test-1.ss tests/test-2.ss tests/test-numerics.ss"
+run.qs = "{qs} --chez --libdirs .:mit:srfi-root --script {drivers}/scmutils.ss tests/test-1.ss tests/test-2.ss tests/test-numerics.ss"
+
+[[program]]
 name = "harlan"
 repo = "eholk/harlan"
 commit = "3afd95b1c3ad02a354481774585e866857a687b8"
@@ -507,6 +524,18 @@ run.guile = "{guile} -L . {drivers}/guilescript.scm examples/binary-search.gs ex
 run.qs = "{qs} --guile -L . {drivers}/guilescript.scm examples/binary-search.gs examples/fibonacci.gs examples/vector-reverse.gs examples/macro-add1.gs examples/halve.gs examples/macro-when.gs"
 
 [[program]]
+name = "swank"
+repo = "ecraven/r7rs-swank"
+commit = "40a76d316d7f513945f93ac101982d55c4eca95d"
+own = "guile"
+changed = 2026
+kind = "editor support"
+about = "r7rs-swank, what Emacs's SLIME talks to: a session of 18 requests, 200 times"
+prepare = "cp $DRIVERS/lib/swank-session.scm ."
+run.guile = "{guile} -L . {drivers}/swank.scm"
+run.qs = "{qs} --guile -L . {drivers}/swank.scm"
+
+[[program]]
 name = "jscreme"
 repo = "schani/jscreme"
 commit = "589182e551ba9f0fd5194bb64881fd72c41ec1ad"
@@ -535,3 +564,31 @@ echo '(define-module (artanis version) #:export (artanis-version)) (define artan
 """
 run.guile = "{guile} -L . -L test-suite -L guile-json {drivers}/artanis.scm cookie draw exception hash passwd proto-table remote-info request stream websocket ws-conn ws-protocol ws-server ws-topic rate-limit"
 run.qs = "{qs} --guile -L . -L test-suite -L guile-json {drivers}/artanis.scm cookie draw exception hash passwd proto-table remote-info request stream websocket ws-conn ws-protocol ws-server ws-topic rate-limit"
+
+[[program]]
+name = "typed-racket"
+repo = "racket/math"
+commit = "56ede2b18213b769d6fb84c8e6a0174ae3810c4e"
+own = "racket"
+changed = 2026
+kind = "type checker"
+about = "Typed Racket checks and expands seven modules of its math library, 1,400 lines"
+run.racket = "{racket} -y {drivers}/typed.rkt"
+run.qs = "{qs} --racket {drivers}/typed.rkt"
+
+[[program]]
+name = "rhombus"
+repo = "racket/rhombus"
+commit = "73ff7379b00802262705852a78af3c1d7f203eda"
+own = "racket"
+changed = 2026
+kind = "programming language"
+about = "Rhombus, a language with a conventional syntax on Racket's macros: its tests of classes, lists and maps, 3,900 lines"
+also = [["sorawee/pretty-expressive", "8cdb90b6a86d30715de309e4fbc86ac72b5f0715", "pretty"]]
+prepare = """
+mkdir roots; ln -s ../pretty/pretty-expressive-lib roots/pretty-expressive
+# the language as its modules, not flattened into one, which compiles it four times
+sed -i 's/^#; #:no-demod/#:no-demod/' rhombus-lib/rhombus/private/amalgam.rkt
+"""
+run.racket = "{racket} -y {drivers}/rhombus.rkt . class list map"
+run.qs = "{qs} --racket {drivers}/rhombus.rkt . class list map"

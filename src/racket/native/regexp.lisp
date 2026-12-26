@@ -28,10 +28,44 @@
 
 (defun latin-1 (bytes) (map 'string #'code-char bytes))
 
+(defparameter *posix-classes*
+  (let ((control (format nil "~C-~C" (code-char 0) (code-char 31))))
+    `(("alpha" . "a-zA-Z") ("upper" . "A-Z") ("lower" . "a-z") ("digit" . "0-9") ("xdigit" . "0-9a-fA-F")
+      ("alnum" . "a-zA-Z0-9") ("word" . "a-zA-Z0-9_") ("blank" . ,(format nil " ~C" (code-char 9)))
+      ("space" . ,(format nil " ~{~C~}" (mapcar #'code-char '(9 10 12 13))))
+      ("graph" . "!-~") ("print" . ,(format nil " -~~~C" (code-char 9)))
+      ("cntrl" . ,control) ("ascii" . ,(format nil "~C-~C" (code-char 0) (code-char 127)))))
+  "Racket's [:NAME:]s, ASCII all, as what stands in a class for each.")
+
+(defun expand-posix-classes (source)
+  "SOURCE, a pregexp's, with the [:alpha:]s in its classes spelled out:
+CL-PPCRE has none, and took [[:alpha:]] for one of [:alph and a ]."
+  (if (not (search "[:" source))
+      source
+      (with-output-to-string (out)
+	(let ((i 0) (n (length source)) (in-class nil))
+	  (flet ((copy () (write-char (char source i) out) (incf i)))
+	    (loop while (< i n)
+		  do (let ((c (char source i)))
+		       (cond ((and (char= c #\\) (< (1+ i) n)) (copy) (copy))
+			     ((and in-class (char= c #\[) (< (1+ i) n) (char= (char source (1+ i)) #\:))
+			      (let* ((end (search ":]" source :start2 (+ i 2)))
+				     (class (and end (assoc (subseq source (+ i 2) end) *posix-classes* :test #'string=))))
+				(cond (class (write-string (cdr class) out) (setq i (+ end 2)))
+				      (t (copy)))))
+			     ((and in-class (char= c #\])) (setq in-class nil) (copy))
+			     ((and (not in-class) (char= c #\[))
+			      (setq in-class t)
+			      (copy)
+			      (when (and (< i n) (char= (char source i) #\^)) (copy))
+			      ;; a ] first is a member
+			      (when (and (< i n) (char= (char source i) #\])) (copy)))
+			     (t (copy))))))))))
+
 (defun translate-regexp (source px)
   "SOURCE (a string) in CL-PPCRE's syntax."
   (if px
-      source
+      (expand-posix-classes source)
       (with-output-to-string (out)
 	(loop with i = 0
 	      while (< i (length source))

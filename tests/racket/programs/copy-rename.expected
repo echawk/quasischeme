@@ -1,0 +1,29 @@
+"copy-file: destination exists\n  source path: D/a\n  destination path: D/b""exists"
+b: "two" 644
+b: "one" 640
+c: "one" 640
+e: "one" 600
+"copy-file: cannot open source file\n  source path: D/none\n  destination path: D/f\n  system error: No such file or directory; errno=2"2
+b: "one" 640
+"rename-file-or-directory: cannot rename file or directory;\n the destination path already exists\n  source path: D/a\n  dest path: D/g""exists"
+g: "four" 644
+a: "one" 640
+g: "one" 640
+h: "one" 640
+"rename-file-or-directory: cannot rename file or directory\n  source path: D/none\n  dest path: D/i\n  system error: No such file or directory; errno=2"2
+"copy-file: cannot open destination file\n  source path: D/h\n  destination path: D/none/x\n  system error: No such file or directory; errno=2"2
+"delete-file: cannot delete file\n  path: D/none\n  system error: No such file or directory; errno=2"2
+"delete-directory: cannot delete directory\n  path: D/none\n  system error: No such file or directory; errno=2"2
+"make-directory: cannot make directory;\n the path already exists\n  path: D""exists"
+"make-directory: cannot make directory\n  path: D/none/a\n  system error: No such file or directory; errno=2"2
+700
+"file-size: cannot get size\n  path: D/none\n  system error: No such file or directory; errno=2"2
+"file-or-directory-modify-seconds: error getting file/directory time\n  path: D/none\n  system error: No such file or directory; errno=2"2
+none
+1000
+"file-or-directory-type: access failed\n  path: D/none\n  system error: No such file or directory; errno=2"2
+"file-or-directory-permissions: update failed\n  path: D/none\n  system error: No such file or directory; errno=2"2
+"directory-list: could not open directory\n  path: D/none\n  system error: No such file or directory; errno=2"2
+([link]* b c dd e h)
+(b c dd e h)
+#f

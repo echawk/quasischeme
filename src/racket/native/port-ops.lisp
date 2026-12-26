@@ -699,9 +699,16 @@ count, eof or a special); 0 for none yet."
 
 (defnative "file-or-directory-permissions" (path &optional (mode qs:false)) ()
   (let* ((name (native-path "file-or-directory-permissions" path))
-	 (st (stat-of "file-or-directory-permissions" "access failed" name nil))
-	 (m (mode-name mode)))
-    (cond ((null m)
+	 (st (if (integerp mode)
+		 nil
+		 (stat-of "file-or-directory-permissions" "access failed" name nil)))
+	 (m (if (integerp mode) nil (mode-name mode))))
+    (cond ((integerp mode)
+	   #+sbcl
+	   (posix-try "file-or-directory-permissions" "update failed" (lambda () (sb-posix:chmod name mode))
+		      (list "path" name))
+	   *void*)
+	  ((null m)
 	   (append (and (accessible-p name sb-posix:x-ok) (list (rsym "execute")))
 		   (and (accessible-p name sb-posix:w-ok) (list (rsym "write")))
 		   (and (accessible-p name sb-posix:r-ok) (list (rsym "read")))))

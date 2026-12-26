@@ -195,22 +195,20 @@ name resolver asks a few times for each module required."
 (defnative "link-exists?" (p) (:leaf t)
   (bool (ignore-errors (sb-posix:s-islnk (sb-posix:stat-mode (sb-posix:lstat (native-path "link-exists?" p)))))))
 (defnative "file-size" (p) (:leaf t)
-  (sb-posix:stat-size (sb-posix:stat (native-path "file-size" p))))
+  (sb-posix:stat-size (stat-of "file-size" "cannot get size" (native-path "file-size" p) nil)))
 (defnative "file-or-directory-modify-seconds" (p &optional secs fail) ()
-  (declare (ignore secs))
-  (let ((st (ignore-errors (sb-posix:stat (native-path "file-or-directory-modify-seconds" p)))))
-    (cond (st (sb-posix:stat-mtime st))
-	  ((and fail (functionp fail)) (funcall fail))
-	  (t (racket-error "file-or-directory-modify-seconds" "error getting file/directory time~%  path: ~A"
-			   (native-path "" p))))))
+  (let* ((who "file-or-directory-modify-seconds")
+	 (name (native-path who p))
+	 (setting (truthy (or secs qs:false))))
+    (cond ((and (functionp fail) (not (ignore-errors (sb-posix:stat name)))) (funcall fail))
+	  (setting
+	   #+sbcl
+	   (posix-try who "error setting file/directory time" (lambda () (sb-posix:utime name secs secs)) (list "path" name))
+	   *void*)
+	  (t (sb-posix:stat-mtime (stat-of who "error getting file/directory time" name nil))))))
 (defnative "directory-list" (&optional (p (funcall *current-directory*)) &rest options) (:leaf t)
   (declare (ignore options))
-  (let ((dir (uiop:ensure-directory-pathname (native-path "directory-list" p))))
-    (sort (mapcar (lambda (x)
-		    (make-rpath (let ((n (namestring x)))
-				  (car (last (explode n))))))
-		  (append (uiop:directory-files dir) (uiop:subdirectories dir)))
-	  #'string< :key #'rpath-string)))
+  (sort (mapcar #'make-rpath (directory-names (native-path "directory-list" p))) #'string< :key #'rpath-string))
 
 ;;; ------------------------------------------------------------------
 ;;; find-system-path: Racket's collections and configuration are the

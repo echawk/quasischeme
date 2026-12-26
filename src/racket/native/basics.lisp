@@ -389,9 +389,6 @@ error-value->string-handler (handlers.lisp), printed as print does."
 (defnative "procedure-arity-mask" (f) (:leaf t)
   (or (ignore-errors (arity-mask f)) -1))
 
-(defvar *renamed-procedures* (make-hash-table :test 'eq :weakness :key :synchronized t)
-  "procedure-rename's procedures and their names (handlers.lisp).")
-
 (defun object-name-property (x)
   "X's name from its type's prop:object-name: a procedure of X, or the
 index of a field of the type that has the property; or NIL."
@@ -448,6 +445,9 @@ lexical's name less the suffixes the linklet compiler gives it
 	     (struct-type-name (struct-of-type x))))
 	((struct-type-p x) (struct-type-name x))
 	((and (functionp x) (gethash x *renamed-procedures*)))
+	;; a chaperone or an impersonator: what it wraps
+	((and (functionp x) (impersonation x))
+	 (funcall (native-function (gethash "object-name" *natives*)) (impersonation-of (impersonation x))))
 	((and (functionp x) (local-function-name x)))
 	((functionp x)
 	 (let ((name (ignore-errors (sb-kernel:%fun-name x))))

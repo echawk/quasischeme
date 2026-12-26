@@ -273,20 +273,105 @@
 ;;; ------------------------------------------------------------------
 ;;; Files, time, the process
 
+#+sbcl
+(defun posix-try (who what thunk paths &optional exists)
+  "Calls THUNK.  An errno it stops with is Racket's error: WHO, WHAT,
+PATHS (a list of labels and paths) and the system's words; for a path
+that exists already, with EXISTS's words, exn:fail:filesystem:exists."
+  (handler-case (funcall thunk)
+    (sb-posix:syscall-error (e)
+      (let ((errno (sb-posix:syscall-errno e)))
+	(if (and exists (= errno sb-posix:eexist))
+	    (do-raise (make-exn "exn:fail:filesystem:exists"
+				(format nil "~A: ~A~{~%  ~A: ~A~}" who exists paths)))
+	    (do-raise (make-exn "exn:fail:filesystem:errno"
+				(format nil "~A: ~A~{~%  ~A: ~A~}~%  system error: ~A; errno=~D"
+					who what paths (sb-int:strerror errno) errno)
+				(cons errno (rsym "posix")))))))))
+
+#+sbcl
+(defun directory-names (dir)
+  "The names of what DIR (a string) holds, as strings."
+  (let ((d (posix-try "directory-list" "could not open directory" (lambda () (sb-posix:opendir dir)) (list "path" dir))))
+    (unwind-protect
+	 (loop for entry = (sb-posix:readdir d)
+	       until (sb-alien:null-alien entry)
+	       for name = (sb-posix:dirent-name entry)
+	       unless (member name '("." "..") :test #'string=)
+		 collect name)
+      (sb-posix:closedir d))))
+
+#+sbcl
+(defun copy-file-to (from to exists-ok? permissions replace-permissions?)
+  "Racket's copy-file, by the steps of its rktio_copy_file."
+  (let ((who "copy-file")
+	(paths (list "source path" from "destination path" to))
+	(in nil) (out nil))
+    (flet ((try (what thunk &optional exists) (posix-try who what thunk paths exists)))
+      (unwind-protect
+	   (progn
+	     (setq in (try "cannot open source file" (lambda () (sb-posix:open from sb-posix:o-rdonly))))
+	     (let* ((mode (sb-posix:stat-mode (sb-posix:fstat in)))
+		    (bits (if (truthy permissions) permissions (logand mode #o7777)))
+		    (buffer (make-octets 65536)))
+	       (when (sb-posix:s-isdir mode)
+		 (racket-error who "error reading source-file metadata~{~%  ~A: ~A~}~%  system error: is a directory" paths))
+	       (setq out (try "cannot open destination file"
+			      (lambda ()
+				(sb-posix:open to (logior sb-posix:o-wronly sb-posix:o-creat
+							  (if (truthy exists-ok?) sb-posix:o-trunc sb-posix:o-excl))
+					       bits))
+			      "destination exists"))
+	       (sb-sys:with-pinned-objects (buffer)
+		 (loop with sap = (sb-sys:vector-sap buffer)
+		       for n = (try "error reading source file" (lambda () (sb-posix:read in sap 65536)))
+		       until (zerop n)
+		       do (loop with done = 0
+				while (< done n)
+				do (incf done (try "error writing destination file"
+						   (lambda () (sb-posix:write out (sb-sys:sap+ sap done) (- n done))))))))
+	       (when (truthy replace-permissions?)
+		 (try "error writing destination-file metadata" (lambda () (sb-posix:fchmod out bits))))))
+	(when in (sb-posix:close in))
+	(when out (sb-posix:close out))))
+    *void*))
+
 (defnatives "#%kernel"
-  ("delete-file" (p) (delete-file (native-path "delete-file" p)) *void*)
-  ("delete-directory" (p) (sb-posix:rmdir (native-path "delete-directory" p)) *void*)
-  ("make-directory" (p &optional perms) (declare (ignore perms))
-   (sb-posix:mkdir (native-path "make-directory" p) #o777) *void*)
-  ("copy-file" (from to &optional exists-ok?) (declare (ignore exists-ok?))
-   (uiop:copy-file (native-path "copy-file" from) (native-path "copy-file" to)) *void*)
-  ("rename-file-or-directory" (from to &optional exists-ok?) (declare (ignore exists-ok?))
-   (sb-posix:rename (native-path "rename-file-or-directory" from) (native-path "rename-file-or-directory" to)) *void*)
+  ("delete-file" (p)
+   (let ((name (native-path "delete-file" p)))
+     #+sbcl (posix-try "delete-file" "cannot delete file" (lambda () (sb-posix:unlink name)) (list "path" name))
+     #-sbcl (delete-file name)
+     *void*))
+  ("delete-directory" (p)
+   (let ((name (native-path "delete-directory" p)))
+     (posix-try "delete-directory" "cannot delete directory" (lambda () (sb-posix:rmdir name)) (list "path" name))
+     *void*))
+  ("make-directory" (p &optional (perms #o777))
+   (let ((name (native-path "make-directory" p)))
+     (posix-try "make-directory" "cannot make directory" (lambda () (sb-posix:mkdir name (if (truthy perms) perms #o777)))
+		(list "path" name) (format nil "cannot make directory;~% the path already exists"))
+     *void*))
+  ("copy-file" (from to &optional (exists-ok? qs:false) (permissions qs:false) (replace-permissions? qs:true))
+   (unless (or (not (truthy permissions)) (typep permissions '(integer 0 65535)))
+     (contract-error "copy-file" "(or/c #f (integer-in 0 65535))" permissions))
+   (copy-file-to (native-path "copy-file" from) (native-path "copy-file" to)
+		 exists-ok? permissions replace-permissions?))
+  ("rename-file-or-directory" (from to &optional (exists-ok? qs:false))
+   (let* ((who "rename-file-or-directory")
+	  (from (native-path who from)) (to (native-path who to))
+	  (paths (list "source path" from "dest path" to)))
+     (when (and (not (truthy exists-ok?)) (file-kind to))
+       (do-raise (make-exn "exn:fail:filesystem:exists"
+			   (format nil "~A: cannot rename file or directory;~% the destination path already exists~{~%  ~A: ~A~}"
+				   who paths))))
+     (posix-try who "cannot rename file or directory" (lambda () (sb-posix:rename from to)) paths)
+     *void*))
   ("file-or-directory-type" (p &optional must-exist?)
-   (let ((st (ignore-errors (sb-posix:lstat (native-path "file-or-directory-type" p)))))
-     (cond ((null st) (if (truthy (or must-exist? qs:false))
-			  (racket-error "file-or-directory-type" "access failed~%  path: ~A" (path-string "" p))
-			  qs:false))
+   (let* ((name (native-path "file-or-directory-type" p))
+	  (st (if (truthy (or must-exist? qs:false))
+		  (stat-of "file-or-directory-type" "access failed" name t)
+		  (ignore-errors (sb-posix:lstat name)))))
+     (cond ((null st) qs:false)
 	   ((sb-posix:s-islnk (sb-posix:stat-mode st)) (rsym "link"))
 	   ((sb-posix:s-isdir (sb-posix:stat-mode st)) (rsym "directory"))
 	   (t (rsym "file")))))
