@@ -50,7 +50,7 @@
   (funcall (native-function (gethash "object-name" *natives*)) f))
 
 (defun immutable-copy (s)
-  (if (immutable-p s) s (immutable! (copy-seq s))))
+  (if (immutable-p s) s (immutable! (qs::copy-string s))))
 
 (defmacro define-param (variable name value &optional guard)
   "VARIABLE, a parameter named NAME that has VALUE, also #%kernel's NAME."
@@ -1010,7 +1010,7 @@ through their filters, wants of messages about TOPIC (any, if #f)."
 		     (setq msg (immutable! (vector level
 						   (immutable! (if (and (truthy prefix?) (truthy topic))
 								   (concatenate 'string (rname topic) ": " message)
-								   (copy-seq message)))
+								   (qs::copy-string message)))
 						   data topic))))
 		   (setf (log-receiver-queue r) (nconc (log-receiver-queue r) (list msg)))))
 	       (let ((parent (rlogger-parent logger)))

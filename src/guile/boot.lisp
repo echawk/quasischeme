@@ -461,7 +461,7 @@ Lisp's message TEXT about keyword arguments."
       ((and type-error (satisfies qs:condition-who))
        (let* ((who (qs:condition-who c)) (v (type-error-datum c))
 	      (what (case (type-error-expected-type c)
-		      (cons "pair") (simple-vector "vector") (simple-string "string") (t "object"))))
+		      (cons "pair") (simple-vector "vector") (string "string") (t "object"))))
 	 (values (ssym "wrong-type-arg")
 		 (if (member who '("car" "cdr" "vector-ref" "vector-set!" "vector-length"
 				   "string-ref" "string-length")

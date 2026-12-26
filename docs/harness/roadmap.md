@@ -109,10 +109,11 @@ the tickets marked done here (bench/RESULTS.md, "Against Hawk").
 | Copies of a procedure for flonum arguments, results included | QSM-0.42, done | `ray` takes 1.8 times Hawk's time, from 4.1, `nucleic` 1.2, from 2.4, and `fibfp` 0.55, from 2.2 |
 | Vectors of flonums, unboxed while a nest of loops runs | QSM-0.43 (docs/flonum-vectors.md), done | `fft` takes 1.8 times Hawk's time, from 4.9 |
 | What range an integer is in; vectors of numbers open-coded | QSM-0.47, done | `fft` written with an f64vector: 0.21 s from 0.76. Nothing on ordinary vectors |
-| Strings: copying, appending, comparing | QSM-0.44, done | `bv2string` takes half its time; `string` doesn't change (9 times Hawk's time): a character is four bytes |
+| Strings: copying, appending, comparing | QSM-0.44, done | `bv2string` takes half its time; `string` doesn't change (9 times Hawk's time): a character is four bytes, one since QSM-0.53 |
 | Ports: characters and lines | QSM-0.45, done | `cat` takes 2.7 times Hawk's time, from 3.1, `sum1` 1.9, from 3.6 |
 | Slow calls and repeated checks, found by profiling all 57 programs | QSM-0.49, done | 5% on average: `puzzle` 38%, `parsing` 32%, `maze` 28%, `simplex` 24%; Chez mode's `ctak` 30% |
 | Memory that SBCL gave back to the system and faulted in again | QSM-0.52, done | Racket mode: `gcbench` 33%, `deriv` and `cps-fib` 25%; about 1% on programs that hardly allocate |
+| Strings of one byte a character | QSM-0.53, done | `string` 77% in R7RS and Guile mode, Racket's `string-grow` 68%, `bv2string` 14 to 24%; other programs as they were |
 | Tail calls that take no stack on ECL and ABCL | QSM-3.2 | very long loops through unknown procedures, which now run out of stack there |
 | The `quasischeme` command on ECL and CCL | QSM-3.5 | today it's a saved SBCL image |
 | Guile and Racket modes on ECL and CCL | QSM-3.6 | today they need SBCL |
@@ -715,6 +716,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.50 | Guile mode: a file's definitions compiled together | A module's or a script's definitions are one body to the optimizer, as Guile's letrectify makes them. | tests/guile-units; r7rs-benchmarks in Guile mode |
 | QSM-0.51 | Guardians, while another thread collects | A guardian's search for unreachable objects never ends the process; it looks again when the other threads' stacks can be read. | tests/run-sbcl-tests.lisp |
 | QSM-0.52 | Allocation in Racket mode: memory kept between collections | A program that allocates steadily has no page faults after its first nursery; `map` makes its list once, in order; `sqrt` of a positive flonum is open-coded in every mode. | tests/run-continuation-tests.lisp, tests/run-optimizer-tests.lisp; `deriv`, `gcbench`, `cps-fib` |
+| QSM-0.53 | Compact strings | A long string of ASCII takes one byte a character on SBCL, in every mode, and stays the same object when another character is stored in it; no program is slower for it. | tests/run-library-tests.lisp; difftest `compact-strings`; `string`, `bv2string` |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp

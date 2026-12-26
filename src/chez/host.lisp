@@ -88,7 +88,7 @@ find its own cc1)."
   (let ((s (make-string-output-stream)))
     (let ((*standard-output* s)) (funcall thunk))
     ;; as Chez's: no output is the one empty string
-    (let ((string (coerce (get-output-stream-string s) 'simple-string)))
+    (let ((string (qs::made-string (get-output-stream-string s))))
       (if (zerop (length string)) (empty-like string) string))))
 
 (defprim "chez:current-directory" (&optional dir)
@@ -1425,12 +1425,13 @@ unspecified value too: #<void>."
 
 (declaim (inline immutable-p))
 (defun immutable-p (x)
-  (and (typep x '(simple-array * (*)))
-       #+sbcl (logtest +immutable-flag+ (sb-kernel:get-header-data x))
-       #-sbcl (values (gethash x *immutable*))))
+  (let ((x (qs::string-storage x)))
+    (and (typep x '(simple-array * (*)))
+	 #+sbcl (logtest +immutable-flag+ (sb-kernel:get-header-data x))
+	 #-sbcl (values (gethash x *immutable*)))))
 
 (defun mark-immutable (x)
-  #+sbcl (sb-impl::logically-readonlyize x nil)
+  #+sbcl (progn (sb-impl::logically-readonlyize (qs::string-storage x) nil) x)
   #-sbcl (progn (setf (gethash x *immutable*) t) x))
 
 (defvar *empty-vector* (mark-immutable (make-array 0)))
@@ -1510,13 +1511,13 @@ and a count."
   (immutable (funcall (prim "chez:vector-set/copy") v i x)))
 (defprim "chez:string->immutable-string" (s)
   (unless (stringp s) (r6rs-assertion-violation (qs:intern-scheme-symbol "string->immutable-string") "not a string" s))
-  (if (immutable-p s) s (immutable (coerce s 'simple-string))))
+  (if (immutable-p s) s (immutable (qs::copy-string s))))
 (defprim "chez:string-append-immutable" (&rest ss)
   (dolist (s ss)
     (unless (stringp s) (r6rs-assertion-violation (qs:intern-scheme-symbol "string-append-immutable") "not a string" s)))
   (if (and ss (null (cdr ss)) (immutable-p (car ss)))
       (car ss)
-      (immutable (coerce (apply #'concatenate 'string ss) 'simple-string))))
+      (immutable (qs::append-any-strings "string-append-immutable" ss))))
 (defprim "chez:bytevector->immutable-bytevector" (bv)
   (unless (typep bv '(simple-array (unsigned-byte 8) (*)))
     (r6rs-assertion-violation (qs:intern-scheme-symbol "bytevector->immutable-bytevector") "not a bytevector" bv))
@@ -2784,7 +2785,7 @@ writer of that kind, for what this doesn't know."
       (let ((n (loop for i below count
 		     for c = (read-char port nil :eof)
 		     until (eq c :eof)
-		     do (setf (char string i) c)
+		     do (setf (qs::string-char string i) c)
 		     finally (return i))))
 	(if (and (zerop n) (plusp count)) qs:eof-object n))))
 (defprim "chez:block-write" (port string count)
@@ -2828,7 +2829,7 @@ writer of that kind, for what this doesn't know."
   #-sbcl (bool (when (eq (cdr p) old) (setf (cdr p) new) t)))
 (defprim "chez:string-truncate!" (s n)
   ;; in place, as Chez's: the same string, shorter
-  (if (= n (length s)) s #+sbcl (sb-kernel:%shrink-vector s n) #-sbcl (subseq s 0 n)))
+  (if (= n (length s)) s (qs::truncate-string s n)))
 
 ;;; Grapheme clusters, by SBCL's Unicode rules (UAX #29); elsewhere each
 ;;; character is one

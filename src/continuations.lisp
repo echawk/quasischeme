@@ -586,7 +586,7 @@ other continuations may hold too."
       (return (let ((acc (if captured (reverse acc) (nreverse acc))))
 		(case kind
 		  (:vector-map (coerce acc 'simple-vector))
-		  (:string-map (coerce acc 'simple-string))
+		  (:string-map (qs::list-to-string acc))
 		  (t qs:unspecific)))))
     (let ((promoted nil) (j i))
       (let ((value (let ((frame (vector :resume nil 'index-continue kind f sequences i n acc)))

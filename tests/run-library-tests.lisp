@@ -655,6 +655,66 @@ program after them, through psyntax; return the program's last value."
            (string-length (string-map char-upcase (make-string 100000 #\\a)))))"
   "((#\\y #\\x #\\c #\\b #\\a) \"ABC\" \"abb\" 100000)")
 
+;;; Compact strings (src/compact-strings.lisp): long ones of ASCII, and what
+;;; happens to one when a character past ASCII is stored in it
+
+(defparameter *compact-strings-program* "(import (scheme base) (scheme char) (scheme read) (scheme write))
+(define (big n c) (let loop ((s (string c))) (if (>= (string-length s) n) (substring s 0 n) (loop (string-append s s)))))
+(define s (big 600 #\\a))
+(define t s)
+(define-syntax error? (syntax-rules () ((_ e) (guard (x (#t 'error)) e #f))))
+(string-set! s 3 #\\b)
+(define one (list (string-ref t 3) (string-length t) (string=? s t) (string=? s (big 600 #\\a)) (equal? s (string-copy t))
+                  (error? (string-ref s 600)) (error? (string-set! s 600 #\\x3bb)) (error? (string-set! s 2 5))))
+(string-set! s 599 #\\x3bb)
+(define two (list (string-ref t 599) (string-ref t 3) (eq? s t) (string-length t) (substring t 595 600)
+                  (string-ref (string-append t \"x\") 599) (string-length (string-append t t))))
+(define u (big 400 #\\q))
+(string-copy! u 10 \"\\x3bb;\\x3bc;\\x3bd;\" 1)
+(define v (big 400 #\\q))
+(string-fill! v #\\xe9 2 5)
+(define w (big 300 #\\z))
+(string-copy! w 5 (string-append \"abc\" w) 0 20)
+(string-copy! w 0 w 3 30)
+(define x (list->string (string->list w)))
+(list one two (substring u 8 14) (substring v 0 8) (substring w 0 30)
+      (string=? w x) (string<? w x) (string<? (big 300 #\\a) w) (cdr (assoc x (list (cons w 1))))
+      (substring (string-upcase w) 0 8) (string-length (string-map char-upcase w))
+      (bytevector-length (string->utf8 u)) (utf8->string (string->utf8 s) 590) (string=? (utf8->string (string->utf8 w)) w)
+      (string-length (let ((o (open-output-string))) (write-string w o) (write-string u o) (get-output-string o)))
+      (read-line (open-input-string (string-append w \"\\n\" w)))
+      (symbol->string (string->symbol w)))
+")
+
+(defparameter *compact-strings-result* (let ((w (concatenate 'string "zzabc" (make-string 295 :initial-element #\z))))
+  (format nil "((#\\b 600 #t #f #t error error error) (#\\x3bb #\\b #t 600 \"aaaa\\x3bb;\" #\\x3bb 1200)
+    \"qq\\x3bc;\\x3bd;qq\" \"qq\\xe9;\\xe9;\\xe9;qqq\" ~S #t #f #t 1 \"ZZABCZZZ\" 300 402 \"aaaaaaaaa\\x3bb;\" #t 700 ~S ~S)"
+	  (subseq w 0 30) w w)))
+
+(let ((usual qs::**compact-length**))
+  (dolist (n '(256 1 0))
+    #+(and sbcl sb-unicode) (setf qs::**compact-length** (if (= n 0) (1- array-dimension-limit) n))
+    (deftest (format nil "strings compact from ~D characters (0 for none)" n) (r7)
+      *compact-strings-program* *compact-strings-result*))
+  (setf qs::**compact-length** usual))
+
+#+(and sbcl sb-unicode)
+(let* ((s (qs::append-any-strings "string-append" (list (make-string 200 :initial-element #\a) (make-string 200 :initial-element #\b))))
+       (same s)
+       (table (make-hash-table :test 'equal)))
+  (check "a long string of ASCII is compact, and wide from then on once it must be"
+	 (lambda ()
+	   (setf (gethash s table) t)
+	   (prog1 (list (qs::compact-string-p s) (typep (qs::compact-string-data s) 'simple-base-string)
+			(gethash (coerce s 'simple-string) table)
+			(progn (setf (qs::string-char s 7) #\z) (typep (qs::compact-string-data s) 'simple-base-string))
+			(progn (setf (qs::string-char s 7) (code-char 955)) (gc :full t)
+			       (typep (qs::compact-string-data s) 'qs::wide-string))
+			(char-code (char same 7)) (length same) (qs::compact-string-p same) (string= same s)
+			(equal (type-of same) '(vector character 400)))
+	     (sb-ext:gc)))
+	 "(#t #t #t #t #t 955 400 #t #t #t)"))
+
 (string-test "string ports: characters, strings, numbers, and past ASCII"
   "(let ((out (open-output-string)))
      (write-char #\\a out) (write-string \"bcd\" out 1) (display 0 out) (write -1204 out)
