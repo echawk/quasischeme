@@ -191,7 +191,7 @@ with full continuations: no rest lists, no APPLY, no second check."
 	    (t (apply original f list more))))))
 
 (defun fast-map-wrapper (original)
-  (let ((map (fast-list-procedure-wrapper original "map" (lambda (f list) (qsx::map1-loop f list '() nil)))))
+  (let ((map (fast-list-procedure-wrapper original "map" (lambda (f list) (qsx::map1 f list)))))
     (push map *fast-maps*)
     map))
 

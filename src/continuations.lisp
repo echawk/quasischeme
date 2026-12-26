@@ -439,20 +439,45 @@ ESTABLISH again when rebuilt."
 (defun list-cars (lists) (mapcar #'car lists))
 (defun list-cdrs (lists) (mapcar #'cdr lists))
 
-(defun map1-loop (f list acc captured)
+;;; Of one list or two, the results' list is made in order, each value's pair
+;;; set as the cdr of the one before.  HEAD, in a value's frame, is the
+;;; list so far.  Once a continuation has been captured with it, it's never
+;;; changed again: the loop goes on from its reverse (MAP1-LOOP, as a
+;;; resumed one does), so that every return gets a list of its own.
+
+(defun map1 (f list)
+  (if (atom list)
+      '()
+      (let ((head '()) (tail '()))
+	(loop
+	  (let* ((promoted nil)
+		 (value (let ((frame (vector :resume nil 'map1-continue f list head)))
+			  (declare (dynamic-extent frame))
+			  (multiple-value-prog1 (with-frame (frame) (funcall f (car list)))
+			    (setq promoted (svref frame 1))))))
+	    (setq list (cdr list))
+	    (when promoted
+	      (return (map1-loop f list (cons value (reverse head)))))
+	    (let ((pair (cons value '())))
+	      (if tail (setf (cdr (the cons tail)) pair) (setq head pair))
+	      (setq tail pair))
+	    (when (atom list) (return head)))))))
+
+(defun map1-loop (f list acc)
+  "The rest of a map of LIST, ACC its values so far, last first, which
+other continuations may hold too."
   (loop
-    (when (atom list) (return (if captured (reverse acc) (nreverse acc))))
-    (let ((x (car list)) (promoted nil))
-      (push (let ((frame (vector :resume nil 'map1-continue f list acc)))
-	      (declare (dynamic-extent frame))
-	      (multiple-value-prog1 (with-frame (frame) (funcall f x))
-		(setq promoted (svref frame 1))))
-	    acc)
-      (when promoted (setq captured t)))
+    (when (atom list) (return (reverse acc)))
+    (push (with-resume-frame (frame 'map1-loop-continue f list acc)
+	    (funcall f (car list)))
+	  acc)
     (setq list (cdr list))))
 
-(defun map1-continue (value f list acc)
-  (map1-loop f (cdr list) (cons value acc) t))
+(defun map1-continue (value f list head)
+  (map1-loop f (cdr list) (cons value (reverse head))))
+
+(defun map1-loop-continue (value f list acc)
+  (map1-loop f (cdr list) (cons value acc)))
 
 (defun mapn-loop (f lists acc captured)
   (loop
@@ -472,25 +497,42 @@ ESTABLISH again when rebuilt."
 ;;; Two lists, the common case of more than one: without the lists of
 ;;; cars and cdrs MAPN-LOOP makes at each step (the matrix benchmark's
 ;;; (map (lambda (f z) ...) row1 row2)).
-(defun map2-loop (f list1 list2 acc captured)
+(defun map2 (f list1 list2)
+  (if (or (atom list1) (atom list2))
+      '()
+      (let ((head '()) (tail '()))
+	(loop
+	  (let* ((promoted nil)
+		 (value (let ((frame (vector :resume nil 'map2-continue f list1 list2 head)))
+			  (declare (dynamic-extent frame))
+			  (multiple-value-prog1 (with-frame (frame) (funcall f (car list1) (car list2)))
+			    (setq promoted (svref frame 1))))))
+	    (setq list1 (cdr list1) list2 (cdr list2))
+	    (when promoted
+	      (return (map2-loop f list1 list2 (cons value (reverse head)))))
+	    (let ((pair (cons value '())))
+	      (if tail (setf (cdr (the cons tail)) pair) (setq head pair))
+	      (setq tail pair))
+	    (when (or (atom list1) (atom list2)) (return head)))))))
+
+(defun map2-loop (f list1 list2 acc)
   (loop
-    (when (or (atom list1) (atom list2)) (return (if captured (reverse acc) (nreverse acc))))
-    (let ((x (car list1)) (y (car list2)) (promoted nil))
-      (push (let ((frame (vector :resume nil 'map2-continue f list1 list2 acc)))
-	      (declare (dynamic-extent frame))
-	      (multiple-value-prog1 (with-frame (frame) (funcall f x y))
-		(setq promoted (svref frame 1))))
-	    acc)
-      (when promoted (setq captured t)))
+    (when (or (atom list1) (atom list2)) (return (reverse acc)))
+    (push (with-resume-frame (frame 'map2-loop-continue f list1 list2 acc)
+	    (funcall f (car list1) (car list2)))
+	  acc)
     (setq list1 (cdr list1) list2 (cdr list2))))
 
-(defun map2-continue (value f list1 list2 acc)
-  (map2-loop f (cdr list1) (cdr list2) (cons value acc) t))
+(defun map2-continue (value f list1 list2 head)
+  (map2-loop f (cdr list1) (cdr list2) (cons value (reverse head))))
+
+(defun map2-loop-continue (value f list1 list2 acc)
+  (map2-loop f (cdr list1) (cdr list2) (cons value acc)))
 
 (defun full-map (f list &rest lists)
   (qs-r6rs::check-map-arguments "map" f (cons list lists))
-  (cond ((null lists) (map1-loop f list '() nil))
-	((null (cdr lists)) (map2-loop f list (car lists) '() nil))
+  (cond ((null lists) (map1 f list))
+	((null (cdr lists)) (map2 f list (car lists)))
 	(t (mapn-loop f (cons list lists) '() nil))))
 
 (defun for-each-loop (f lists)

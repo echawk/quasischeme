@@ -506,6 +506,17 @@ with those.  Evergreen 0.1 signals an error for one, whatever the traps."
 	  (= `(and (>= ,a ,b) (>= ,b ,a)))
 	  (/= `(not (and (>= ,a ,b) (>= ,b ,a))))))
 
+(define-compiler-macro scheme-sqrt (&whole form &rest args)
+  "In line for a positive flonum (not a subnormal, whose root SBCL gets
+wrong)."
+  (if (and (eq (car form) 'scheme-sqrt) (= (length args) 1))
+      (let ((x (gensym "X")))
+	`(let ((,x ,(first args)))
+	   (if (and (typep ,x 'double-float) (flonum-compare >= ,x least-positive-normalized-double-float))
+	       (sqrt (the (double-float (0d0)) ,x))
+	       (values (locally (declare (notinline scheme-sqrt)) (scheme-sqrt ,x))))))
+      form))
+
 (defun finite-stand-in (x other)
   "X if finite; for an infinity compared with OTHER, a finite number on
 the same side of every finite OTHER."
