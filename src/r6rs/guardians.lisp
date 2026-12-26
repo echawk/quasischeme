@@ -69,17 +69,17 @@ inaccessible objects the next time they're asked."
   (mapcar #'tg:weak-pointer-value *guardians*))
 
 (declaim (notinline guarded-weak-pointers))
-(defun candidate-p (entry)
+(defun candidate-p (entry collections)
   "Could ENTRY's object have become inaccessible: is it a heap object,
-registered before the last collection?"
-  (and (heap-object-p (first entry)) (< (third entry) *collections*)))
+registered before the last of so many COLLECTIONS?"
+  (and (heap-object-p (first entry)) (< (third entry) collections)))
 
-(defun guarded-weak-pointers (guardians)
+(defun guarded-weak-pointers (guardians collections)
   "A weak pointer to each candidate object the GUARDIANS hold."
   (let ((pointers '()))
     (dolist (g guardians pointers)
       (dolist (entry (guardian-entries g))
-	(when (candidate-p entry)
+	(when (candidate-p entry collections)
 	  (push (tg:make-weak-pointer (first entry)) pointers))))))
 
 ;;; SB-EXT:SEARCH-ROOTS stops the other threads and traces the heap from their
@@ -144,7 +144,10 @@ guardians' ready lists.  False if they couldn't be looked for now."
   #-sbcl t
   #+sbcl
   (let* ((guardians (live-guardians))
-	 (pointers (guarded-weak-pointers guardians)))
+	 ;; the count now: another thread's collection may add to it below,
+	 ;; and objects that weren't looked for would pass for unreachable
+	 (collections *collections*)
+	 (pointers (guarded-weak-pointers guardians collections)))
     (when (null pointers)
       (return-from find-inaccessible-objects t))
     ;; the stack below us may still hold an object we just went past
@@ -166,7 +169,7 @@ guardians' ready lists.  False if they couldn't be looked for now."
 	(dolist (g guardians)
 	  (let ((kept '()) (dead '()))
 	    (dolist (entry (guardian-entries g))
-	      (if (or (not (candidate-p entry)) (gethash (first entry) reachable))
+	      (if (or (not (candidate-p entry collections)) (gethash (first entry) reachable))
 		  (push entry kept)
 		  (push (second entry) dead)))
 	    ;; entries stay newest first; the ready, oldest first
