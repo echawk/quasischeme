@@ -413,7 +413,9 @@ the evening Racket took 9% longer on average, and up to 76% longer on
 programs that allocate a lot (`gcbench`, `graphs`), with nothing else
 running. The two pairs of runs alone give 0.86 and 0.79. On the 27th: the
 better of two runs, one after the other, of Racket too; Guile's own times are
-the earlier ones.
+the earlier ones. One of the 110 takes longer than on the 26th, `transducers` by
+45%: Racket mode no longer names a lambda twice, and by the second name cp0 had
+come to inline one more procedure there.
 
 Guile mode, since the 26th (QSM-0.55), seconds:
 
