@@ -87,6 +87,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.52 | Allocation in Racket mode: memory kept between collections | QSM-0.23 | done | Racket mode: `deriv` takes 0.70 of its time, `gcbench` 0.68, `cps-fib` 0.77 |
 | QSM-0.53 | Compact strings | QSM-0.44 | done | `string` takes 0.23 of its time in R7RS and Guile mode, `bv2string` 0.76 and 0.86, Racket mode's `string-grow` 0.32 |
 | QSM-0.54 | Guardians with many objects, and while others collect | QSM-0.51 | done | A search with 4000 objects takes 0.25 s, from 15; CI's hang |
+| QSM-0.55 | Reading, characters, strings and flonums in Guile mode; symbols' names | QSM-0.53, QSM-0.50 | done | `sum1` takes 0.08 of its time in Guile mode, `read1` 0.09, `fibfp` 0.26, `mbrotZ` 0.26, `cat` 0.44, `puzzle` 0.58; `browse` 0.7 in R7RS mode |
 | GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.31 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)

@@ -97,7 +97,11 @@
 (declaim (inline kept-symbol-name))
 (defun kept-symbol-name (symbol)
   "SYMBOL's Scheme name if it has been made and is easily found, else NIL."
-  (let ((plist (symbol-plist symbol)))	; most have no other property
+  (let ((plist				; most have no other property
+	 ;; SYMBOL-PLIST itself, which SBCL doesn't open-code
+	 #+sbcl (let ((info (sb-kernel:symbol-%info symbol)))
+		  (if (listp info) (car info) nil))
+	 #-sbcl (symbol-plist symbol)))
     (and (consp plist) (eq (car plist) (load-time-value *scheme-name-key* t))
 	 (cadr (the cons plist)))))
 
@@ -110,7 +114,8 @@ to be changed: SYMBOL->STRING gives a program a copy."
 	    (package (symbol-package symbol)))
 	;; kept only on symbols of our own (a keyword's or CL's plist isn't)
 	(if (or (null package) (eq package scheme-package))
-	    (setf (get symbol *scheme-name-key*) scheme)
+	    ;; of the type that STRING-REF and the others open-code
+	    (setf (get symbol *scheme-name-key*) (coerce scheme '(simple-array character (*))))
 	    scheme))))
 
 (defun intern-scheme-symbol (string)

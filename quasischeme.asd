@@ -8,6 +8,16 @@
 
 (cl:in-package :quasischeme-system)
 
+;;; SBCL's functions save the binding stack pointer when they're entered, for
+;;; the debugger's RETURN and RESTART-FRAME: two memory accesses a call, which
+;;; is 2 to 5% of reading and writing characters.
+(defun call-without-debug-catch (compile)
+  "Call COMPILE, which compiles a file, without that."
+  #+sbcl (let ((sb-c::*policy* sb-c::*policy*))
+	   (proclaim '(optimize (sb-c::insert-debug-catch 0)))
+	   (funcall compile))
+  #-sbcl (funcall compile))
+
 (defclass pso-file (cl-source-file) ())
 
 (defmethod source-file-type ((component pso-file) system)
@@ -39,6 +49,7 @@
 ;;; :quasischeme/r5rs below.
 
 (defsystem :quasischeme/rts
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -64,6 +75,7 @@
      ))
 
 (defsystem :quasischeme/fast
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :description "Faster code from SBCL for the translator's output (src/sbcl-vops*.lisp): loaded by bin/quasischeme's build, after the rest"
@@ -73,6 +85,7 @@
 	       (:file "sbcl-vops-x86-64")))
 
 (defsystem :quasischeme/translator
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -106,6 +119,7 @@
    ))
 
 (defsystem :quasischeme/evaluator
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -114,6 +128,7 @@
   :components ((:file "eval")))
 
 (defsystem :quasischeme
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -143,6 +158,7 @@
 ;;; always forces the CL-reader bridge back on for that regardless of
 ;;; what this system has set globally (see bootstrap.lisp).
 (defsystem :quasischeme/reader
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -160,6 +176,7 @@
 ;;; gates this system's R5RS claim -- see its header comment and the
 ;;; project README for remaining known gaps.
 (defsystem :quasischeme/r5rs
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -170,6 +187,7 @@
 ;;; Building and filling program environments from Lisp; see
 ;;; src/environments.lisp.
 (defsystem :quasischeme/environments
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -192,6 +210,7 @@
 ;;; files of src/r6rs/ are the primitives those libraries refer to.  See
 ;;; src/psyntax.lisp.
 (defsystem :quasischeme/r6rs
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -282,6 +301,7 @@
 ;;; The R7RS procedures (and the native R7RS environment they're built
 ;;; in, which the psyntax host copies).  See src/r7rs/*.
 (defsystem :quasischeme/r7rs-runtime
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -294,6 +314,7 @@
 ;;; R7RS-small on psyntax: define-library, the (scheme ...) libraries,
 ;;; programs and the REPL.  See src/r7rs/front.lisp.
 (defsystem :quasischeme/r7rs
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :author "Jonathan Rees"
@@ -328,6 +349,7 @@
 ;;; installation, on libguile's primitives written in Lisp and a
 ;;; Tree-IL compiler.  See src/guile/boot.lisp, docs/guile.md.
 (defsystem :quasischeme/guile
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :pathname #p"src/guile/"
@@ -339,6 +361,7 @@
 	       (:file "boot" :depends-on ("compile"))
 	       (:file "primitives" :depends-on ("boot"))
 	       (:file "ports" :depends-on ("primitives"))
+	       (:file "read" :depends-on ("ports"))
 	       (:file "threads" :depends-on ("primitives"))
 	       (:file "regex" :depends-on ("primitives"))
 	       (:file "foreign" :depends-on ("primitives"))
@@ -389,6 +412,7 @@
 ;;; Skeleton: --racket=NAME is accepted and each strategy reports what
 ;;; isn't implemented yet.
 (defsystem :quasischeme/racket
+  :around-compile call-without-debug-catch
   :maintainer "Ethan Hawk <ethhawk@iu.edu>"
   :version "1.0"
   :pathname #p"src/racket/"

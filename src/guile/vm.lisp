@@ -1700,6 +1700,20 @@ program's in its image; a Lisp procedure's made up, but the same each time."
 		   (1- (sb-ext:atomic-decf (car (load-time-value (list (- (expt 2 40))))))))))
 	(t (wrong-type "program-code" 1 p))))
 
+(defun name-lisp-code-addresses ()
+  "Have (system vm program)'s program-address-range take a Lisp procedure
+too: statprof asks it for the range of its own hook, to leave it out of a
+sample, and that is compiled by Lisp unless Guile's compiler made it."
+  (let* ((m (resolve-module* (mapcar #'ssym '("system" "vm" "program"))))
+	 (v (and m (module-variable* m (ssym "program-address-range")))))
+    (when (and v (functionp (gvariable-value v)))
+      (let ((range (gvariable-value v)))
+	(setf (gvariable-value v)
+	      (lambda (p)
+		(if (typep p 'vm-program)
+		    (funcall range p)
+		    (let ((a (procedure-code-address p))) (cons a (1+ a))))))))))
+
 (defun check-program (who p)
   (unless (typep p 'vm-program) (wrong-type who 1 p))
   p)

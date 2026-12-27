@@ -399,8 +399,13 @@ CLASS-OF, a full call, was a third of reading characters."
 
 (defmacro gslot (port name)
   "PORT's slot NAME, read at its place (gport has no subclasses): the
-per-character paths' slot reads, without PCL's."
-  `(sb-mop:standard-instance-access ,port (load-time-value (gport-slot-location ',name) t)))
+per-character paths' slot reads, without PCL's.  PORT is a variable that
+holds a gport (DIRECT-GPORT-P): nothing is checked."
+  `(let ((slot (locally (declare (optimize (safety 0)))
+		 (sb-mop:standard-instance-access
+		  ,port (the (integer 0 100) (load-time-value (gport-slot-location ',name) t))))))
+     ,@(when (member name '(rbuffer wbuffer)) '((declare (type (simple-vector 5) slot))))
+     slot))
 
 (declaim (inline track-position))
 (defun track-position (position char)
@@ -441,6 +446,31 @@ else NIL (%read-line's common case: no character at a time)."
 	    (setf (cdr position) 0)
 	    s))))))
 
+(declaim (inline next-ascii-char))
+(defun next-ascii-char (port)
+  "PORT's next character, consumed, and its line and column kept, if PORT
+is a UTF-8 port past its start (its byte-order mark looked for) and the
+character printable ASCII or a newline in its read buffer; else NIL
+(read-char, per character)."
+  (when (and (direct-gport-p port)
+	     (eq (gslot port codec) :utf-8) (gslot port bom-state))
+    (let* ((rb (gslot port rbuffer)) (rpos (svref rb 1)) (position (svref rb 4)))
+      (declare (type (integer 0 #.(1- most-positive-fixnum)) rpos) (cons position))
+      (when (< rpos (the fixnum (svref rb 2)))
+	(let ((b (aref (the (simple-array (unsigned-byte 8) (*)) (svref rb 0)) rpos)))
+	  (cond ((<= 32 b 127)
+		 (let ((column (cdr position)))
+		   (when (typep column '(integer 0 #.(1- most-positive-fixnum)))
+		     (setf (cdr position) (1+ column)
+			   (svref rb 1) (1+ rpos))
+		     (code-char b))))
+		((= b 10)
+		 (let ((line (car position)))
+		   (when (typep line '(integer 0 #.(1- most-positive-fixnum)))
+		     (setf (car position) (1+ line) (cdr position) 0
+			   (svref rb 1) (1+ rpos))
+		     #\Newline)))))))))
+
 (declaim (inline buffered-ascii-char))
 (defun buffered-ascii-char (port)
   "PORT's next character, consumed, if it is an ASCII byte in its read
@@ -470,28 +500,37 @@ reader's look ahead)."
 	  (when (< b 128)
 	    (code-char b)))))))
 
+(declaim (inline buffer-ascii-char))
 (defun buffer-ascii-char (port char)
-  "Put ASCII CHAR in PORT's write buffer, if PORT is an open, buffered
-UTF-8 output port with room there and no buffered input, its line and
-column kept: true if so (write-char, per character)."
+  "Put CHAR in PORT's write buffer, its line and column kept, if it is
+printable ASCII or a newline and PORT an open, buffered UTF-8 output port
+with room there and no buffered input: true if so (write-char, per
+character)."
   (let ((code (char-code char)))
-    (when (and (< code 128) (direct-gport-p port)
-	       (eq (gslot port codec) :utf-8) (gslot port open)
-	       (gslot port output) (gslot port registered))
-      (let ((buffering (gslot port buffering))
-	    (rb (gslot port rbuffer))
-	    (wb (gslot port wbuffer)))
-	(declare (simple-vector rb wb))
-	(when (and (not (eq buffering :none)) (>= (the fixnum (svref rb 1)) (the fixnum (svref rb 2))))
-	  (let ((wbuf (svref wb 0)) (wend (svref wb 2)))
-	    (declare (type (simple-array (unsigned-byte 8) (*)) wbuf) (fixnum wend))
-	    (when (< wend (length wbuf))
-	      (setf (aref wbuf wend) code
-		    (svref wb 2) (1+ wend))
-	      (track-position (svref rb 4) char)
-	      (when (and (eq buffering :line) (= code 10))
-		(flush-output port))
-	      t)))))))
+    ;; (a port is registered by its first write, while it is open)
+    (when (and (or (<= 32 code 127) (= code 10)) (direct-gport-p port)
+	       (eq (gslot port codec) :utf-8) (gslot port registered)
+	       (not (eq (gslot port buffering) :none)))
+      (let* ((rb (gslot port rbuffer))
+	     (wb (gslot port wbuffer))
+	     (wbuf (svref wb 0)) (wend (svref wb 2)) (position (svref rb 4)))
+	(declare (type octets wbuf) (type (integer 0 #.(1- most-positive-fixnum)) wend) (cons position))
+	(when (and (>= (the fixnum (svref rb 1)) (the fixnum (svref rb 2)))
+		   (< wend (length wbuf)))
+	  (if (= code 10)
+	      (let ((line (car position)))
+		(when (typep line '(integer 0 #.(1- most-positive-fixnum)))
+		  (setf (aref wbuf wend) code
+			(svref wb 2) (1+ wend)
+			(car position) (1+ line) (cdr position) 0)
+		  (when (eq (gslot port buffering) :line) (flush-output port))
+		  t))
+	      (let ((column (cdr position)))
+		(when (typep column '(integer 0 #.(1- most-positive-fixnum)))
+		  (setf (aref wbuf wend) code
+			(svref wb 2) (1+ wend)
+			(cdr position) (1+ column))
+		  t))))))))
 
 (defun port-read-char (port)
   "The next character from PORT, or :EOF."
@@ -1155,10 +1194,19 @@ synonyms of the streams that have one), or NIL."
 	  (t "w"))))
 
 (defun read-char* (&optional port)
+  (let ((c (and port (next-ascii-char port))))
+    (when c (return-from read-char* c)))
   (let* ((p (in-port port "read-char")) (c (or (buffered-ascii-char p) (port-read-char p))))
     (if (eq c :eof) qs:eof-object (progn (track-char p c) c))))
 
+(defun write-char* (c &optional port)
+  (unless (and port (characterp c) (buffer-ascii-char port c))
+    (port-write-char (out-port port "write-char") c))
+  *unspecified*)
+
 (defun peek-char* (&optional port)
+  (let ((c (and port (buffered-ascii-peek port))))
+    (when c (return-from peek-char* c)))
   (let* ((p (in-port port "peek-char"))
 	 (c (or (buffered-ascii-peek p) (trivial-gray-streams:stream-peek-char p))))
     (if (eq c :eof) qs:eof-object c)))
@@ -1202,7 +1250,7 @@ synonyms of the streams that have one), or NIL."
     (def "peek-char" #'peek-char*)
     (def "unread-char" (lambda (c &optional port) (port-unread-char (in-port port "unread-char") c) c))
     (def "unread-string" #'unread-string*)
-    (def "write-char" (lambda (c &optional port) (port-write-char (out-port port "write-char") c) *unspecified*))
+    (def "write-char" #'write-char*)
     (def "newline" (lambda (&optional port) (port-write-char (out-port port "newline") #\Newline) *unspecified*))
     (def "char-ready?" (lambda (&optional port)
 			 (bool (trivial-gray-streams:stream-listen (in-port port "char-ready?")))))
@@ -1736,8 +1784,8 @@ end of file, or END: (delimiter-or-eof . count)."
 	      (skip-whitespace-and-comments port)
 	      (multiple-value-bind (line column) (text-line-column (fourth *load-text*) (file-position port))
 		(let ((x (funcall read port)))
-		  (when (and (recordable-p x) (not (gethash x *source-properties*)))
-		    (setf (gethash x *source-properties*)
+		  (when (and (recordable-p x) (not (source-properties-of x)))
+		    (setf (source-properties-of x)
 			  (list (cons (ssym "filename") (third *load-text*))
 				(cons (ssym "line") line) (cons (ssym "column") column))))
 		  x)))
@@ -1754,7 +1802,7 @@ end of file, or END: (delimiter-or-eof . count)."
 		(unless (svref keys 0)
 		  (setf (svref keys 0) (ssym "filename") (svref keys 1) (ssym "line")
 			(svref keys 2) (ssym "column")))
-		(setf (gethash x *source-properties*)
+		(setf (source-properties-of x)
 		      (let ((tail (list (cons (svref keys 1) line) (cons (svref keys 2) column))))
 			(if (stringp (port-filename* p))
 			    (cons (cons (svref keys 0) (port-filename* p)) tail)

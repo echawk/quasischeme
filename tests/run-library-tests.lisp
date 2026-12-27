@@ -686,6 +686,22 @@ program after them, through psyntax; return the program's last value."
       (symbol->string (string->symbol w)))
 ")
 
+(deftest "symbols' names, read in place (string=?, string-ref on symbol->string)" (r7)
+	 "(import (scheme base) (scheme char) (scheme write))
+(define names (list \"abc\" \"ABC\" \"aBc\" \"\" \"a b\" \"\\x3bb;x\" \"NIL\" \"nil\" \"t\" \"zz-never-seen-before\"))
+(define (first s) (if (= 0 (string-length (symbol->string s))) #\\- (string-ref (symbol->string s) 0)))
+(define (before? a b) (string<? (symbol->string a) (symbol->string b)))
+(define symbols (map string->symbol names))
+(define copy (symbol->string (cadr symbols)))
+(string-set! copy 0 #\\z)
+(list (map first symbols) (map (lambda (s n) (string=? (symbol->string s) n)) symbols names)
+      (map (lambda (s) (before? s 'b)) symbols) copy (symbol->string (cadr symbols))
+      (map (lambda (s) (string-length (symbol->string s))) (list 'car 'list 'define (car symbols)))
+      (guard (e (#t 'error)) (before? 'a \"b\")) (guard (e (#t 'error)) (first 12)))
+"
+	 "((#\\a #\\A #\\a #\\- #\\a #\\x3bb #\\N #\\n #\\t #\\z) (#t #t #t #t #t #t #t #t #t #t)
+ (#t #t #t #t #t #f #t #f #f #f) \"zBC\" \"ABC\" (3 4 6 3) error error)")
+
 (defparameter *compact-strings-result* (let ((w (concatenate 'string "zzabc" (make-string 295 :initial-element #\z))))
   (format nil "((#\\b 600 #t #f #t error error error) (#\\x3bb #\\b #t 600 \"aaaa\\x3bb;\" #\\x3bb 1200)
     \"qq\\x3bc;\\x3bd;qq\" \"qq\\xe9;\\xe9;\\xe9;qqq\" ~S #t #f #t 1 \"ZZABCZZZ\" 300 402 \"aaaaaaaaa\\x3bb;\" #t 700 ~S ~S)"

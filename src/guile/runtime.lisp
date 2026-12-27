@@ -512,7 +512,19 @@ this hasn't changed.")
   (parametric-epoch -1 :type fixnum)
   (parametric-f nil)
   (parametric-mask -1 :type fixnum)
-  (parametric-nargs -1 :type fixnum))
+  (parametric-nargs -1 :type fixnum)
+  ;; how often a change of it was counted in *PROCEDURE-EPOCH*
+  (changes 0 :type fixnum))
+
+(defconstant +restless-changes+ 64
+  "A variable whose procedure has changed this often is restless.")
+
+(declaim (inline gvariable-restless-p))
+(defun gvariable-restless-p (v)
+  "Whether V's procedure keeps changing (a hook, a handler): nothing is
+found of it then, so what's found of others can't rest on it, and its
+changes needn't make them be found again."
+  (>= (gvariable-changes v) +restless-changes+))
 
 (declaim (inline gvariable-value))
 (defun gvariable-value (v) (gvariable-%value v))
@@ -522,7 +534,10 @@ this hasn't changed.")
 	       (or (functionp x) (functionp old))
 	       ;; one just defined may be what a finding missed
 	       (or (gvariable-asked v) (eq old +unbound+))))
-    (setq *procedure-epoch* (logand (1+ *procedure-epoch*) most-positive-fixnum)))
+    ;; (the change that makes it restless is counted, for what was found before)
+    (unless (gvariable-restless-p v)
+      (incf (gvariable-changes v))
+      (setq *procedure-epoch* (logand (1+ *procedure-epoch*) most-positive-fixnum))))
   (setf (gvariable-%value v) x))
 
 (defmethod print-object ((v gvariable) stream)
@@ -1121,26 +1136,120 @@ else the one that is its Lisp name, if one is."
     (if entry (cdr entry) qs:false)))
 (defguile "procedure-source" (p) (declare (ignore p)) qs:false)
 
+;;; Source properties: a weak table, and before it a journal.  READ (read.lisp)
+;;; records where each pair, vector, string and flonum of its data was, as
+;;; Guile's does, and programs hardly ever ask: an entry in a weak table and
+;;; an alist for each was most of the time reading data took.  The journal is
+;;; two vectors, the objects (weakly) and their places, which goes into the
+;;; table when source properties are first asked for or set.
 (defvar *source-properties* (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq))
+
+(defconstant +journal-size+ 4096 "The journal's entries, at first.")
+
+(defun make-journal-objects (n)
+  #+sbcl (sb-ext:make-weak-vector n)
+  #-sbcl (make-array n :initial-element nil))
+
+(defstruct (journal (:constructor make-journal ()))
+  (objects (make-journal-objects +journal-size+) :type simple-vector)
+  ;; line, column and the file's place in FILES (JOURNAL-PLACE)
+  (places (make-array +journal-size+ :element-type '(unsigned-byte 62))
+   :type (simple-array (unsigned-byte 62) (*)))
+  (count 0 :type fixnum)
+  (files '() :type list)
+  (file-count 0 :type fixnum))
+
+(#+sbcl sb-ext:define-load-time-global #-sbcl defvar **journal** (make-journal))
+(declaim (type journal **journal**))
+#+sbcl (defvar *journal-lock* (sb-thread:make-mutex :name "source properties"))
+
+(defmacro with-journal-lock (() &body body)
+  #+sbcl `(sb-thread:with-recursive-lock (*journal-lock*) ,@body)
+  #-sbcl `(progn ,@body))
+
+(defconstant +journal-columns+ (ash 1 20))
+(defconstant +journal-lines+ (ash 1 30))
+(defconstant +journal-files+ (ash 1 12))
+
+(declaim (inline journal-place))
+(defun journal-place (file line column)
+  (declare (type (integer 0 #.(1- (ash 1 12))) file) (type (integer 0 #.(1- (ash 1 30))) line)
+	   (type (integer 0 #.(1- (ash 1 20))) column))
+  (logior (ash file 50) (ash line 20) column))
+
+(defun flush-journal ()
+  "Put the journal's entries in the table."
+  (let ((j **journal**))
+    (when (plusp (journal-count j))
+      (with-journal-lock ()
+	(let ((objects (journal-objects j)) (places (journal-places j))
+	      (files (coerce (reverse (journal-files j)) 'simple-vector))
+	      (filename (ssym "filename")) (line (ssym "line")) (column (ssym "column")))
+	  (dotimes (i (journal-count j))
+	    (let ((x (svref objects i)) (place (aref places i)))
+	      (when x				; NIL: gone
+		(setf (gethash x *source-properties*)
+		      (list (cons filename (svref files (ldb (byte 12 50) place)))
+			    (cons line (ldb (byte 30 20) place))
+			    (cons column (ldb (byte 20 0) place)))))))
+	  (fill objects nil :end (journal-count j))
+	  (setf (journal-count j) 0 (journal-files j) '() (journal-file-count j) 0))))))
+
+(defun make-room-in-journal (j)
+  "J's vectors are full: leave out the objects that are gone, and if more
+than half are still there make the vectors twice as long."
+  (let ((objects (journal-objects j)) (places (journal-places j)) (n 0))
+    (declare (fixnum n))
+    (dotimes (i (journal-count j))
+      (let ((x (svref objects i)))
+	(when x
+	  (setf (svref objects n) x (aref places n) (aref places i))
+	  (incf n))))
+    (fill objects nil :start n)
+    (setf (journal-count j) n)
+    (when (> (* 2 n) (length objects))
+      (let ((new (make-journal-objects (* 2 (length objects))))
+	    (new-places (make-array (* 2 (length objects)) :element-type '(unsigned-byte 62))))
+	(setf (journal-objects j) (replace new objects)
+	      (journal-places j) (replace new-places places))))))
+
+(defun journal-file (filename)
+  "FILENAME's number in the journal."
+  (let ((j **journal**))
+    (let ((at (position filename (journal-files j) :test #'eq)))
+      (cond (at (- (journal-file-count j) 1 at))
+	    (t (when (= (journal-file-count j) +journal-files+) (flush-journal))
+	       (push filename (journal-files j))
+	       (1- (incf (journal-file-count j))))))))
+
+(declaim (inline source-properties-of (setf source-properties-of)))
+(defun source-properties-of (x)
+  "X's source properties, an alist, and whether it has any."
+  (flush-journal)
+  (gethash x *source-properties* '()))
+(defun (setf source-properties-of) (alist x)
+  (flush-journal)
+  (setf (gethash x *source-properties*) alist))
+
 ;;; As libguile's: an immediate (a fixnum, character, boolean, () or the
 ;;; unspecified value) has no source properties and can't be given any.
 (defun guile-immediate-p (x)
   (or (null x) (characterp x) (eq x qs:false) (eq x qs:true) (eq x *unspecified*)
       (and (integerp x) (<= (- (ash 1 61)) x (1- (ash 1 61))))))
 (defguile "source-properties" (x)
-  (if (guile-immediate-p x) '() (values (gethash x *source-properties* '()))))
+  (if (guile-immediate-p x) '() (values (source-properties-of x))))
 (defguile "set-source-properties!" (x alist)
   (when (guile-immediate-p x) (wrong-type "set-source-properties!" 1 x))
-  (setf (gethash x *source-properties*) alist)
+  (setf (source-properties-of x) alist)
   *unspecified*)
 (defguile "source-property" (x key)
-  (let ((entry (and (not (guile-immediate-p x)) (assoc key (gethash x *source-properties* '())))))
+  (let ((entry (and (not (guile-immediate-p x)) (assoc key (source-properties-of x)))))
     (if entry (cdr entry) qs:false)))
 (defguile "set-source-property!" (x key value)
   (when (guile-immediate-p x) (wrong-type "set-source-property!" 1 x))
-  (let* ((props (gethash x *source-properties* '()))
+  (let* ((props (source-properties-of x))
 	 (name (and (symbolp key) key (not (keywordp key)) (qs:scheme-symbol-name key))))
-    (setf (gethash x *source-properties*)
+    (setf (source-properties-of x)
 	  (if (member name '("line" "column" "filename") :test #'equal)
 	      ;; as libguile's: line, column (0 if not given) and the
 	      ;; filename (if not #f) together, before the others

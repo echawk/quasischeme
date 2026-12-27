@@ -86,26 +86,36 @@ entry that isn't a pair is an error, as in Guile."
 	      (unless (consp ,entry) (alist-type-error ,who ,alist))
 	      ,@body)))
 
+(declaim (inline eq-comparable-p))
+(defun eq-comparable-p (x)
+  "Is eqv? eq? for X: what most keys are?"
+  (typep x '(or fixnum character symbol cons)))
+
 (defun guile-memq (key list)
-  (loop for tail = list then (cdr tail)
-	while (consp tail)
-	when (eq (car tail) key) return tail
-	finally (return qs:false)))
+  (declare (optimize speed))
+  (loop
+    (unless (consp list) (return qs:false))
+    (when (eq (car list) key) (return list))
+    (setq list (cdr list))))
 
 (defun guile-assq (key alist)
+  (declare (optimize speed))
   (do-alist (entry tail alist "assq")
     (when (eq (car entry) key) (return-from guile-assq entry)))
   qs:false)
 
 (defun guile-memv (key list)
-  (loop for tail = list then (cdr tail)
-	while (consp tail)
-	when (qs:scheme-eqv-p (car tail) key) return tail
-	finally (return qs:false)))
+  (if (eq-comparable-p key)
+      (guile-memq key list)
+      (loop for tail = list then (cdr tail)
+	    while (consp tail)
+	    when (qs:scheme-eqv-p (car tail) key) return tail
+	    finally (return qs:false))))
 
 (defun guile-assv (key alist)
   (do-alist (entry tail alist "assv")
-    (when (qs:scheme-eqv-p (car entry) key) (return-from guile-assv entry)))
+    (when (if (eq-comparable-p key) (eq (car entry) key) (qs:scheme-eqv-p (car entry) key))
+      (return-from guile-assv entry)))
   qs:false)
 
 (defun guile-member (key list &optional (same nil same-p))
