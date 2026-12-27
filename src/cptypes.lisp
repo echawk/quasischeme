@@ -232,7 +232,9 @@ argument type is within, else DEFAULT."
 	"vector?" "procedure?" "fixnum?" "flonum?" "%guile-null?" "%guile-not" "%guile-symbol?" "%cp-flonum?" "%cp-fixnum?" "%cp-fixnum-step?" "zero?" "positive?" "negative?" "odd?" "even?"
 	"=" "<" ">" "<=" ">=" "fx=?" "fx<?" "fx>?" "fx<=?" "fx>=?" "fl=?" "fl<?" "fl>?" "fl<=?" "fl>=?"
 	"char=?" "char<?" "char>?" "char<=?" "char>=?" "list?" "vector?" "string=?")
-      (ts) +bool+)
+      ;; of what has no type yet, none yet: else both branches of (if
+      ;; (flonum? x) ...) count, before X's type decides which (TY-IF)
+      (ts) (if (some #'zerop ts) 0 +bool+))
   ;; Guile's test: X, but #f of Emacs Lisp's nil
   (def "%guile-true" (ts)
     (let ((type (if ts (first ts) +all+)))
@@ -668,6 +670,11 @@ calls in each hold for the rest."
 		(if else-p
 		    (let ((*after-facts* '()) (*bounds* (append no-bounds *bounds*))) (with-facts (no) (ty else)))
 		    (values +all+ nil))
+	      ;; where a flonum meets a value that may be boxed, SBCL would
+	      ;; have the procedure it comes from return it boxed
+	      (when (and *emitting* (not (subtype-p (logior then-type else-type) +flo+)))
+		(when (eql then-type +flo+) (setq then2 (mark-flonum-results then2)))
+		(when (and else-p (eql else-type +flo+)) (setq else2 (mark-flonum-results else2))))
 	      (values (logior then-type else-type)
 		      (list* (car e) test2 then2 (if else-p (list else2) '())))))))))))
 
@@ -1086,27 +1093,49 @@ made calls of the originals again."
 		     (t (mapcar #'walk e)))))
       (walk form))))
 
-(defun useful-clone-p (clone lambdas)
+(defun useful-clone-p (clone lambdas &optional flonums)
   "Whether CLONE's procedure, or a known one inside it, has a parameter
-of an emitted type."
-  (labels ((useful-lambda-p (l)
+of an emitted type; or, if FLONUMS, one of flonums or complex numbers."
+  (labels ((useful-type-p (type)
+	     (let ((name (emitted-type type)))
+	       (if flonums (member name '("flonum" "complex") :test #'equal) name)))
+	   (useful-lambda-p (l)
 	     (some (lambda (p) (and (not (assigned-p p)) (nth-value 1 (gethash p *ptypes*))
-				    (emitted-type (gethash p *ptypes*))))
+				    (useful-type-p (gethash p *ptypes*))))
 		   (cadr l)))
 	   (inside (e)
 	     (cond ((atom e) nil)
 		   ((quote-p e) nil)
-		   ((and (cp-lambda-p e) (gethash e known-lambdas)) (or (useful-lambda-p e) (some #'inside (cddr e))))
+		   ((and (cp-lambda-p e) (gethash e *known-lambdas*)) (or (useful-lambda-p e) (some #'inside (cddr e))))
 		   (t (loop for x on e thereis (and (consp x) (inside (car x))))))))
-    (declare (special known-lambdas))
-    (let ((known-lambdas (make-hash-table :test 'eq)))
-      (declare (special known-lambdas))
-      (loop for l being the hash-values of *known* do (setf (gethash l known-lambdas) t))
-      (let ((l (gethash clone lambdas)))
-	;; called at all (a clone whose calls cp0 inlined isn't), and of use
-	(and l
-	     (some (lambda (p) (/= 0 (gethash p *ptypes* 0))) (cadr l))
-	     (inside l))))))
+    (let ((l (gethash clone lambdas)))
+      ;; called at all (a clone whose calls cp0 inlined isn't), and of use
+      (and l
+	   (some (lambda (p) (/= 0 (gethash p *ptypes* 0))) (cadr l))
+	   (inside l)))))
+
+(defun useful-clones (clones lambdas)
+  "Those of CLONES, variables, that are worth it: the useful ones
+(USEFUL-CLONE-P), and those that lead to one that takes flonums, since an
+original calls originals: (define (run n) (loop n 0.5)), itself with no
+argument of a type worth knowing, called from outside every procedure."
+  (let* ((useful (remove-if-not (lambda (c) (useful-clone-p c lambdas)) clones))
+	 (leads (remove-if-not (lambda (c) (useful-clone-p c lambdas t)) useful)))
+    (labels ((calls-p (e)
+	       (cond ((atom e) nil)
+		     ((quote-p e) nil)
+		     (t (or (and (symbolp (car e)) (member (car e) leads))
+			    (loop for x on e thereis (and (consp x) (calls-p (car x)))))))))
+      (when leads
+	(loop
+	  (let ((more (remove-if-not (lambda (c)
+				       (and (not (member c leads)) (gethash c lambdas)
+					    (calls-p (cddr (gethash c lambdas)))))
+				     clones)))
+	    (unless more (return))
+	    (setq leads (append more leads)
+		  useful (union more useful))))))
+    useful))
 
 ;;; ------------------------------------------------------------------
 ;;; The entry point
@@ -1161,7 +1190,8 @@ types to a fixed point; FORM's known-procedure candidates returned."
 	    (*emit-count* 0))
 	(let ((lambdas (infer-types form)))
 	  ;; useless clones go
-	  (let ((drop (remove-if (lambda (c) (useful-clone-p (car c) lambdas)) clones)))
+	  (let* ((useful (useful-clones (mapcar #'car clones) lambdas))
+		 (drop (remove-if (lambda (c) (member (car c) useful)) clones)))
 	    (when drop
 	      (setq form (drop-clones form drop))
 	      (dolist (c drop) (remhash (car c) *known*)))))
@@ -1258,13 +1288,13 @@ types to a fixed point; FORM's known-procedure candidates returned."
     (walk body)))
 
 (defun letrec-bound-variables (form)
-  "A set of the variables FORM's letrecs bind."
+  "The variables FORM's letrecs bind, each with what it's bound to."
   (let ((bound (make-hash-table :test 'eq)))
     (labels ((scan (e)
 	       (cond ((atom e))
 		     ((quote-p e))
 		     (t (when (and (symbolp (car e)) (member (cp-keyword (car e)) '(:letrec :letrec*)))
-			  (dolist (b (cadr e)) (when (consp b) (setf (gethash (car b) bound) t))))
+			  (dolist (b (cadr e)) (when (consp b) (setf (gethash (car b) bound) (cadr b)))))
 			(loop for x on e while (consp x) do (scan (car x)))))))
       (scan form))
     bound))
@@ -1272,7 +1302,10 @@ types to a fixed point; FORM's known-procedure candidates returned."
 (defun flonum-version-candidates (form)
   "((v lambda params) ...): FORM's known procedures worth a flonum
 version (see above), each with the parameters its calls test; only a
-letrec's, beside which the version goes."
+letrec's, beside which the version goes.  One that escapes (a module's
+exported procedure, every definition of a Guile file) is worth it too, for
+the calls of it that are in FORM: the parameters of what escapes may be
+anything."
   (let ((candidates '())
 	(letrec-bound (letrec-bound-variables form))
 	(likely (if (flonum-expressions-p)
@@ -1290,6 +1323,24 @@ letrec's, beside which the version goes."
 				(cadr l))))
 		   (when params (push (list v l params) candidates)))))
 	     *known*)
+    (let ((called nil))
+      (maphash (lambda (v l)
+		 (when (and (not (gethash v *known*)) (not (assigned-p v))
+			    (cp-lambda-p l) (listp (cadr l)) (cadr l) (null (cdr (last (cadr l))))
+			    (<= (tree-size l) *flonum-version-size-limit*))
+		   (let ((params (remove-if-not
+				  (lambda (p) (and (not (assigned-p p))
+						   (or (gethash p likely) (flonum-evidence-p p (cddr l)))))
+				  (cadr l))))
+		     (when params
+		       (unless called
+			 (setq called (make-hash-table :test 'eq))
+			 (map-calls (lambda (e)
+				      (when (symbolp (car e)) (setf (gethash (car e) called) t))
+				      e)
+				    form))
+		       (when (gethash v called) (push (list v l params) candidates))))))
+	       letrec-bound))
     candidates))
 
 ;;; Flonum expressions
@@ -1804,7 +1855,16 @@ arguments (see above)."
 		   (or (and x (symbolp x) (qs:kept-symbol-name x))
 		       (if (and (symbolp x) (eq (symbol-package x) qs:scheme-package))
 			   (qs:scheme-symbol-name x)
-			   (funcall symbol->string x))))))
+			   (funcall symbol->string x)))))
+      (set-compiler-macro (location (sym "%cp-symbol-name"))
+	    (lambda (form env)
+	      (declare (ignore env))
+	      (if (and (consp form) (not (eq (car form) 'funcall)) (= (length form) 2))
+		  (let ((x (gensym "X")))
+		    `(let ((,x ,(second form)))
+		       (or (and ,x (symbolp ,x) (qs:kept-symbol-name ,x))
+			   (locally (declare (notinline ,(car form))) (,(car form) ,x)))))
+		  form))))
     ;; cp0's APPEND-OF-SUBSTRINGS
     (push "%cp-append-parts" names)
     (host-set! "%cp-append-parts" (lambda (&rest parts) (apply #'qs::append-parts "string-append" parts)))

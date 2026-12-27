@@ -1954,7 +1954,8 @@ is no call/cc in it but as an escape.  Unsure is no."
 			  ;; (%...) or (quasischeme lisp)'s
 			  (and name
 			       (or (not (find #\: name)) (eql 0 (search "r6rs:" name)) (eql 0 (search "r7rs:" name)))
-			       (or (not (char= (char name 0) #\%)) (eql 0 (search "%cp-" name)))
+			       (or (not (char= (char name 0) #\%)) (eql 0 (search "%cp-" name))
+				   (string= name "%letrec-check"))
 			       (not (eql 0 (search "lisp" name)))
 			       (not (member name *capturing-primitives* :test #'string=)))))))
 	     (ok-p (e)
@@ -4338,7 +4339,8 @@ as safe (%note-safe) as NOTE-SAFE-DEFINITIONS records a lambda."
     "1+" "1-" "cons" "car" "cdr" "caar" "cadr" "cdar" "cddr" "set-car!" "set-cdr!"
     "vector-ref" "vector-set!" "vector-length" "string-ref" "string-length"
     "fx+" "fx-" "fx*" "fx=?" "fx<?" "fx>?" "fx<=?" "fx>=?" "fxzero?"
-    "fl+" "fl-" "fl*" "fl/" "fl=?" "fl<?" "fl>?" "fl<=?" "fl>=?")
+    "fl+" "fl-" "fl*" "fl/" "fl=?" "fl<?" "fl>?" "fl<=?" "fl>=?"
+    "%letrec-check")
   "Primitives that call no procedure of the program's, whatever their
 arguments, and assign no variable (an error they raise doesn't return):
 a guarded F that calls only them and itself needs no guards (see above).
@@ -4898,7 +4900,8 @@ compiled on its own)."
 		   ,f))
 	      form)))
   (defhost "%runtime-safe-procedure-p" (f) (qs:true? (runtime-safe-procedure-p f)))
-  (register-primitive-names '("%note-safe" "%parametric-call" "%note-frameless" "%safe-procedure"
+  ;; %letrec-check raises an error or calls nothing, as car does
+  (register-primitive-names '("%letrec-check" "%note-safe" "%parametric-call" "%note-frameless" "%safe-procedure"
 			      "%note-safe-code" "%runtime-safe-procedure-p"))
   (defhost "call-with-prompt" (tag thunk handler) (call-with-prompt tag thunk handler))
   (defhost "abort-to-prompt" (tag &rest values) (apply #'abort-to-prompt tag values))
