@@ -67,7 +67,7 @@ The Racket programs' build, but for DSSL2's, is from before compact strings
 | guile-png | guile | yes | 3,037 / 3,729 | 1.23 | 40 / 235 | 15.4 / 37.9 |
 | markdown | racket | yes | 1,154 / 3,972 | 3.44 | 342 / 1,118 | 4.4 / 37.2 |
 | fmt | racket | yes | 1,906 / 12,704 | 6.66 | 292 / 1,091 | 5.5 / 46.3 |
-| scheme-to-c | chez | output differs | 1,868 / 1,914 | 1.02 |  /  | 6.6 / 30.8 |
+| scheme-to-c | chez | yes | 1,868 / 1,914 | 1.02 |  /  | 6.6 / 30.8 |
 | mescc | guile | yes | 1,386 / 1,102 | 0.79 | 14 / 81 | 23.9 / 24.6 |
 | schelog | racket | yes | 1,950 / 3,990 | 2.05 | 377 / 323 | 2.8 / 11.8 |
 | eopl3 | racket | yes | 43,337 / 42,824 | 0.99 |  /  | 49.2 / 294.9 |
@@ -79,11 +79,12 @@ The Racket programs' build, but for DSSL2's, is from before compact strings
 | jscreme | guile | yes | 390 / 942 | 2.42 | 31 / 63 | 1.0 / 1.8 |
 | artanis | guile | yes | 13,182 / 15,593 | 1.18 | 92 / 2,036 | 45.2 / 83.1 |
 | typed-racket | racket | yes | 36,568 / 17,889 | 0.49 | 472 / 540 | 33.7 / 169.7 |
-| rhombus | racket | yes, but for how it prints a map | 7,445 / 13,896 | 1.87 | 758 / 1,208 | 149.6 / 892.3 |
+| rhombus | racket | yes, but for a weak map after a collection | 7,445 / 13,896 | 1.87 | 758 / 1,208 | 149.6 / 892.3 |
 
-All 46 load and run to their end. 45 give their own system's answers, three
-of those in another layout or order; Rhombus prints its maps in another way,
-and so fails some of its own tests. By the time a program works, once its code has been
+All 46 load, run to their end and give their own system's answers, but for
+one of Rhombus's checks (a weak map's entry that a collection leaves) and
+one of SICP's 1,108 tests;
+guile-smc prints its answers in another order. By the time a program works, once its code has been
 compiled and kept (geometric means of the ratios):
 
 | own system | programs | run | faster here | whole process | first run |
@@ -362,6 +363,14 @@ Each has a check in contrib/cli/test.sh.
   December 25: those compiled when first called were given no key to keep
   their code by. Minlog takes 2.0 s, from 9.2 (Chez: 2.3), and scmutils and
   Barliman a little less than before.
+- **Racket's `equal-always?` hash tables** were `equal?` ones, and said so;
+  Rhombus's maps are of that kind, and printed as another. A weak table is
+  written `#<hash>`, and a lambda bound to a variable that the expander
+  renamed keeps its own name (`Loc.x`, not `Loc.x_12995`).
+- **Chez's `pretty-print`** wrote one line; it is Chez's own now. Chez's
+  sources, read and printed by both, also showed that `|\|` and `{` weren't
+  read as symbols, that `record-case` refused a clause that takes the rest of
+  an improper list, and that a few characters weren't written by number.
 
 And what isn't:
 
@@ -369,7 +378,6 @@ And what isn't:
   laqrix raytracer reads.
 - **Positions in error messages**: Chez says `at line 927, char 29 of
   tests/unit-tests.ss`; one Nanopass test compares it.
-- **`pretty-print` breaks no lines** in Chez mode (QSM-6.24).
 - **Exact zeros and ones in Chez's arithmetic**: `(/ 0 2.5)`, `(* 0 2.5)`,
   `(expt 1 3/2)` are exact there, and `(expt 9/4 1/2)` is 3/2. One of
   chez-stats's 162 tests.
@@ -401,9 +409,6 @@ And what isn't:
 - **`racket/snip`** loads for 40 s at every start: one of its bodies, class
   contracts of a hundred methods, is more than SBCL compiles, and is tried
   each time (QSM-6.29). DSSL2 needs it, and so does what draws.
-- **Racket's `equal-always?` tables** are `equal?` ones here, and say so.
-  Rhombus's maps are of that kind: 12 of the checks in its map tests see
-  another kind's name, and stop there (QSM-6.31).
 
 ## The programs
 

@@ -1316,7 +1316,7 @@
      "status": "ok",
      "total": 30845.4
     },
-    "same_output": false
+    "same_output": true
    }
   }
  },
