@@ -17,7 +17,7 @@
 
 (defparameter *chezscheme-sources*
   '("chezscheme.scm" "lists.scm" "records.scm" "syntax.scm" "numbers.scm" "hashtables.scm" "threads.scm"
-    "conditions.scm" "top-level.scm" "system.scm" "more.scm" "format.scm" "ffi.scm" "ftype.scm" "rest.scm")
+    "conditions.scm" "top-level.scm" "system.scm" "more.scm" "format.scm" "pretty.scm" "ffi.scm" "ftype.scm" "rest.scm")
   "The files of (chezscheme)'s body, in order.")
 
 (defparameter *chezscheme-extras*

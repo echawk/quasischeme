@@ -153,11 +153,6 @@
 
 ;; format, printf, fprintf, errorf, warningf: src/chez/conditions.scm
 
-(define (pretty-print x . port)
-  (let ((p (if (pair? port) (car port) (current-output-port))))
-    (%chez:pretty-write x p)	; quoted forms as 'x
-    (newline p)))
-
 (define-syntax fluid-let
   (syntax-rules ()
     ((_ () b1 b2 ...) (let () b1 b2 ...))
@@ -523,9 +518,6 @@
   (6 bytevector-u48-ref bytevector-s48-ref bytevector-u48-set! bytevector-s48-set!)
   (7 bytevector-u56-ref bytevector-s56-ref bytevector-u56-set! bytevector-s56-set!))
 
-;; The pretty printer's formats for keywords: accepted, not used
-(define pretty-format
-  (case-lambda ((name) #f) ((name format) (if #f #f))))
 (define decode-float %chez:decode-float)
 (define (display-string s . port) (apply display s port))
 

@@ -1,0 +1,22 @@
+a\x5C;x41\x3B;b "a\\x41;b"; 
+\x5C; "\\"; 
+a\x5C;b "a\\b"; 
+x\x5C;n\x5C;\x5C; "x\\n\\\\"; 
+(a \x7B; b c \x7D; d) ; 
+\x7B; "{"; \x7D; "}"; 
+\x7B; "{"; a "a"; + "+"; b "b"; \x7D; "}"; 
+#{a b} "a"; 
+(quote \x7B;) ; 
+a\x20;bc "a bc"; 
+a\x7C;b "a|b"; 
+(a \x7B;) ; \x7D; "}"; 
+(a . \x7B;) ; 
+Abc\x5C;de "Abc\\de"; 
+\x7B; "{"; \x7B; "{"; 
+#\{ ; #\} ; 
+none
+(1 (2 3))
+(1 ())
+5
+other
+("\x85;\x2028; \x7F;a" #\x85 #\x2028 #\  #\delete #!base-rtd)

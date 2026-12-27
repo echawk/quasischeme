@@ -2464,7 +2464,7 @@ Elsewhere than SBCL, from how the Lisp prints X (its shortest digits)."
 (defun chez-char-literal (c unicode)
   (let* ((n (char-code c)) (name (cdr (assoc n *chez-char-names*))))
     (cond (name (concatenate 'string "#\\" name))
-	  ((or (< n 32) (member n '(#x2028 #x2029)) (and (not unicode) (> n 127)))
+	  ((or (< n 32) (member n '(#x85 #x2028)) (and (not unicode) (> n 127)))
 	   (concatenate 'string "#\\x" (chez-hex n)))
 	  (t (format nil "#\\~C" c)))))
 
@@ -2475,7 +2475,7 @@ Elsewhere than SBCL, from how the Lisp prints X (its shortest digits)."
 	do (cond ((char= c #\") (write-string "\\\"" stream))
 		 ((char= c #\\) (write-string "\\\\" stream))
 		 ((<= 7 n 13) (write-char #\\ stream) (write-char (char "abtnvfr" (- n 7)) stream))
-		 ((or (< n 32) (= n 127) (and (not unicode) (> n 127)))
+		 ((or (< n 32) (member n '(127 #x85 #x2028)) (and (not unicode) (> n 127)))
 		  (format stream "\\x~X;" n))
 		 (t (write-char c stream))))
   (write-char #\" stream))
@@ -2607,6 +2607,7 @@ writer of that kind, for what this doesn't know."
 		     ((consp x) (pr-list x depth))
 		     ((simple-vector-p x) (print-vector x "#" "" depth))
 		     ((numberp x) (out (chez-number-string x cp)))
+		     ((eq x *base-rtd*) (out "#!base-rtd"))
 		     ((characterp x) (if display (write-char x stream) (out (chez-char-literal x (cp-unicode cp)))))
 		     ((stringp x) (if display (out x) (chez-write-string-literal x stream (cp-unicode cp))))
 		     ((and (symbolp x) (not (keywordp x))) (chez-write-symbol x stream cp display))
@@ -2624,10 +2625,6 @@ writer of that kind, for what this doesn't know."
 			(if name (format stream "#<procedure ~A>" name) (out "#<procedure>"))))
 		     (t (funcall old x stream)))))
       (pr obj 1)))
-  qs:unspecific)
-
-(defprim "chez:pretty-write" (x port)
-  (let ((qs::*abbreviate-quotes* t)) (funcall qs:*scheme-write* x port))
   qs:unspecific)
 
 (defvar *chez-writers-installed* nil)

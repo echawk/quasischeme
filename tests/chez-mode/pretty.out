@@ -1,0 +1,563 @@
+(define (f x y)
+  (let ([a 1] [b (+ x y)])
+    (if (< a b)
+        (begin
+          (display "hello world")
+          (newline)
+          (f (- x 1) (* y 2)))
+        (cond
+          [(assq 'a '((a . 1) (b . 2))) => cdr]
+          [else (list a b)]))))
+(let loop ([i 0] [acc '()])
+  (if (= i 10)
+      (reverse acc)
+      (loop
+        (+ i 1)
+        (cons
+          (vector i (* i i) "some string" #\a 1.5 'symbol)
+          acc))))
+short
+#(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+ 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40)
+(lambda (this-is-a-long-parameter another-long-parameter
+         yet-another-parameter)
+  (display this-is-a-long-parameter)
+  (case x
+    [(1 2 3) 'low]
+    [(4 5 6) 'high]
+    [else (error 'f "bad ~s" x)]))
+(define-record-type point
+  (fields x y)
+  (protocol (lambda (new) (lambda (x y) (new x y)))))
+(syntax-case x ()
+  [(_ a b) #'(list a b)]
+  [(_ a b c d)
+   (and (identifier? #'a) (identifier? #'b))
+   (with-syntax ([(t ...) (generate-temporaries #'(a b))])
+     #'(let ([t 1] ...) c d))])
+(some-function-with-a-long-name
+  argument-number-one
+  argument-number-two
+  argument-number-three)
+(f argument-number-one argument-number-two
+   argument-number-three argument-number-four argument-five
+   six)
+#(aaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  cccccccccccccccccccccccccccc (define x 1) ddddddddddddd)
+#vu8(1 2 3)
+(match x
+  [(a b)
+   (let-values ([(p q) (values a b)])
+     (set! x (+ p q))
+     (when (> x 3) (display x) (newline)))])
+(define (f x y)
+  (let ([a 1]
+        [b (+ x y)])
+    (if (< a b)
+        (begin
+          (display
+            "hello world")
+          (newline)
+          (f (- x 1)
+             (* y
+                2)))
+        (cond
+          [(assq
+             'a
+             '((a .
+                  1)
+                (b .
+                   2))) =>
+           cdr]
+          [else
+           (list
+             a
+             b)]))))
+(let loop ([i 0]
+           [acc '()])
+  (if (= i 10)
+      (reverse acc)
+      (loop
+        (+ i 1)
+        (cons
+          (vector i
+            (* i i)
+            "some string"
+            #\a 1.5
+            'symbol)
+          acc))))
+short
+#(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 5 6 7 8 9
+ 10 11 12 13 14 15
+ 16 17 18 19 20 21
+ 22 23 24 25 26 27
+ 28 29 30 31 32 33
+ 34 35 36 37 38 39
+ 40)
+(lambda (this-is-a-long-parameter
+         another-long-parameter
+         yet-another-parameter)
+  (display
+    this-is-a-long-parameter)
+  (case x
+    [(1 2 3) 'low]
+    [(4 5 6) 'high]
+    [else
+     (error 'f
+       "bad ~s"
+       x)]))
+(define-record-type point
+  (fields x y)
+  (protocol
+    (lambda (new)
+      (lambda (x y)
+        (new x
+             y)))))
+(syntax-case x ()
+  [(_ a b)
+   #'(list a b)]
+  [(_ a b c d)
+   (and (identifier?
+          #'a)
+        (identifier?
+          #'b))
+   (with-syntax ([(t ...) (generate-temporaries
+                            #'(a b))])
+     #'(let ([t 1]
+             ...)
+         c
+         d))])
+(some-function-with-a-long-name
+  argument-number-one
+  argument-number-two
+  argument-number-three)
+(f argument-number-one
+   argument-number-two
+   argument-number-three
+   argument-number-four
+   argument-five
+   six)
+#(aaaaaaaaaaaaaaaaaaaaa
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  cccccccccccccccccccccccccccc
+  (define x 1)
+  ddddddddddddd)
+#vu8(1 2 3)
+(match x
+  [(a b)
+   (let-values ([(p q)
+                 (values
+                   a
+                   b)])
+     (set! x
+       (+ p q))
+     (when (> x 3)
+       (display x)
+       (newline)))])
+(define (f x y)
+  (let ([a 1] [b (+ x y)])
+    (if (< a b)
+        (begin
+          (display
+            "hello world")
+          (newline)
+          (f (- x 1) (* y 2)))
+        (cond
+          [(assq
+             'a
+             '((a . 1)
+                (b . 2))) =>
+           cdr]
+          [else
+           (list a b)]))))
+(let loop ([i 0] [acc '()])
+  (if (= i 10)
+      (reverse acc)
+      (loop
+        (+ i 1)
+        (cons
+          (vector i (* i i)
+            "some string" #\a
+            1.5 'symbol)
+          acc))))
+short
+#(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 5 6 7 8 9 10 11 12 13
+ 14 15 16 17 18 19 20 21 22 23
+ 24 25 26 27 28 29 30 31 32 33
+ 34 35 36 37 38 39 40)
+(lambda (this-is-a-long-parameter
+         another-long-parameter
+         yet-another-parameter)
+  (display
+    this-is-a-long-parameter)
+  (case x
+    [(1 2 3) 'low]
+    [(4 5 6) 'high]
+    [else
+     (error 'f "bad ~s" x)]))
+(define-record-type point
+  (fields x y)
+  (protocol
+    (lambda (new)
+      (lambda (x y)
+        (new x y)))))
+(syntax-case x ()
+  [(_ a b) #'(list a b)]
+  [(_ a b c d)
+   (and (identifier? #'a)
+        (identifier? #'b))
+   (with-syntax ([(t ...) (generate-temporaries
+                            #'(a b))])
+     #'(let ([t 1] ...)
+         c
+         d))])
+(some-function-with-a-long-name
+  argument-number-one
+  argument-number-two
+  argument-number-three)
+(f argument-number-one
+   argument-number-two
+   argument-number-three
+   argument-number-four
+   argument-five six)
+#(aaaaaaaaaaaaaaaaaaaaa
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  cccccccccccccccccccccccccccc
+  (define x 1) ddddddddddddd)
+#vu8(1 2 3)
+(match x
+  [(a b)
+   (let-values ([(p q)
+                 (values
+                   a
+                   b)])
+     (set! x (+ p q))
+     (when (> x 3)
+       (display x)
+       (newline)))])
+(define (f x y)
+  (let ([a 1] [b (+ x y)])
+    (if (< a b)
+        (begin
+          (display "hello world")
+          (newline)
+          (f (- x 1) (* y 2)))
+        (cond
+          [(assq 'a '((a . 1) (b . 2))) =>
+           cdr]
+          [else (list a b)]))))
+(let loop ([i 0] [acc '()])
+  (if (= i 10)
+      (reverse acc)
+      (loop
+        (+ i 1)
+        (cons
+          (vector i (* i i)
+            "some string" #\a 1.5
+            'symbol)
+          acc))))
+short
+#(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+ 17 18 19 20 21 22 23 24 25 26 27 28 29
+ 30 31 32 33 34 35 36 37 38 39 40)
+(lambda (this-is-a-long-parameter
+         another-long-parameter
+         yet-another-parameter)
+  (display this-is-a-long-parameter)
+  (case x
+    [(1 2 3) 'low]
+    [(4 5 6) 'high]
+    [else (error 'f "bad ~s" x)]))
+(define-record-type point
+  (fields x y)
+  (protocol
+    (lambda (new)
+      (lambda (x y) (new x y)))))
+(syntax-case x ()
+  [(_ a b) #'(list a b)]
+  [(_ a b c d)
+   (and (identifier? #'a)
+        (identifier? #'b))
+   (with-syntax ([(t ...) (generate-temporaries
+                            #'(a b))])
+     #'(let ([t 1] ...) c d))])
+(some-function-with-a-long-name
+  argument-number-one
+  argument-number-two
+  argument-number-three)
+(f argument-number-one argument-number-two
+   argument-number-three
+   argument-number-four argument-five
+   six)
+#(aaaaaaaaaaaaaaaaaaaaa
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  cccccccccccccccccccccccccccc
+  (define x 1) ddddddddddddd)
+#vu8(1 2 3)
+(match x
+  [(a b)
+   (let-values ([(p q) (values a b)])
+     (set! x (+ p q))
+     (when (> x 3)
+       (display x)
+       (newline)))])
+(define (f x y)
+  (let ([a 1] [b (+ x y)])
+    (if (< a b)
+        (begin (display "hello world") (newline) (f (- x 1) (* y 2)))
+        (cond [(assq 'a '((a . 1) (b . 2))) => cdr] [else (list a b)]))))
+(let loop ([i 0] [acc '()])
+  (if (= i 10)
+      (reverse acc)
+      (loop (+ i 1) (cons (vector i (* i i) "some string" #\a 1.5 'symbol) acc))))
+short
+#(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36
+ 37 38 39 40)
+(lambda (this-is-a-long-parameter another-long-parameter yet-another-parameter)
+  (display this-is-a-long-parameter)
+  (case x [(1 2 3) 'low] [(4 5 6) 'high] [else (error 'f "bad ~s" x)]))
+(define-record-type point (fields x y) (protocol (lambda (new) (lambda (x y) (new x y)))))
+(syntax-case x ()
+  [(_ a b) #'(list a b)]
+  [(_ a b c d)
+   (and (identifier? #'a) (identifier? #'b))
+   (with-syntax ([(t ...) (generate-temporaries #'(a b))]) #'(let ([t 1] ...) c d))])
+(some-function-with-a-long-name argument-number-one argument-number-two argument-number-three)
+(f argument-number-one argument-number-two argument-number-three argument-number-four argument-five
+   six)
+#(aaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccc (define x 1)
+  ddddddddddddd)
+#vu8(1 2 3)
+(match x
+  [(a b) (let-values ([(p q) (values a b)]) (set! x (+ p q)) (when (> x 3) (display x) (newline)))])
+(define (f x y)
+               (let ([a 1] [b (+ x y)])
+                    (if (< a b)
+                        (begin
+                             (display "hello world")
+                             (newline)
+                             (f (- x 1) (* y 2)))
+                        (cond
+                             [(assq 'a '((a . 1) (b . 2))) => cdr]
+                             [else (list a b)]))))
+(let loop ([i 0] [acc '()])
+               (if (= i 10)
+                   (reverse acc)
+                   (loop (+ i 1)
+                         (cons (vector i (* i i) "some string" #\a 1.5
+                                       'symbol)
+                               acc))))
+short
+#(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+           24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40)
+(lambda (this-is-a-long-parameter another-long-parameter
+                   yet-another-parameter)
+               (display this-is-a-long-parameter)
+               (case x
+                    [(1 2 3) 'low]
+                    [(4 5 6) 'high]
+                    [else (error 'f "bad ~s" x)]))
+(define-record-type point
+               (fields x y)
+               (protocol (lambda (new) (lambda (x y) (new x y)))))
+(syntax-case x ()
+               [(_ a b) #'(list a b)]
+               [(_ a b c d)
+                (and (identifier? #'a) (identifier? #'b))
+                (with-syntax ([(t ...) (generate-temporaries #'(a b))])
+                     #'(let ([t 1] ...) c d))])
+(some-function-with-a-long-name
+               argument-number-one
+               argument-number-two
+               argument-number-three)
+(f argument-number-one argument-number-two
+             argument-number-three argument-number-four argument-five
+             six)
+#(aaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            cccccccccccccccccccccccccccc (define x 1) ddddddddddddd)
+#vu8(1 2 3)
+(match x
+               [(a b)
+                (let-values ([(p q) (values a b)])
+                     (set! x (+ p q))
+                     (when (> x 3) (display x) (newline)))])
+(define (f x y) (let ([...] [...]) (if (...) (...) (...))))
+(let loop ([i 0] [acc '()])
+  (if (= i 10) (reverse acc) (loop (...) (...))))
+short
+#(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 ...)
+(lambda (this-is-a-long-parameter another-long-parameter
+         yet-another-parameter)
+  (display this-is-a-long-parameter)
+  (case x [(...) 'low] [(...) 'high] ...))
+(define-record-type point
+  (fields x y)
+  (protocol (lambda (...) (...))))
+(syntax-case x () [(_ a b) #'(list a b)] ...)
+(some-function-with-a-long-name
+  argument-number-one
+  argument-number-two
+  argument-number-three)
+(f argument-number-one
+   argument-number-two
+   argument-number-three
+   ...)
+#(aaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  cccccccccccccccccccccccccccc (define x 1) ...)
+#vu8(1 2 3)
+(match x [(a b) (let-values (...) (...) (...))])
+(define (f x y)
+  (let ((a 1) (b (+ x y)))
+    (if (< a b)
+        (begin
+          (display "hello world")
+          (newline)
+          (f (- x 1) (* y 2)))
+        (cond
+          ((assq 'a '((a . 1) (b . 2))) => cdr)
+          (else (list a b))))))
+(let loop ((i 0) (acc '()))
+  (if (= i 10)
+      (reverse acc)
+      (loop
+        (+ i 1)
+        (cons
+          (vector i (* i i) "some string" #\a 1.5 'symbol)
+          acc))))
+short
+#3(1 2 3)
+"str"
+#\a
+(a . b)
+'x
+`(a ,b ,@c)
+#&5
+()
+(quote a b)
+(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+ 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40)
+(lambda (this-is-a-long-parameter another-long-parameter
+         yet-another-parameter)
+  (display this-is-a-long-parameter)
+  (case x
+    ((1 2 3) 'low)
+    ((4 5 6) 'high)
+    (else (error 'f "bad ~s" x))))
+(define-record-type point
+  (fields x y)
+  (protocol (lambda (new) (lambda (x y) (new x y)))))
+(syntax-case x ()
+  ((_ a b) #'(list a b))
+  ((_ a b c d)
+   (and (identifier? #'a) (identifier? #'b))
+   (with-syntax (((t ...) (generate-temporaries #'(a b))))
+     #'(let ((t 1) ...) c d))))
+(some-function-with-a-long-name
+  argument-number-one
+  argument-number-two
+  argument-number-three)
+(f argument-number-one argument-number-two
+   argument-number-three argument-number-four argument-five
+   six)
+#5(aaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+   cccccccccccccccccccccccccccc (define x 1) ddddddddddddd)
+#3vu8(1 2 3)
+(match x
+  ((a b)
+   (let-values (((p q) (values a b)))
+     (set! x (+ p q))
+     (when (> x 3) (display x) (newline)))))
+#40(a)
+((1 2 3) (1 2 3) #((1 2 3) "abc"))
+(#0=(1 2 3) #0# #(#0# "abc"))
+(#0=(#1=(1 2 3) #1# #(#1# "abc")) #0#)
+(_ e 6 e ...)
+(alt (let ((bracket x e) 0 ...) #f e #f e ...) (let var ((bracket x e) 0 ...) #f e #f e ...))
+#f
+(my-if (some-long-test-expression with arguments)
+       (then branch is long too)
+       (else branch))
+Exception in pretty-print: 2 is not a textual output port
+Exception in pretty-format: 1 is not a symbol
+Exception in pretty-format: invalid format (1 ... ...)
+Exception in pretty-line-length: 0 is not a positive fixnum
+(define (f x y)
+  (let ([a 1] [b (+ x y)])Exception in pretty-print: maximum-lines parameter exceeded
+
+#0=(1 2 . #0#)
+(1 2 1 2 1 ...)
+(if (if (if (if (if (if (if (if (if (if (if (if (a b) 0) 1)
+                                        2)
+                                    3)
+                                4)
+                            5)
+                        6)
+                    7)
+                8)
+            9)
+        10)
+    11)
+253

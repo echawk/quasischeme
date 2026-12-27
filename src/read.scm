@@ -210,16 +210,21 @@
 
 ; SRFI 105: {a + b} is (+ a b), and within curly braces f(x) is (f x),
 ; x[i] is ($bracket-apply$ x i) and f{a + b} is (f (+ a b)).  (Braces
-; and brackets aren't checked for matching either.)
+; and brackets aren't checked for matching either.)  In Chez Scheme
+; each brace is a symbol.
 
 (set-standard-read-macro! #\{ #t
   (lambda (c port)
-    (sub-read-curly c port)))
+    (if (qs:true? (qs:chez-reader-p))
+	(qs:intern-scheme-symbol "{")
+	(sub-read-curly c port))))
 
 (set-standard-read-macro! #\} #t
   (lambda (c port)
     c port
-    close-paren))
+    (if (qs:true? (qs:chez-reader-p))
+	(qs:intern-scheme-symbol "}")
+	close-paren)))
 
 (define (sub-read-curly c port)
   (curly-infix (qs:call-neoterically (lambda () (sub-read-list c port)))))
@@ -277,7 +282,8 @@
 	  (else form))))
 
 ; |symbol| with any characters (R7RS 2.1): \| \\ and \x<hex>; escapes.
-; The name is taken exactly as written, with no case folding.
+; The name is taken exactly as written, with no case folding; in Chez
+; Scheme a \ too stands for itself.
 
 (set-standard-read-macro! #\| #t
   (lambda (c port)
@@ -293,7 +299,7 @@
 		     (let ((rest (sub-read-symbol-token (read-char port) port)))
 		       (qs:intern-scheme-symbol (string-append (reverse-list->string l i) (car rest))))
 		     (qs:intern-scheme-symbol (reverse-list->string l i)))))
-	      ((char=? c #\\)
+	      ((and (char=? c #\\) (not (qs:true? (qs:chez-reader-p))))
 	       (loop (cons (read-escape port) l) (+ i 1)))
 	      (else (loop (cons c l) (+ i 1))))))))
 
@@ -878,7 +884,7 @@
 		 (append (if escaped? '(escaped) '()) (if verbatim? '(verbatim) '()))))
 	  (else (symbol-token-char l (+ n 1) (read-char port) escaped? verbatim? port)))))
 
-; The characters of a |...| part, after its |, last first
+; The characters of a |...| part, after its |, last first (Chez's)
 
 (define (read-bar-part port)
   (let loop ((l '()))
@@ -886,7 +892,6 @@
       (cond ((eof-object? c)
 	     (reading-error port "end of file within |symbol|"))
 	    ((char=? c #\|) l)
-	    ((char=? c #\\) (loop (cons (read-escape port) l)))
 	    (else (loop (cons c l)))))))
 
 (define (read-symbol-escape port)

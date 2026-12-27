@@ -27,6 +27,7 @@ All of it lives in `src/chez/`:
 | ffi.lisp | `load-shared-object`, `foreign-procedure`, foreign memory, on CFFI |
 | chezscheme.scm, lists.scm, records.scm, numbers.scm, hashtables.scm, threads.scm, conditions.scm, top-level.scm, ffi.scm | the library's body, in Scheme |
 | format.scm | Chez's own `format`, `printf` and `fprintf` (s/format.ss), made by boot/chez-format.py |
+| pretty.scm | Chez's own `pretty-print` and `pretty-format` (s/pretty.ss), made by boot/chez-pretty.py |
 
 `(chezscheme)` exports 1257 of the 1715 names Chez 10.4.1's does (803
 before this work), with no extra names of its own. The comparison is
@@ -353,7 +354,9 @@ uses (`$oops`, `andmap`, `syntax-error`, ...), and wraps its body in a
 `module`, so that each definition compiles on its own, writing
 src/chez/format.scm. Its directives therefore write numbers exactly as
 Chez does (`~e`, `~f`, `~$`, `~:r`). The column it tracks for `~&` and
-`~t` comes from host.lisp's `format-port`, a Gray stream. An uncaught
+`~t` comes from host.lisp's `format-port`, a Gray stream. `pretty-print` is
+Chez's too, made from s/pretty.ss by boot/chez-pretty.py: its formats,
+parameters and lines are the same. An uncaught
 error is reported as Chez reports it:
 
 ```
@@ -673,7 +676,7 @@ here).
 `value`, its parts, a procedure's `code`, `name` and `source`. The source
 is `(lambda (x1 x2 . rest) ...)`, the parameters it takes and no body, as
 the code itself isn't kept; and there are no free variables or
-continuations to look into. `pretty-print` writes one line (QSM-6.24).
+continuations to look into.
 
 ## Not planned
 

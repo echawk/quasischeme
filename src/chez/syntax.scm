@@ -10,12 +10,21 @@
 
 ;;; record-case: EXP, a pair, is dispatched on its car, compared with
 ;;; eqv? to KEY (or to each of a list of keys); the clause's formals are
-;;; bound to the cdr's elements.  No clause matching and no else: void.
+;;; bound to the cdr's elements, any more of which are ignored, or one
+;;; identifier to the cdr, whatever it is.  No clause matching and no
+;;; else: void.
 
 (define-syntax record-case
   (syntax-rules ()
     ((_ exp clause ...)
      (let ((r exp)) (record-case-clauses r clause ...)))))
+
+(define-syntax record-case-bind
+  (syntax-rules ()
+    ((_ r () e1 e2 ...) (let () e1 e2 ...))
+    ((_ r (x . formals) e1 e2 ...)
+     (let ((rest (cdr r))) (let ((x (car rest))) (record-case-bind rest formals e1 e2 ...))))
+    ((_ r x e1 e2 ...) (let ((x (cdr r))) e1 e2 ...))))
 
 (define-syntax record-case-clauses
   (syntax-rules (else)
@@ -23,11 +32,11 @@
     ((_ r (else e1 e2 ...)) (let () e1 e2 ...))
     ((_ r ((key ...) formals e1 e2 ...) clause ...)
      (if (memv (car r) '(key ...))
-         (apply (lambda formals e1 e2 ...) (cdr r))
+         (record-case-bind r formals e1 e2 ...)
          (record-case-clauses r clause ...)))
     ((_ r (key formals e1 e2 ...) clause ...)
      (if (eqv? (car r) 'key)
-         (apply (lambda formals e1 e2 ...) (cdr r))
+         (record-case-bind r formals e1 e2 ...)
          (record-case-clauses r clause ...)))))
 
 ;;; meta-cond: the first clause whose test is true when the form is

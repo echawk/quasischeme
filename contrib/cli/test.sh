@@ -604,6 +604,11 @@ Exception in y: not a list with irritant 5
 check "guile: a library the system finds" "misc-error" $PS --guile -c '(display (catch #t (lambda () (dynamic-link "no-such-library")) (lambda (key . rest) key)))'
 fi
 
+# what Chez itself prints for each, in the .out
+for t in pretty read-write; do
+  check "chez: tests/chez-mode/$t.ss" "$(cat ../../tests/chez-mode/$t.out)" sh -c "$PS --chez --script ../../tests/chez-mode/$t.ss 2>/dev/null"
+done
+
 # the compiled code of a file Chez loads is kept, by its own forms: the
 # second run compiles nothing, and what changed is compiled again
 mkdir -p $tmp/kept
