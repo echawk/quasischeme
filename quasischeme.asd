@@ -361,6 +361,7 @@
 	       (:file "boot" :depends-on ("compile"))
 	       (:file "primitives" :depends-on ("boot"))
 	       (:file "ports" :depends-on ("primitives"))
+	       (:file "read" :depends-on ("ports"))
 	       (:file "threads" :depends-on ("primitives"))
 	       (:file "regex" :depends-on ("primitives"))
 	       (:file "foreign" :depends-on ("primitives"))

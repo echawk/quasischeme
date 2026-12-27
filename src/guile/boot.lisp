@@ -732,10 +732,10 @@ POSITION, is."
 		       (let ((reader (fluid-value *current-reader*)))
 			 (if (functionp reader) (funcall reader stream) (guile-read stream))))
 	  until (eq form qs:eof-object)
-	  do (when (and (consp form) (not (gethash form *source-properties*)))
+	  do (when (and (consp form) (not (source-properties-of form)))
 	       ;; as Guile's reader records them: define-module takes the
 	       ;; module's file name from them
-	       (setf (gethash form *source-properties*)
+	       (setf (source-properties-of form)
 		     (list (cons (ssym "filename") filename) (cons (ssym "line") line)
 			   (cons (ssym "column") (- start line-start)))))
 	     (funcall function form (file-position stream) start line line-start))))
@@ -1401,6 +1401,7 @@ boot-9 is loaded from source, the use was a call: it's defined again.")
       ;; what loads from here on is cached (cache.lisp)
       (setq *cache-ready* t)
       (install-load)
+      (funcall 'install-plain-read)	; read.lisp
       (with-guile-errors
 	(with-input-from-string (in *macros-of-later-macros*)
 	  (guile-eval (guile-read in) (root-value "the-root-module"))))
