@@ -88,17 +88,30 @@ aren't kept to by the baseline.
 | | SBCL | CCL | ECL | ABCL |
 |---|---|---|---|---|
 | loops, and procedures bound together calling each other in tail position | any length | any length | any length | any length |
-| tail calls of an unknown procedure | any length | any length | some 10,000, then the stack is full | the same, the stack's size deciding |
-| recursion, on each Lisp's own stack | 100,000 deep | 30,000 | 10,000 | the stack's size |
+| tail calls of an unknown procedure | any length | any length | any length, by emptying the stack | the same |
+| recursion through unknown procedures | 100,000 deep | 5,000 | any depth, by emptying the stack | the same |
+| other recursion, on each Lisp's own stack | 100,000 deep | 30,000 | 10,000 | the stack's size |
 
 A procedure's tail calls to itself, and those among procedures of one
-`letrec`, body or named `let`, are loops in the Lisp we write, so they take
-no stack anywhere. A tail call of a procedure that isn't known when it's
-compiled (one passed as an argument, or kept in a vector; or two
-definitions of a top level calling each other, when they're evaluated one
-at a time) is an ordinary Lisp call. ECL's C and bytecode, and the JVM, keep
-a frame for each. That isn't R7RS's proper tail recursion, and it's the
-largest thing missing (QSM-3.2).
+`letrec`, body or named `let` that are only called in tail position, are
+loops in the Lisp we write, so they take no stack anywhere. A tail call of a
+procedure that isn't known when it's compiled (one passed as an argument, or
+kept in a vector; or two definitions of a top level calling each other) is an
+ordinary Lisp call, for which ECL's C and bytecode, and the JVM, keep a frame.
+
+On those two, such calls are counted, and so are the calls that need a
+continuation's frame. At every 400th the stack is emptied: the continuation
+is captured as `call/cc` does, everything on the stack is left by a throw,
+and the call is made in the continuation re-entered. What the calls that
+are over left there isn't in it. The count costs little: on eight small
+programs ECL takes no longer than before. `QUASISCHEME_TAIL_CALLS` sets the
+number, on any Lisp (QSM-3.2; "Tail calls on a Lisp that doesn't make them
+so" in src/continuations.lisp).
+
+Lisp code that calls a Scheme procedure and has more to do after must push
+a frame (docs/continuations.md, "Frames for Lisp code") or be
+`with-stack-kept`, or the rest of it would be lost with the stack. A loop
+inside such a call, in a sort's comparison for one, still fills the stack.
 
 ## What a Lisp gets differently
 

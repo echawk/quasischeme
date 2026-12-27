@@ -178,6 +178,11 @@ arguments are given to CALL-WITH-ASSIGNED-FSTACK-APPLY: no closure
 (lattice retires 11% fewer instructions so, a cold compile some 15%
 more).  Another body is a dynamic-extent closure that either branch
 calls."
+  #-sbcl (return-from with-pushed-frame	; no binding stack to watch
+	   (let ((cell (gensym "CELL")))
+	     `(let ((,cell (cons ,frame *fstack*)))
+		(declare (dynamic-extent ,cell))
+		(let ((*fstack* ,cell)) ,@body))))
   (let ((cell (gensym "CELL")) (thunk (gensym "BODY")) (form (car body)))
     (when *compact-frames*
       (return-from with-pushed-frame
@@ -307,7 +312,8 @@ rebuilds it."
 	 (*base-fp* (caller-frame))
 	 (*fstack* (list :base))
 	 (*winders* '())
-	 (*shared-winders* '()))
+	 (*shared-winders* '())
+	 (qs::*stack-kept* nil))
     (loop
       (setq thunk (catch tag
 		    (return-from call-with-continuation-base (funcall thunk))))
@@ -331,9 +337,9 @@ after runs however THUNK is left."
 		   (with-frame (frame) (funcall thunk)))
 	       (setq normal t))
 	  (unless (or normal (member winder *shared-winders* :test #'eq))
-	    (funcall (cdr winder))))
+	    (qs::with-stack-kept (funcall (cdr winder)))))
       (let ((*winder-leaving-normally* winder))
-	(funcall (cdr winder))))))
+	(qs::with-stack-kept (funcall (cdr winder)))))))
 
 (defun full-dynamic-wind (before thunk after)
   ;; BEFORE in a frame: a continuation captured in it goes on to run
@@ -1108,7 +1114,7 @@ the frame's call returns, then continue the frame."
     (case head
       (:winder (let ((winder (svref frame 2)))
 		 (when (member winder *rewinding* :test #'eq)
-		   (funcall (car winder)))
+		   (qs::with-stack-kept (funcall (car winder))))
 		 (winder-extent winder inner)))
       (:handler (handler-extent (car (svref frame 2)) (cdr (svref frame 2)) inner))
       (:handlers (handlers-extent (svref frame 2) inner))
@@ -1533,11 +1539,16 @@ itself, unless *PACK-RESUMPTIONS*."
 (defun call-through-variables (form procedures)
   "FORM, generated Lisp code, with the functions in PROCEDURES, an alist
 of names and variables, taken from the variables: #'NAME and (NAME ...).
-The names are unique ones, bound nowhere in FORM."
+The names are unique ones, bound nowhere in FORM as functions; a variable
+may have one's name (a closure's copy of a variable: OVER-COPIES)."
   (labels ((walk (x)
 	     (cond ((atom x) x)
 		   ((eq (car x) 'quote) x)
 		   ((function-name-form-p x) (or (cdr (assoc (second x) procedures :test #'eq)) x))
+		   ((and (eq (car x) 'lambda) (consp (cdr x))) `(lambda ,(cadr x) ,@(walk-list (cddr x))))
+		   ((and (member (car x) '(let let*)) (consp (cdr x)) (listp (cadr x)))
+		    `(,(car x) ,(mapcar (lambda (b) (if (consp b) (cons (car b) (walk-list (cdr b))) b)) (cadr x))
+		      ,@(walk-list (cddr x))))
 		   (t (let ((variable (and (symbolp (car x)) (cdr (assoc (car x) procedures :test #'eq)))))
 			(if variable
 			    (list* 'funcall variable (walk-list (cdr x)))
@@ -2002,6 +2013,278 @@ in it can capture."
       (walk form))
     (note-captureless-locations *noted-captureless-locations*)))
 
+;;; Tail calls on a Lisp that doesn't make them so (ECL, ABCL).  Its
+;;; compiler turns the calls among a letrec's procedures into jumps, but a
+;;; tail call of a procedure that isn't known where it's compiled leaves
+;;; its caller's frame on the stack, and a loop through such calls fills
+;;; it.  Those calls count themselves, and every so many, the next one is
+;;; made with an empty stack instead: the continuation is captured, as
+;;; call/cc does, all that's on the stack is left by a throw to the base,
+;;; and the call is made in the continuation re-entered.  The frames of
+;;; finished tail calls aren't in it.  (Baker's "Cheney on the M.T.A."
+;;; does this with C's stack.)  Every call that may lead to one is a
+;;; capture site already, since a procedure that isn't known may capture.
+;;;
+;;; Each of the counted calls costs an increment and a comparison, and a
+;;; capture copies the frames pushed since the last one only.
+
+(defparameter *tail-call-stretch* :unknown
+  "How many tail calls of unknown procedures may leave their frames on
+the stack before it's emptied; NIL where the Lisp's own tail calls leave
+none.  $QUASISCHEME_TAIL_CALLS sets it, on any Lisp, for tests.")
+
+(uiop:register-image-restore-hook (lambda () (setq *tail-call-stretch* :unknown)) nil)
+
+(defparameter **tail-calls-left** 1000
+  "Counted tail calls to go before the stack is emptied.  Every thread's:
+one that loses a decrement to another only goes a little further.")
+(declaim (type fixnum **tail-calls-left**))
+
+(defun tail-calls-counted-p ()
+  (when (eq *tail-call-stretch* :unknown)
+    (setq *tail-call-stretch*
+	  (let ((set (uiop:getenv "QUASISCHEME_TAIL_CALLS")))
+	    (if (and set (plusp (length set)))
+		(let ((n (parse-integer set :junk-allowed t))) (and n (plusp n) n))
+		#+(or ecl abcl) 1000 #-(or ecl abcl) nil)))
+    (when *tail-call-stretch* (setq **tail-calls-left** *tail-call-stretch*)))
+  (and *full-continuations* *tail-call-stretch*))
+
+(defmacro %tail-room ()
+  "True (a Scheme boolean) if a tail call may leave its frame on the stack."
+  `(if (plusp (setf **tail-calls-left** (the fixnum (1- **tail-calls-left**)))) ',qs:true ',qs:false))
+
+(defvar *tail-cycles* '()
+  "The known procedures of the form being transformed that a loop of tail
+calls goes through, called by way of their variables, not as labels.")
+
+(defun counted-call-p (e)
+  "Whether E, a call in tail position, is one a loop could go round by:
+one that may capture, but of a procedure called as a label, or of a
+primitive with something left to do after the procedure it calls."
+  (let ((f (car e)))
+    (and (capturing-call-p e)
+	 (not (member (primitive-name f) *barrier-primitives* :test #'equal))
+	 (or (not (symbolp f)) (null *known-procedures*) (not (gethash f *known-procedures*))
+	     (member f *tail-cycles* :test #'eq)))))
+
+(defun tail-operators (body)
+  "The variables BODY calls in tail position, and, second, those it passes
+in one to a primitive that calls them."
+  (let ((found '()) (passed '()))
+    (labels ((walk (e)
+	       (cond ((or (atom e) (quote-form-p e) (lambda-form-p e) (keyword-p (car e) "PRIMITIVE")))
+		     ((keyword-p (car e) "IF") (mapc #'walk (cddr e)))
+		     ((keyword-p (car e) "BEGIN") (walk (car (last e))))
+		     ((or (keyword-p (car e) "SET!") (keyword-p (car e) "DEFINE")))
+		     ((keyword-p (car e) "LETREC") (walk (caddr e)))
+		     ((lambda-form-p (car e)) (walk (caddr (car e))))
+		     ((symbolp (car e))
+		      (pushnew (car e) found)
+		      (when (member (primitive-name (car e)) *calling-primitives* :test #'equal)
+			(dolist (x (cdr e))
+			  (when (and (consp x) (keyword-p (car x) "%CP-DX")) (setq x (cadr x)))
+			  (cond ((symbolp x) (pushnew x passed))
+				((lambda-form-p x)
+				 (multiple-value-bind (called more) (tail-operators (caddr x))
+				   (setq passed (union called (union more passed)))))
+				(t (walk x)))))))))
+      (walk body))
+    (values found passed)))
+
+(defun loop-letrec-p (e)
+  "Whether LETREC E's procedures are only called, with as many arguments
+as they take, and in E's own tail position: then the translator makes
+them labels and their calls jumps (src/strategy.scm)."
+  (let ((variables (mapcar #'car (cadr e))))
+    (labels ((formals (v) (cadr (cadr (assoc v (cadr e)))))
+	     (ok (e tail)
+	       (cond ((symbolp e) (not (member e variables :test #'eq)))
+		     ((or (atom e) (quote-form-p e)) t)
+		     ((lambda-form-p e) (ok (caddr e) nil))
+		     ((keyword-p (car e) "IF")
+		      (and (ok (cadr e) nil) (every (lambda (x) (ok x tail)) (cddr e))))
+		     ((keyword-p (car e) "BEGIN")
+		      (loop for (x . more) on (cdr e) always (ok x (and tail (null more)))))
+		     ((keyword-p (car e) "LETREC")
+		      (let ((tail-body (and tail (loop-letrec-p e))))
+			(and (every (lambda (b) (if (lambda-form-p (cadr b))
+						    (ok (caddr (cadr b)) tail-body)
+						    (ok (cadr b) nil)))
+				    (cadr e))
+			     (ok (caddr e) tail))))
+		     ((lambda-form-p (car e))
+		      (and (ok (caddr (car e)) tail) (every (lambda (x) (ok x nil)) (cdr e))))
+		     ((and (symbolp (car e)) (member (car e) variables :test #'eq))
+		      (and tail (listp (formals (car e))) (null (cdr (last (formals (car e)))))
+			   (= (length (cdr e)) (length (formals (car e))))
+			   (every (lambda (x) (ok x nil)) (cdr e))))
+		     (t (every (lambda (x) (ok x nil)) e)))))
+      (and (every (lambda (b) (and (lambda-form-p (cadr b)) (listp (cadr (cadr b)))
+				   (null (cdr (last (cadr (cadr b))))) (ok (caddr (cadr b)) t)))
+		  (cadr e))
+	   (ok (caddr e) t)))))
+
+(defun self-call-loops (form)
+  "FORM with each procedure bound or assigned by name whose tail calls
+to itself won't be jumps given a loop of its own for them."
+  (labels ((rename (e old new)
+	     ;; E's tail calls of OLD, of NEW
+	     (cond ((or (atom e) (quote-form-p e) (lambda-form-p e)) e)
+		   ((keyword-p (car e) "IF")
+		    `(,(car e) ,(cadr e) ,@(mapcar (lambda (x) (rename x old new)) (cddr e))))
+		   ((keyword-p (car e) "BEGIN")
+		    (append (butlast e) (list (rename (car (last e)) old new))))
+		   ((keyword-p (car e) "LETREC")
+		    `(,(car e)
+		      ,(if (loop-letrec-p e)
+			   (mapcar (lambda (b) (list (car b) (rename-body (cadr b) old new))) (cadr e))
+			   (cadr e))
+		      ,(rename (caddr e) old new)))
+		   ((lambda-form-p (car e)) `(,(rename-body (car e) old new) ,@(cdr e)))
+		   ((eq (car e) old) (cons new (cdr e)))
+		   (t e)))
+	   (rename-body (l old new) `(,(car l) ,(cadr l) ,(rename (caddr l) old new)))
+	   (looped (v l)
+	     (let* ((formals (cadr l)) (body (caddr l))
+		    (marked (and (consp body) (keyword-p (car body) "BEGIN") (cddr body)
+				 (quote-form-p (cadr body))))
+		    (inner (cond ((not marked) body)
+				 ((cdddr body) (cons (car body) (cddr body)))
+				 (t (caddr body)))))
+	       (if (and (listp formals) (null (cdr (last formals))))
+		   (let* ((name (fresh)) (new (rename inner v name)))
+		     (if (loop-letrec-p `(,(sym "letrec") ((,name (,(car l) ,formals ,new))) (,name ,@formals)))
+			 (if (equal new inner)
+			     l
+			     (let* ((parameters (mapcar #'fresh-from formals))
+				    (all `(,(sym "letrec") ((,name (,(car l) ,formals ,new))) (,name ,@parameters))))
+			       `(,(car l) ,parameters ,(if marked `(,(car body) ,(cadr body) ,all) all))))
+			 l))
+		   l)))
+	   (walk (e)
+	     (cond ((atom e) e)
+		   ((quote-form-p e) e)
+		   ((and (keyword-p (car e) "LETREC") (not (loop-letrec-p e)))
+		    `(,(car e) ,(mapcar (lambda (b)
+					  (list (car b) (let ((v (walk (cadr b))))
+							  (if (lambda-form-p v) (looped (car b) v) v))))
+					(cadr e))
+		      ,(walk (caddr e))))
+		   ((and (or (keyword-p (car e) "SET!") (keyword-p (car e) "DEFINE"))
+			 (consp (cdr e)) (symbolp (cadr e)) (consp (cddr e)) (lambda-form-p (caddr e))
+			 (gethash (cadr e) *known-procedures*))
+		    `(,(car e) ,(cadr e) ,(looped (cadr e) (walk (caddr e)))))
+		   (t (walk-list e))))
+	   (walk-list (l)
+	     (if (consp l)
+		 (let ((a (walk (car l))) (d (walk-list (cdr l))))
+		   (if (and (eq a (car l)) (eq d (cdr l))) l (cons a d)))
+		 l)))
+    (walk form)))
+
+(defun find-tail-cycles (known called)
+  "Of the procedures of KNOWN (variable -> lambda), those of the hash
+table CALLED, which aren't labels, that their own tail calls can lead back
+to by way of another, or of a primitive."
+  (let ((calls (make-hash-table :test 'eq)) (passed (make-hash-table :test 'eq)) (cycles '()))
+    (flet ((known (vs) (remove-if-not (lambda (w) (gethash w known)) vs)))
+      (maphash (lambda (v l)
+		 (multiple-value-bind (direct indirect) (tail-operators (caddr l))
+		   (setf (gethash v calls) (known direct) (gethash v passed) (known indirect))))
+	       known))
+    (maphash (lambda (v l)
+	       (declare (ignore l))
+	       (when (or (gethash v called) (gethash v passed))
+		 (let ((seen (make-hash-table :test 'eq))
+		       (todo (append (remove v (gethash v calls)) (gethash v passed))))
+		   (loop while todo
+			 do (let ((w (pop todo)))
+			      (when (eq w v) (push v cycles) (return))
+			      (unless (gethash w seen)
+				(setf (gethash w seen) t)
+				(setq todo (append (gethash w calls) (gethash w passed) todo))))))))
+	     known)
+    cycles))
+
+(defun count-tail-calls (form)
+  "FORM with the tail calls of its lambdas that a loop could go round by
+counted (COUNTED-TAIL-CALL)."
+  (labels ((tail (e)
+	     (cond ((or (atom e) (quote-form-p e) (lambda-form-p e) (keyword-p (car e) "PRIMITIVE")) (walk e))
+		   ((keyword-p (car e) "IF") `(,(car e) ,(walk (cadr e)) ,@(mapcar #'tail (cddr e))))
+		   ((keyword-p (car e) "BEGIN")
+		    `(,(car e) ,@(mapcar #'walk (butlast (cdr e))) ,(tail (car (last e)))))
+		   ((or (keyword-p (car e) "SET!") (keyword-p (car e) "DEFINE")) (walk e))
+		   ((keyword-p (car e) "LETREC")
+		    `(,(car e) ,(mapcar (lambda (b) (list (car b) (walk (cadr b)))) (cadr e)) ,(tail (caddr e))))
+		   ((lambda-form-p (car e)) `(,(lambda-counted (car e)) ,@(mapcar #'walk (cdr e))))
+		   ((counted-call-p e) (counted-tail-call e #'walk))
+		   (t (walk e))))
+	   (lambda-counted (l) `(,(car l) ,(cadr l) ,(tail (caddr l))))
+	   (walk (e)
+	     (cond ((atom e) e)
+		   ((quote-form-p e) e)
+		   ((and (lambda-form-p e) (null (cdddr e))) (lambda-counted e))
+		   ((keyword-p (car e) "CASE-LAMBDA")
+		    (cons (car e) (mapcar (lambda (c) (list (car c) (tail (cadr c)))) (cdr e))))
+		   ;; called on the spot, not in tail position
+		   ((lambda-form-p (car e))
+		    `((,(car (car e)) ,(cadr (car e)) ,(walk (caddr (car e)))) ,@(mapcar #'walk (cdr e))))
+		   (t (let ((new (loop for x on e
+				       collect (walk (car x)) into l
+				       unless (listp (cdr x)) do (return (append l (cdr x)))
+				       finally (return l))))
+			(if (every #'eq new e) e new))))))
+    (walk form)))
+
+(defun counted-tail-call (e &optional (operand #'identity))
+  "Call E, in tail position or a site's, counted.  Its operands, OPERAND of
+them, are evaluated once, before."
+  (let* ((variables '()) (values '())
+	 (call (loop for x in e
+		     do (setq x (funcall operand x))
+			;; made on the stack, which may be emptied
+			(when (and (consp x) (keyword-p (car x) "%CP-DX")) (setq x (cadr x)))
+		     ;; a known procedure passed is referred to once: the
+		     ;; Lisp may make a closure at each reference
+		     collect (if (and (atomic-p x) (not (lambda-form-p x))
+				      (or (not (symbolp x)) (eq x (car e)) (null *known-procedures*)
+					  (not (gethash x *known-procedures*))))
+				 x
+				 (let ((v (fresh)))
+				   (push v variables) (push x values)
+				   v))))
+	 (body `(,(sym "if") (%tail-room)
+		 ,call
+		 ;; a known procedure may be given more arguments than here
+		 (call-with-empty-stack
+		  ,@(if (and *known-procedures* (symbolp (car e)) (gethash (car e) *known-procedures*))
+			`((,(sym "lambda") () ,call))
+			call)))))
+    (if variables
+	`((,(sym "lambda") ,(reverse variables) ,body) ,@(reverse values))
+	body)))
+
+(defun call-with-empty-stack (f &rest arguments)
+  "Call F, a tail call in the current continuation, with nothing on the
+stack but what the continuation needs."
+  (setq **tail-calls-left** (or *tail-call-stretch* 1000))
+  (multiple-value-bind (frames rebuildable) (capture-frames)
+    (if (and rebuildable *base-tag* (not qs::*stack-kept*)
+	     ;; Lisp code that waits for a procedure's return can't be rebuilt
+	     (loop for extent = (next-extent frames) then (next-extent (cdr extent))
+		   while extent
+		   never (eq (svref (car extent) 0) :barrier)))
+	(let ((winders *winders*))
+	  (setq *shared-winders* winders)
+	  (throw *base-tag*
+	    (lambda ()
+	      (reenter frames winders
+		       (list +call-in+ (lambda () (apply (the function f) arguments)))
+		       winders))))
+	(apply (the function f) arguments))))
+
 ;;; Procedures that can't capture.  A call is a site only because the
 ;;; callee might, through some chain of calls, reach call/cc, so a call
 ;;; to a procedure known never to needs no frame.  Within one top-level form
@@ -2023,6 +2306,7 @@ in it can capture."
 (defun find-safe-procedures (form)
   "A hash table of the variables bound in FORM to safe procedures."
   (let ((assignments (make-hash-table :test 'eq))	; variable -> number of set!s
+	(called (make-hash-table :test 'eq))		; variable -> its lambda isn't a label
 	(lambdas (make-hash-table :test 'eq))		; variable -> its lambda, if known
 	(placeholders (make-hash-table :test 'eq)))	; variable -> bound to '#f
     (labels ((false-p (x)		; a placeholder: '#f, or --racket's 'unassigned
@@ -2033,6 +2317,7 @@ in it can capture."
 		     ((lambda-form-p e) (scan (caddr e)))
 		     ((keyword-p (car e) "SET!")
 		      (incf (gethash (cadr e) assignments 0))
+		      (setf (gethash (cadr e) called) t)
 		      (let ((v (caddr e)))
 			(cond ((lambda-form-p v) (push v (gethash (cadr e) lambdas)))
 			      ;; --racket's top-level procedure that calls itself:
@@ -2043,10 +2328,13 @@ in it can capture."
 		      (scan (caddr e)))
 		     ;; a definition HOIST-DEFINITIONS made of a body's
 		     ((keyword-p (car e) "DEFINE")
+		      (setf (gethash (cadr e) called) t)
 		      (when (and (member (cadr e) *hoisted-procedures*) (lambda-form-p (caddr e)))
 			(push (caddr e) (gethash (cadr e) lambdas)))
 		      (scan (caddr e)))
 		     ((keyword-p (car e) "LETREC")
+		      (when (and (tail-calls-counted-p) (not (loop-letrec-p e)))
+			(dolist (b (cadr e)) (setf (gethash (car b) called) t)))
 		      (dolist (b (cadr e))
 			(when (lambda-form-p (cadr b)) (push (cadr b) (gethash (car b) lambdas)))
 			(scan (cadr b)))
@@ -2093,6 +2381,15 @@ in it can capture."
 	(let ((params (if *assume-safe-parameters*
 			  (all-parameter-candidates known assignments)
 			  (safe-parameter-candidates form known assignments))))
+	  (when (tail-calls-counted-p)
+	    ;; a counted tail call may empty the stack, which is a capture:
+	    ;; what leads to one isn't safe
+	    (setq *tail-cycles* (find-tail-cycles known called))
+	    (dolist (v *tail-cycles*) (remhash v safe))
+	    (let ((operators '()))
+	      (loop for (nil . body) in bodies
+		    do (setq operators (union (multiple-value-call #'append (tail-operators body)) operators :test #'eq)))
+	      (setq params (remove-if (lambda (p) (member (car p) operators :test #'eq)) params))))
 	  (loop for (p) in params do (setf (gethash p safe) t))
 	  (let ((*safe-procedures* safe))
 	    (loop while (loop with changed = nil
@@ -3534,7 +3831,11 @@ before, not what comes after."
 	  ((eq k :return) (emit `(%return ,(keep-frame xs))))
 	  (t (let ((site (incf (m-count *m*)))
 		   (label (new-label))
-		   (var (and (consp k) (cdr k))))
+		   (var (and (consp k) (cdr k)))
+		   (xs (if (and (tail-calls-counted-p) (not (lambda-form-p (car xs)))
+				(or (consp (car xs)) (scheme-symbol-p (car xs))))
+			   (counted-tail-call xs)
+			   xs)))
 	       (emit (if var
 			 `(,(sym "set!") ,var (%site ,site ,xs))
 			 `(%site ,site ,xs)))
@@ -3951,6 +4252,7 @@ mode's map of a procedure that can't).")
 	 (*known-calls* (make-hash-table :test 'eq))
 	 (*safe-procedures* nil)
 	 (*known-procedures* nil)
+	 (*tail-cycles* '())
 	 (*downward-parameters* nil)
 	 (*downward-parameter-uses* nil)
 	 (*top-level-downward* '())
@@ -3959,6 +4261,9 @@ mode's map of a procedure that can't).")
 	 (original form)
 	 (form (clone-parametric-procedures (guard-top-level-self-calls (guard-self-calls form)))))
     (setq *safe-procedures* (find-safe-procedures form))
+    (when (tail-calls-counted-p)
+      (setq form (self-call-loops form) *safe-procedures* nil *known-procedures* nil
+	    *safe-procedures* (find-safe-procedures form)))
     (when *frameless-stack-checks*
       (multiple-value-bind (new changed) (add-unchecked-recursions form)
 	(when changed
@@ -3971,6 +4276,7 @@ mode's map of a procedure that can't).")
 				 (find-top-level-downward original)))
     (setq form (direct-calls (note-downward-definitions form)))
     (find-safe-locations form)
+    (when (tail-calls-counted-p) (setq form (count-tail-calls form)))
     (cc-transform-1 (note-safe-definitions (mark-safe-lambdas form)))))
 
 
@@ -4090,6 +4396,8 @@ grows as their product: SRFI 226's, 24,000 conses, made one function of
 128,000, half a gigabyte to compile.  Such a body is run once: its
 definitions are hoisted, as a bigger one's are, and it's many forms."
   (let* ((closed (shiftf *closed-program* nil))
+	 ;; emptying the stack for a tail call is a capture
+	 (closed (and closed (not (tail-calls-counted-p))))
 	 (*no-captures* (and closed (never-captures-p form)))
 	 (opened (open-top-level form))
 	 ;; an escape that only returned is gone now
@@ -4323,7 +4631,7 @@ as safe (%note-safe) as NOTE-SAFE-DEFINITIONS records a lambda."
 	    (if (null guarded)
 		form
 		;; again, with only those whose F can't capture
-		(let* ((safe (let ((*known-procedures* nil)) (find-safe-procedures new)))
+		(let* ((safe (let ((*known-procedures* nil) (*tail-cycles* '())) (find-safe-procedures new)))
 		       (keep (loop for (definition . f) in guarded
 				   when (gethash f safe) collect definition)))
 		  (cond ((null keep) form)
@@ -4793,7 +5101,7 @@ and F can't capture; else FORM."
 				      `(%bound-location-value (,(sym "quote") ,self))))
 	       ;; (%note-safe letrec)
 	       (value (and new (second (fourth new)))))
-	  (if (and value (gethash f (let ((*known-procedures* nil)) (find-safe-procedures value))))
+	  (if (and value (gethash f (let ((*known-procedures* nil) (*tail-cycles* '())) (find-safe-procedures value))))
 	      value
 	      form)))))
 

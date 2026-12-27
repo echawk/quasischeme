@@ -114,7 +114,7 @@ the tickets marked done here (2026-12-26; bench/RESULTS.md, "Against Hawk").
 | Slow calls and repeated checks, found by profiling all 57 programs | QSM-0.49, done | 5% on average: `puzzle` 38%, `parsing` 32%, `maze` 28%, `simplex` 24%; Chez mode's `ctak` 30% |
 | Memory that SBCL gave back to the system and faulted in again | QSM-0.52, done | Racket mode: `gcbench` 33%, `deriv` and `cps-fib` 25%; about 1% on programs that hardly allocate |
 | Strings of one byte a character | QSM-0.53, done | `string` 77% in R7RS and Guile mode, Racket's `string-grow` 68%, `bv2string` 14 to 24%; other programs as they were |
-| Tail calls that take no stack on ECL and ABCL | QSM-3.2 | very long loops through unknown procedures, which now run out of stack there |
+| Tail calls that take no stack on ECL and ABCL | QSM-3.2, done | loops through unknown procedures, and recursion through them, of any length; no program got slower |
 | The `quasischeme` command on ECL and CCL | QSM-3.5 | today it's a saved SBCL image |
 | Guile and Racket modes on ECL and CCL | QSM-3.6 | today they need SBCL |
 | ECL and CCL in CI | QSM-3.7 | what passes there now stays passing |

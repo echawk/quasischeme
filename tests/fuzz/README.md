@@ -28,7 +28,7 @@ The configurations are listed in `CONFIGS`:
 | `escape` | escape-only continuations (re-entry is then left out of the programs) |
 | `no-fast` | without the optional code layer |
 | `no-flonum-versions`, `no-fixnum-versions`, `no-specialize`, `no-cpdx`, `no-cpletrec` | without the named optimizer pass |
-| `no-stack-sites`, `site-closures`, `parametric` | the continuation machinery's variants |
+| `no-stack-sites`, `site-closures`, `parametric`, `counted-tail-calls` | the continuation machinery's variants |
 | `interpret` | SBCL's interpreter |
 | `guile-mode` | Guile mode |
 | `gc-stress`, `guile-gc-stress` | a collection every 256 KB (`QUASISCHEME_NURSERY`) |

@@ -344,6 +344,19 @@ UNIQUE, made (named PRETTY) if there is none."
   "What this process's unique names begin with, once it has made one.")
 (defvar *gensym-unique-counter* 0)
 
+;;; Where a tail call leaves its frame on the stack, one of an unknown
+;;; procedure may empty the stack (src/continuations.lisp, "Tail calls on
+;;; a Lisp that doesn't make them so").
+
+(defvar *stack-kept* nil
+  "True while Lisp code waits for a Scheme procedure it called without
+pushing a frame: the stack mustn't be emptied, as the rest of that code
+isn't in the continuation.")
+
+(defmacro with-stack-kept (&body body)
+  "BODY, Lisp code that calls a Scheme procedure and has more to do after."
+  `(let ((*stack-kept* t)) ,@body))
+
 ;; compiled files keep unique names, so no two processes may make the same
 ;; ones: a saved image starts with no prefix
 (uiop:register-image-restore-hook (lambda () (setq *gensym-unique-prefix* nil)) nil)

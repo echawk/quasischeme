@@ -61,6 +61,7 @@ source and replaces the cache file after a successful build.
 | `QUASISCHEME_FIXNUM_VOPS` | `0` | on | turn off only its addition and subtraction on tagged fixnums |
 | `QUASISCHEME_FRAME_POINTER` | `0` | on | turn off only its frame pointers computed after a local call |
 | `QUASISCHEME_SELF_CALLS` | `0` | on | turn off deep self-recursion without the return-address stack (docs/optimizations.md) |
+| `QUASISCHEME_TAIL_CALLS` | a number, or `0` | `400` on ECL and ABCL, else `0` | how many tail calls of procedures not known in advance may leave a frame on the stack before it's emptied (docs/portability.md); `0`: any number |
 | `QUASISCHEME_LAZY_RESUMPTION` | `0` | on | compile a procedure's code for resuming its frames with the procedure, not when one is first resumed |
 | `QUASISCHEME_LAZY_PROCEDURES` | `0` | on | compile a top-level procedure as it's defined, not when it's first called (SBCL, CCL and ABCL; the build sets it for what the program holds) |
 | `QUASISCHEME_SITE_CLOSURES` | `1` | off | a capture site's body as a closure, as before October 2026 |

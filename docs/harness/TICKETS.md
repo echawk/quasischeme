@@ -127,7 +127,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | ID | Title | Depends on | Status | Branch / notes |
 |---|---|---|---|---|
 | QSM-3.1 | Portability inventory | GATE-0 | done | `ticket/QSM-3.1-portability`; docs/portability.md |
-| QSM-3.2 | Tail calls on every host | QSM-3.1 | todo | |
+| QSM-3.2 | Tail calls on every host | QSM-3.1 | review | ECL and ABCL empty the stack every 400 such calls, through a capture: tail calls and recursion of any length; docs/portability.md |
 | QSM-3.3 | ECL: the full standard suites | QSM-3.1 | done | With QSM-3.1: all pass on 26.5.5 |
 | QSM-3.4 | CCL: the standard suites | QSM-3.1 | done | With QSM-3.1: all pass on 1.13 x86-64. 1.14 on ARM64 untested since 2026-12-02 |
 | QSM-3.5 | The command on ECL and CCL | QSM-3.3, QSM-3.4 | todo | |

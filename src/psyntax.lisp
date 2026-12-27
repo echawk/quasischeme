@@ -2135,7 +2135,7 @@ sources elsewhere (boot/ builds one with Chez Scheme)."
 (defvar *expander-lock* (make-expander-lock))
 
 (defun call-with-expander-lock (thunk)
-  (let ((lock *expander-lock*) (self (bt:current-thread)))
+  (let ((qs::*stack-kept* t) (lock *expander-lock*) (self (bt:current-thread)))
     (if (eq (expander-lock-owner lock) self)
 	(progn
 	  (incf (expander-lock-depth lock))

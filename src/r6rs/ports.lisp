@@ -124,7 +124,7 @@
 
 (defmethod next-byte ((s custom-binary-input-port))
   (let* ((bv (make-array 1 :element-type '(unsigned-byte 8)))
-	 (n (funcall (slot-value s 'read!) bv 0 1)))
+	 (n (qs::with-stack-kept (funcall (slot-value s 'read!) bv 0 1))))
     (if (zerop n) :eof (aref bv 0))))
 
 (defclass custom-binary-output-port (binary-output-port)
@@ -133,7 +133,7 @@
 
 (defmethod trivial-gray-streams:stream-write-byte ((s custom-binary-output-port) byte)
   (let ((bv (make-array 1 :element-type '(unsigned-byte 8) :initial-element byte)))
-    (funcall (slot-value s 'write!) bv 0 1)
+    (qs::with-stack-kept (funcall (slot-value s 'write!) bv 0 1))
     byte))
 
 (defclass custom-textual-input-port (scheme-port trivial-gray-streams:fundamental-character-input-stream)
@@ -145,7 +145,7 @@
   (let ((u (unread s)))
     (if u
 	(progn (setf (unread s) nil) u)
-	(let* ((str (make-string 1)) (n (funcall (slot-value s 'read!) str 0 1)))
+	(let* ((str (make-string 1)) (n (qs::with-stack-kept (funcall (slot-value s 'read!) str 0 1))))
 	  (if (zerop n) :eof (char str 0))))))
 (defmethod trivial-gray-streams:stream-unread-char ((s custom-textual-input-port) c) (setf (unread s) c) nil)
 
@@ -155,7 +155,7 @@
    (column :initform 0 :accessor column)))
 
 (defmethod trivial-gray-streams:stream-write-char ((s custom-textual-output-port) c)
-  (funcall (slot-value s 'write!) (string c) 0 1)
+  (qs::with-stack-kept (funcall (slot-value s 'write!) (string c) 0 1))
   (setf (column s) (if (char= c #\Newline) 0 (1+ (column s))))
   c)
 (defmethod trivial-gray-streams:stream-line-column ((s custom-textual-output-port)) (column s))
@@ -164,7 +164,7 @@
   (declare (ignore abort))
   (when (and (slot-exists-p s 'closer) (slot-boundp s 'closer)
 	     (functionp (slot-value s 'closer)))
-    (funcall (slot-value s 'closer)))
+    (qs::with-stack-kept (funcall (slot-value s 'closer))))
   (call-next-method))
 
 (defun proc-or-nil (x) (if (functionp x) x nil))
@@ -190,7 +190,7 @@
 
 (defmethod trivial-gray-streams:stream-write-byte ((s custom-binary-io-port) byte)
   (let ((bv (make-array 1 :element-type '(unsigned-byte 8) :initial-element byte)))
-    (funcall (slot-value s 'write!) bv 0 1)
+    (qs::with-stack-kept (funcall (slot-value s 'write!) bv 0 1))
     byte))
 
 (defclass custom-textual-io-port (custom-textual-input-port trivial-gray-streams:fundamental-character-output-stream)
@@ -198,7 +198,7 @@
    (column :initform 0 :accessor column)))
 
 (defmethod trivial-gray-streams:stream-write-char ((s custom-textual-io-port) c)
-  (funcall (slot-value s 'write!) (string c) 0 1)
+  (qs::with-stack-kept (funcall (slot-value s 'write!) (string c) 0 1))
   (setf (column s) (if (char= c #\Newline) 0 (1+ (column s))))
   c)
 (defmethod trivial-gray-streams:stream-line-column ((s custom-textual-io-port)) (column s))
@@ -577,7 +577,7 @@
 			  custom-textual-input-port custom-textual-output-port))
 	   (slot-value port 'get-position))
       ;; less a byte read ahead by lookahead-u8
-      (- (funcall (slot-value port 'get-position))
+      (- (qs::with-stack-kept (funcall (slot-value port 'get-position)))
 	 (if (and (typep port 'binary-input-port) (integerp (peeked port))) 1 0))
       (or (file-position port) (r6rs-assertion-violation "port-position" "port has no position" port))))
 
@@ -589,7 +589,7 @@
 	(typecase port
 	  (binary-input-port (setf (peeked port) nil))
 	  (custom-textual-input-port (setf (unread port) nil)))
-	(funcall (slot-value port 'set-position!) pos))
+	(qs::with-stack-kept (funcall (slot-value port 'set-position!) pos)))
       (file-position port pos))
   qs:unspecific)
 

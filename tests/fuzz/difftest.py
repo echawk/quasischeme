@@ -52,6 +52,7 @@ CONFIGS = {
     "O1": ([], {"QUASISCHEME_OPTIMIZE": "1"}),
     "O2": ([], {"QUASISCHEME_OPTIMIZE": "2"}),
     "no-fast": ([], {"QUASISCHEME_FAST": "0"}),
+    "counted-tail-calls": ([], {"QUASISCHEME_TAIL_CALLS": "3"}),
     "no-flonum-versions": ([], {"QUASISCHEME_FLONUM_VERSIONS": "0"}),
     "no-flonum-expressions": ([], {"QUASISCHEME_FLONUM_EXPRESSIONS": "0"}),
     "no-fixnum-versions": ([], {"QUASISCHEME_FIXNUM_VERSIONS": "0"}),
