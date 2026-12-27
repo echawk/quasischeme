@@ -1018,6 +1018,10 @@ holds Guile's version and its bytecode's."
 	      (and text (plusp (length text)) (char= (char text 0) #\/) text)))))
 
 (defun primitive-load-path (name &optional (exception-on-not-found qs:true))
+  (multiple-value-prog1 (primitive-load-path-1 name exception-on-not-found)
+    (when (equal name "system/vm/program") (name-lisp-code-addresses))))
+
+(defun primitive-load-path-1 (name exception-on-not-found)
   (let ((path (search-load-path name)))
     (cond ((and path (or (load-installed-compiled name path) (load-user-compiled name path)))
 	   *unspecified*)

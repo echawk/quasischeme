@@ -1,6 +1,6 @@
 # QSM-0.55 — Reading, characters and strings in Guile mode; symbols' names
 
-- **Status:** review
+- **Status:** done
 - **Branch:** `ticket/QSM-0.55-gaps`
 - **Builder:** Claude
 - **Date:** 2026-12-27
@@ -67,3 +67,8 @@ the frame was saved around it, in every mode.
 On the way: `string-upcase!` and `string-downcase!` return the string, as
 Guile's do, and `write` puts no braces around a symbol with `'`, `` ` `` or `,`
 after its first character.
+
+Guile's own tests found two faults. Integers between Guile's fixnums and SBCL's had
+no source properties. And `statprof` failed when its timer went off while it
+counted calls, as `program-address-range` had no answer for a procedure that Lisp
+compiled; that was older, and showed or not with the time the test took.
