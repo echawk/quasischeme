@@ -339,6 +339,11 @@ POS (its position), the first of the arguments, ARGS the rest."
   "WHO's argument-contract violation: VALUE isn't what EXPECTED says."
   (contract-violation (if (stringp who) (rsym who) who) *primitive-realm* "given" expected nil value nil))
 
+(defun first-argument-error (who expected value others)
+  "WHO's argument-contract violation: VALUE, its first argument, isn't
+what EXPECTED says; OTHERS, a list, are the rest."
+  (contract-violation (rsym who) *primitive-realm* "given" expected 0 value others))
+
 (defun result-error (who expected value)
   (contract-violation (if (stringp who) (rsym who) who) *primitive-realm* "result" expected nil value nil))
 
@@ -1108,11 +1113,12 @@ through their filters, wants of messages about TOPIC (any, if #f)."
 		(every (lambda (x y) (funcall recur x y)) (stencil-items a) (stencil-items b))))
 	  ((or (typep a 'fxvector) (typep a '(simple-array double-float (*))))
 	   (and (not always) (equal* a b)))
-	  ((or (ihash-p a) (rhash-p a))
-	   (and (or (not always) (ihash-p a))
-		(or (ihash-p b) (rhash-p b))
-		(eq (hash-kind a) (hash-kind b))
-		(eq (ihash-p a) (ihash-p b))
+	  ((hash-table-p* a)
+	   (and (hash-table-p* b)
+		(or (not always) (hash-immutable-p a))
+		(eq (hash-equality a) (hash-equality b))
+		(eq (hash-immutable-p a) (hash-immutable-p b))
+		(eq (hash-weak-p a) (hash-weak-p b))
 		(= (length (entries a)) (length (entries b)))
 		(loop for (k . v) across (entries a)
 		      always (multiple-value-bind (w found) (lookup* b k)
@@ -1164,8 +1170,8 @@ hashes of its parts by RECUR."
 	   (if always
 	       (eq-hash x)
 	       (mix (funcall recur (mpair-car x)) (funcall recur (mpair-cdr x)))))
-	  ((or (ihash-p x) (rhash-p x))
-	   (if (and always (rhash-p x)) (eq-hash x) (hash-table-hash x recur recur)))
+	  ((hash-table-p* x)
+	   (if (and always (not (hash-immutable-p x))) (eq-hash x) (hash-table-hash x recur recur)))
 	  ((struct-instance-p x)
 	   (multiple-value-bind (eqp hashp hash2p new) (equal+hash-procedures x)
 	     (declare (ignore eqp))

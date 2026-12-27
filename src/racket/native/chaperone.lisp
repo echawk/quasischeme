@@ -104,10 +104,10 @@
 ;;; ------------------------------------------------------------------
 ;;; Hash tables
 
-(defun make-hash-chaperone (who kind h args)
+(defun make-hash-chaperone (who kind h args &optional equality)
   "chaperone-hash's and impersonate-hash's: H, then ref-proc, set-proc,
 remove-proc and key-proc, an optional clear-proc and equal-key-proc, and
-properties."
+properties.  EQUALITY: HASH-EQUALITY's."
   (unless (hash-table-p* h) (arg-error who "hash?" h))
   (unless (>= (length args) 4)
     (racket-error who "arity mismatch;~% the expected number of arguments does not match the given number"))
@@ -125,7 +125,7 @@ properties."
 	(when (and more (not (impersonator-property-p (car more))))
 	  (let ((equal-key-proc (pop more)))
 	    (when (truthy equal-key-proc) (check-redirect who equal-key-proc 2 "equal-key-proc")))))
-      (let ((new (make-chash h kind ref-proc set-proc remove-proc key-proc clear-proc)))
+      (let ((new (make-chash h kind ref-proc set-proc remove-proc key-proc clear-proc equality)))
 	(setf (gethash new *impersonators*) (make-impersonation kind h (split-properties who more)))
 	new))))
 
@@ -171,14 +171,12 @@ properties."
 					v)))))
   (same "unsafe-chaperone-vector" "unsafe-impersonate-vector"))
 
-;; (unsafe-impersonate-hash original h ref set remove key ...): H is the
-;; table the result reads and writes; ORIGINAL only what it stands for
-(defnative "unsafe-impersonate-hash" (original h &rest args) (:instance "#%unsafe")
-  (declare (ignore original))
-  (apply (native-function (gethash "impersonate-hash" *natives*)) h args))
-(defnative "unsafe-chaperone-hash" (original h &rest args) (:instance "#%unsafe")
-  (declare (ignore original))
-  (apply (native-function (gethash "chaperone-hash" *natives*)) h args))
+;; (unsafe-impersonate-hash kind h ref set remove key ...): KIND, if not
+;; #f, says which tables the result may be equal? to, those of an eq? KIND
+(defnative "unsafe-impersonate-hash" (kind h &rest args) (:instance "#%unsafe")
+  (make-hash-chaperone "unsafe-impersonate-hash" :impersonator h args (and (truthy kind) kind)))
+(defnative "unsafe-chaperone-hash" (kind h &rest args) (:instance "#%unsafe")
+  (make-hash-chaperone "unsafe-chaperone-hash" :chaperone h args (and (truthy kind) kind)))
 
 ;;; ------------------------------------------------------------------
 ;;; Arities: a struct's incomplete arity (a keyword procedure that has

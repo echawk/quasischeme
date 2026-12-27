@@ -395,13 +395,15 @@ equal-always? table, by KEY-HASH."
 ;;; A chaperone or impersonator of a hash table (chaperone-hash,
 ;;; impersonate-hash): the table it wraps, and the procedures of the
 ;;; arguments' contract: each takes the outermost table first.
-(defstruct (chash (:constructor make-chash (of kind ref-proc set-proc remove-proc key-proc clear-proc)))
+(defstruct (chash (:constructor make-chash (of kind ref-proc set-proc remove-proc key-proc clear-proc
+					       &optional equality)))
   of kind				; :chaperone or :impersonator
   ref-proc				; (hash key) -> key, (hash key value) -> value
   set-proc				; (hash key value) -> key, value
   remove-proc				; (hash key) -> key
   key-proc				; (hash key) -> key
-  clear-proc)				; (hash), or #f
+  clear-proc				; (hash), or #f
+  equality)				; unsafe-impersonate-hash's kind for equal?, or NIL
 
 (declaim (inline hash-table-p*))
 (defun hash-table-p* (x) (or (rhash-p x) (ihash-p x) (chash-p x)))
@@ -413,10 +415,16 @@ equal-always? table, by KEY-HASH."
 (defun hash-weak-p (h)
   (if (chash-p h) (hash-weak-p (chash-of h)) (and (rhash-p h) (rhash-weak h) t)))
 
-(defun check-hash (who x)
-  (unless (hash-table-p* x)
-    (racket-error who "contract violation~%  expected: hash?~%  given: ~A" (error-value->string x))))
+(defun check-hash (who x &rest others)
+  "Raise WHO's error unless X, its first argument, is a hash table; OTHERS
+are the rest."
+  (declare (dynamic-extent others))
+  (unless (hash-table-p* x) (first-argument-error who "hash?" x others)))
 
+(defun hash-equality (h)
+  "What another table must share with H to be equal? to it: its kind, or
+the one the program gave it (unsafe-impersonate-hash)."
+  (if (chash-p h) (or (chash-equality h) (hash-equality (chash-of h))) (hash-kind h)))
 (defun hash-kind (h)
   (cond ((rhash-p h) (rhash-kind h)) ((ihash-p h) (ihash-kind h)) (t (hash-kind (chash-of h)))))
 
@@ -490,7 +498,7 @@ equal-always? table, by KEY-HASH."
   "NEW-OF, H's table changed, with H's procedures and impersonator
 properties."
   (let ((new (make-chash new-of (chash-kind h) (chash-ref-proc h) (chash-set-proc h) (chash-remove-proc h)
-			 (chash-key-proc h) (chash-clear-proc h)))
+			 (chash-key-proc h) (chash-clear-proc h) (chash-equality h)))
 	(old (gethash h *impersonators*)))
     (when old
       (setf (gethash new *impersonators*)
@@ -577,38 +585,39 @@ properties."
   (hash-count* h))
 
 (defnative "hash-ref" (h key &optional (fail nil fail-p)) (:rumble "hash-ref")
-  (check-hash "hash-ref" h)
+  (check-hash "hash-ref" h key)
   (multiple-value-bind (v found) (lookup* h key)
     (if found v (fail-value "hash-ref" key fail fail-p))))
 
 (defnative "hash-ref-key" (h key &optional (fail nil fail-p)) ()
-  (check-hash "hash-ref-key" h)
+  (check-hash "hash-ref-key" h key)
   (let ((e (find key (entries h) :key #'car :test (kind-test (hash-kind h)))))
     (if e (car e) (fail-value "hash-ref-key" key fail fail-p))))
 
 (defnative "hash-set!" (h key value) ()
   (unless (and (hash-table-p* h) (hash-mutable-p h))
-    (racket-error "hash-set!" "contract violation~%  expected: (and/c hash? (not/c immutable?))"))
+    (first-argument-error "hash-set!" "(and/c hash? (not/c immutable?))" h (list key value)))
   (hash-set!* h key value h))
 
 (defnative "hash-remove!" (h key) ()
   (unless (and (hash-table-p* h) (hash-mutable-p h))
-    (racket-error "hash-remove!" "contract violation~%  expected: (and/c hash? (not/c immutable?))"))
+    (first-argument-error "hash-remove!" "(and/c hash? (not/c immutable?))" h (list key)))
   (hash-remove!* h key h))
 
 (defnative "hash-clear!" (h) ()
-  (check-hash "hash-clear!" h)
-  (when (hash-mutable-p h) (hash-clear!* h h))
+  (unless (and (hash-table-p* h) (hash-mutable-p h))
+    (first-argument-error "hash-clear!" "(and/c hash? (not/c immutable?))" h '()))
+  (hash-clear!* h h)
   *void*)
 
 (defnative "hash-set" (h key value) (:rumble "hash-set")
   (unless (or (ihash-p h) (hash-immutable-p h))
-    (racket-error "hash-set" "contract violation~%  expected: (and/c hash? immutable?)"))
+    (first-argument-error "hash-set" "(and/c hash? immutable?)" h (list key value)))
   (hash-set* h key value h))
 
 (defnative "hash-remove" (h key) ()
   (unless (or (ihash-p h) (hash-immutable-p h))
-    (racket-error "hash-remove" "contract violation~%  expected: (and/c hash? immutable?)"))
+    (first-argument-error "hash-remove" "(and/c hash? immutable?)" h (list key)))
   (hash-remove* h key h))
 
 (defnative "hash-copy" (h) (:leaf t)
@@ -617,17 +626,18 @@ properties."
 
 (defnative "hash-for-each" (h proc &optional try-order?) ()
   (declare (ignore try-order?))
-  (check-hash "hash-for-each" h)
+  (check-hash "hash-for-each" h proc)
   (loop for (k . v) across (entries h) do (funcall proc k v))
   *void*)
 
 (defnative "hash-map" (h proc &optional try-order?) ()
   (declare (ignore try-order?))
-  (check-hash "hash-map" h)
+  (check-hash "hash-map" h proc)
   (loop for (k . v) across (entries h) collect (funcall proc k v)))
 
 ;;; Iteration: positions index the snapshot
 (defun iterate-check (h i who)
+  (check-hash who h i)
   (let ((e (entries h)))
     (unless (and (integerp i) (< -1 i (length e)))
       (racket-error who "no element at index~%  index: ~A" i))
@@ -637,6 +647,7 @@ properties."
   (check-hash "hash-iterate-first" h)
   (if (plusp (length (entries h))) 0 qs:false))
 (defnative "hash-iterate-next" (h i) (:leaf t)
+  (check-hash "hash-iterate-next" h i)
   (if (< (1+ i) (length (entries h))) (1+ i) qs:false))
 (defnative "hash-iterate-key" (h i &optional bad) (:leaf t)
   (declare (ignore bad))

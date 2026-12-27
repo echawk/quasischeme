@@ -1,0 +1,7 @@
+'(one #f 2 #f mod10)
+'(#t #t #f #f #f #t)
+'(#t #f #f)
+#t
+#t
+'(#t #f #f x)
+'(#f #t #t #f)

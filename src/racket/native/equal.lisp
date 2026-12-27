@@ -141,7 +141,8 @@ union-find past the budget."
 
 (defun hash-equal (a b)
   (and (hash-table-p* b)
-       (eq (hash-kind a) (hash-kind b))
+       (eq (hash-equality a) (hash-equality b))
+       (eq (hash-weak-p a) (hash-weak-p b))
        (eq (hash-immutable-p a) (hash-immutable-p b))
        (if (and (ihash-p a) (ihash-p b))
 	   (= (ihash-count a) (ihash-count b))
