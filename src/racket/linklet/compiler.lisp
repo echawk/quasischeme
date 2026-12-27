@@ -417,6 +417,14 @@ encodings, [ and ])."
 		       (rsym (format nil "~A:~D:~D" short line col)))
 		      ((integerp pos) (rsym (format nil "~A::~D" short pos)))))))))))
 
+(defun named-lambda-p (core)
+  "Whether CORE is a lambda that NAME-LAMBDA named in its body."
+  (and (qsx::lambda-form-p core)
+       (let ((body (caddr core)))
+	 (and (consp body) (eq (car body) (core "begin")) (consp (cdr body))
+	      (let ((x (cadr body)))
+		(and (consp x) (eq (car x) (core "quote")) (consp (cadr x)) (eq (car (cadr x)) :racket-name)))))))
+
 (defun name-lambda (core id)
   "CORE, a lowered expression; if it is a lambda (or a case-lambda's
 racket:with-arity), with '(:racket-name . ID) first in its body: the
@@ -425,7 +433,8 @@ returns (TRANSLATE-CORE makes it the function's name).  An uninterned
 one is named by the interned symbol: its identity means nothing here, and
 the code couldn't be cached with it (UNDUMPABLE-LITERAL-P)."
   (when (null (symbol-package id)) (setq id (rsym (rname id))))
-  (cond ((and (zerop *lambda-depth*)
+  (cond ((named-lambda-p core) core)	; a name of its own first
+	((and (zerop *lambda-depth*)
 	      (or (qsx::lambda-form-p core) (and (consp core) (eq (car core) (core "racket:with-arity")))))
 	 ;; at the outer level, which runs once: named as it's made, which
 	 ;; nothing the continuation transformation does can lose

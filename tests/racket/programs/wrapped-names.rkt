@@ -27,3 +27,11 @@
 (nm (procedure-reduce-arity l3 3))
 (nm (procedure-rename (chaperone-procedure l3 values) 'other))
 (nm (impersonate-procedure l3 #f ip 2))
+;; a lambda's own name, not its variable's as the expander renamed it
+(define-values (t mk p? ref set) (make-struct-type 'Loc #f 2 0 #f))
+(let ()
+  (define a (make-struct-field-accessor ref 0 'Loc.x 'Loc 'rhombus))
+  (nm a)
+  (define Loc.x 1)
+  (define b (let ([Loc.x (lambda (v) (a v))]) Loc.x))
+  (nm b))
