@@ -1,36 +1,69 @@
 {
+ "artanis": {
+  "commit": "710dc52b0f5bc6892b3f06ee9c3200ef332232d1",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "load": 82.0,
+     "memory_mb": 312,
+     "total": 10124.7
+    },
+    "first": {
+     "load": 0.0,
+     "memory_mb": 365,
+     "status": "ok",
+     "total": 42798.0
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 1849.3,
+     "memory_mb": 494,
+     "total": 12854.5
+    },
+    "first": {
+     "load": 18.3,
+     "memory_mb": 759,
+     "status": "ok",
+     "total": 76683.9
+    },
+    "same_output": true
+   }
+  }
+ },
  "barliman": {
   "commit": "49ede0bf57c6b0bc78da1c24cddf4f679795e91a",
   "own": "chez",
   "record": {
    "chez": {
     "best": {
-     "load": 253.4,
-     "memory_mb": 150,
-     "run": 27592.8,
-     "total": 27936.1
+     "load": 255.9,
+     "memory_mb": 151,
+     "run": 20982.0,
+     "total": 21302.7
     },
     "first": {
-     "load": 368.9,
-     "memory_mb": 150,
-     "run": 27407.3,
+     "load": 501.6,
+     "memory_mb": 151,
+     "run": 21723.4,
      "status": "ok",
-     "total": 28361.2
+     "total": 22288.7
     }
    },
    "qs": {
     "best": {
-     "load": 234.9,
-     "memory_mb": 321,
-     "run": 33719.7,
-     "total": 34017.8
+     "load": 202.3,
+     "memory_mb": 310,
+     "run": 29902.1,
+     "total": 30131.7
     },
     "first": {
-     "load": 229.6,
-     "memory_mb": 323,
-     "run": 37591.7,
+     "load": 316.9,
+     "memory_mb": 337,
+     "run": 32121.2,
      "status": "ok",
-     "total": 37851.4
+     "total": 32468.6
     },
     "same_output": true
    }
@@ -42,32 +75,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 60.3,
+     "load": 57.0,
      "memory_mb": 48,
-     "run": 2063.5,
-     "total": 2187.7
+     "run": 2274.8,
+     "total": 2387.4
     },
     "first": {
-     "load": 76.4,
+     "load": 58.7,
      "memory_mb": 48,
-     "run": 2601.8,
+     "run": 2297.5,
      "status": "ok",
-     "total": 2759.9
+     "total": 2412.6
     }
    },
    "qs": {
     "best": {
-     "load": 50.7,
+     "load": 63.7,
      "memory_mb": 167,
-     "run": 4608.9,
-     "total": 4694.2
+     "run": 4676.5,
+     "total": 4769.7
     },
     "first": {
-     "load": 58.1,
-     "memory_mb": 167,
-     "run": 5122.6,
+     "load": 106.2,
+     "memory_mb": 166,
+     "run": 4647.1,
      "status": "ok",
-     "total": 5205.8
+     "total": 4779.0
     },
     "same_output": true
    }
@@ -80,27 +113,27 @@
    "chez": {
     "best": {
      "memory_mb": 60,
-     "run": 838.0,
-     "total": 991.5
+     "run": 1051.0,
+     "total": 1192.5
     },
     "first": {
      "memory_mb": 60,
-     "run": 861.0,
+     "run": 1045.0,
      "status": "ok",
-     "total": 1032.7
+     "total": 1449.6
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 194,
-     "run": 2002.0,
-     "total": 2109.9
+     "memory_mb": 193,
+     "run": 2127.0,
+     "total": 2200.7
     },
     "first": {
-     "memory_mb": 225,
-     "run": 2128.0,
+     "memory_mb": 226,
+     "run": 2143.0,
      "status": "ok",
-     "total": 3984.7
+     "total": 3518.5
     },
     "same_output": true
    }
@@ -112,34 +145,178 @@
   "record": {
    "qs": {
     "best": {
-     "load": 2687.9,
-     "memory_mb": 450,
-     "run": 490.5,
-     "total": 3228.4
+     "load": 1262.3,
+     "memory_mb": 476,
+     "run": 477.1,
+     "total": 1859.4
     },
     "first": {
-     "load": 29608.7,
-     "memory_mb": 1518,
-     "run": 44251.2,
+     "load": 22370.3,
+     "memory_mb": 1578,
+     "run": 30778.7,
      "status": "ok",
-     "total": 73982.8
+     "total": 57586.2
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 356.9,
+     "load": 340.9,
      "memory_mb": 170,
-     "run": 177.7,
-     "total": 675.1
+     "run": 171.9,
+     "total": 656.2
     },
     "first": {
-     "load": 1771.6,
+     "load": 2930.2,
      "memory_mb": 191,
-     "run": 2220.9,
+     "run": 2717.6,
      "status": "ok",
-     "total": 4193.8
+     "total": 5837.9
     }
+   }
+  }
+ },
+ "dssl2": {
+  "commit": "c8c74af770c33931fd6beb66b8372968742efc61",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 36990.9,
+     "memory_mb": 2595,
+     "run": 1040.0,
+     "total": 38090.3
+    },
+    "first": {
+     "load": 219109.7,
+     "memory_mb": 3220,
+     "run": 268976.1,
+     "status": "ok",
+     "total": 495034.3
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 492.6,
+     "memory_mb": 173,
+     "run": 385.2,
+     "total": 1250.3
+    },
+    "first": {
+     "load": 17223.3,
+     "memory_mb": 376,
+     "run": 50938.8,
+     "status": "ok",
+     "total": 68494.9
+    }
+   }
+  }
+ },
+ "eopl3": {
+  "commit": "cce965ec7876f0d5dc7c65e7973b78cc59edf8df",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "memory_mb": 1067,
+     "run": 42823.7,
+     "total": 43264.2
+    },
+    "first": {
+     "memory_mb": 1890,
+     "run": 289731.2,
+     "status": "ok",
+     "total": 294881.1
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "memory_mb": 221,
+     "run": 43337.3,
+     "total": 43747.0
+    },
+    "first": {
+     "memory_mb": 223,
+     "run": 48953.0,
+     "status": "ok",
+     "total": 49248.8
+    }
+   }
+  }
+ },
+ "fmt": {
+  "commit": "4e1ed68e596e656960b44a8244bb33eb4e65ec64",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 1090.8,
+     "memory_mb": 804,
+     "run": 12704.5,
+     "total": 14331.4
+    },
+    "first": {
+     "load": 27968.7,
+     "memory_mb": 1174,
+     "run": 13581.1,
+     "status": "ok",
+     "total": 46323.9
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 291.7,
+     "memory_mb": 316,
+     "run": 1906.2,
+     "total": 2493.5
+    },
+    "first": {
+     "load": 3414.0,
+     "memory_mb": 298,
+     "run": 1890.2,
+     "status": "ok",
+     "total": 5489.3
+    }
+   }
+  }
+ },
+ "guile-flac": {
+  "commit": "e50c8c9ce12c53c5c816b9c341ae018f706cd87d",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "load": 15.6,
+     "memory_mb": 25,
+     "run": 792.4,
+     "total": 821.2
+    },
+    "first": {
+     "load": 0.0,
+     "memory_mb": 77,
+     "run": 706.4,
+     "status": "ok",
+     "total": 6886.0
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 70.4,
+     "memory_mb": 159,
+     "run": 1168.9,
+     "total": 1283.1
+    },
+    "first": {
+     "load": 23.5,
+     "memory_mb": 492,
+     "run": 1172.6,
+     "status": "ok",
+     "total": 12344.0
+    },
+    "same_output": true
    }
   }
  },
@@ -151,30 +328,30 @@
     "best": {
      "load": 0.0,
      "memory_mb": 41,
-     "run": 3892.6,
-     "total": 3908.4
+     "run": 3364.7,
+     "total": 3379.1
     },
     "first": {
      "load": 0.0,
-     "memory_mb": 71,
-     "run": 6845.2,
+     "memory_mb": 72,
+     "run": 5225.1,
      "status": "ok",
-     "total": 7048.8
+     "total": 5795.3
     }
    },
    "qs": {
     "best": {
      "load": 0.3,
-     "memory_mb": 178,
-     "run": 376.3,
-     "total": 473.8
+     "memory_mb": 174,
+     "run": 303.7,
+     "total": 364.3
     },
     "first": {
-     "load": 28.6,
-     "memory_mb": 230,
-     "run": 12213.5,
+     "load": 20.4,
+     "memory_mb": 552,
+     "run": 12402.2,
      "status": "ok",
-     "total": 12563.6
+     "total": 12692.3
     },
     "same_output": true
    }
@@ -186,32 +363,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 37.8,
-     "memory_mb": 34,
-     "run": 3184.5,
-     "total": 3236.3
+     "load": 40.7,
+     "memory_mb": 35,
+     "run": 3531.8,
+     "total": 3585.9
     },
     "first": {
-     "load": 0.3,
+     "load": 0.1,
      "memory_mb": 79,
-     "run": 3032.3,
+     "run": 3386.2,
      "status": "ok",
-     "total": 17372.2
+     "total": 16619.4
     }
    },
    "qs": {
     "best": {
-     "load": 346.4,
-     "memory_mb": 206,
-     "run": 4116.9,
-     "total": 4508.5
+     "load": 274.6,
+     "memory_mb": 205,
+     "run": 4615.2,
+     "total": 4933.0
     },
     "first": {
-     "load": 43942.2,
-     "memory_mb": 487,
-     "run": 6022.8,
+     "load": 78.4,
+     "memory_mb": 879,
+     "run": 4676.4,
      "status": "ok",
-     "total": 50352.4
+     "total": 46715.9
     },
     "same_output": true
    }
@@ -224,25 +401,62 @@
    "guile": {
     "best": {
      "memory_mb": 46,
-     "total": 589.4
+     "total": 567.5
     },
     "first": {
-     "memory_mb": 59,
+     "memory_mb": 60,
      "status": "ok",
-     "total": 11642.5
+     "total": 11525.4
     }
    },
    "qs": {
     "best": {
      "memory_mb": 171,
-     "total": 760.8
+     "total": 747.0
     },
     "first": {
-     "memory_mb": 494,
+     "memory_mb": 594,
      "status": "ok",
-     "total": 37493.0
+     "total": 37576.9
     },
     "same_output": false
+   }
+  }
+ },
+ "guilescript": {
+  "commit": "615a92dc77e007d190b645de6a137d0e6278f2fd",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "load": 0.7,
+     "memory_mb": 37,
+     "run": 614.0,
+     "total": 627.1
+    },
+    "first": {
+     "load": 0.0,
+     "memory_mb": 56,
+     "run": 1842.4,
+     "status": "ok",
+     "total": 2228.0
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 0.9,
+     "memory_mb": 180,
+     "run": 2923.0,
+     "total": 2963.4
+    },
+    "first": {
+     "load": 16.8,
+     "memory_mb": 746,
+     "run": 35605.8,
+     "status": "ok",
+     "total": 35888.4
+    },
+    "same_output": true
    }
   }
  },
@@ -253,29 +467,29 @@
    "chez": {
     "best": {
      "memory_mb": 331,
-     "run": 1498.0,
-     "total": 11660.2
+     "run": 1714.0,
+     "total": 10162.8
     },
     "first": {
-     "memory_mb": 331,
-     "run": 1831.0,
+     "memory_mb": 332,
+     "run": 1777.0,
      "status": "ok",
-     "total": 12843.0
+     "total": 10611.0
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 333,
-     "run": 8494.0,
-     "total": 9423.3
+     "memory_mb": 338,
+     "run": 8222.0,
+     "total": 9424.7
     },
     "first": {
-     "memory_mb": 1774,
-     "run": 8468.0,
+     "memory_mb": 1664,
+     "run": 7727.0,
      "status": "ok",
-     "total": 185282.7
+     "total": 159383.7
     },
-    "same_output": false
+    "same_output": true
    }
   }
  },
@@ -285,32 +499,69 @@
   "record": {
    "guile": {
     "best": {
-     "load": 89.9,
+     "load": 75.0,
      "memory_mb": 49,
-     "run": 944.7,
-     "total": 1151.3
+     "run": 797.3,
+     "total": 971.8
     },
     "first": {
-     "load": 138.7,
+     "load": 163.5,
      "memory_mb": 54,
-     "run": 849.7,
+     "run": 684.7,
      "status": "ok",
-     "total": 4903.2
+     "total": 4398.7
     }
    },
    "qs": {
     "best": {
-     "load": 103.3,
-     "memory_mb": 185,
-     "run": 825.8,
-     "total": 1303.3
+     "load": 101.0,
+     "memory_mb": 179,
+     "run": 754.1,
+     "total": 1229.5
     },
     "first": {
-     "load": 300.6,
-     "memory_mb": 271,
-     "run": 1060.3,
+     "load": 282.5,
+     "memory_mb": 546,
+     "run": 769.0,
      "status": "ok",
-     "total": 14230.8
+     "total": 12453.7
+    },
+    "same_output": true
+   }
+  }
+ },
+ "jscreme": {
+  "commit": "589182e551ba9f0fd5194bb64881fd72c41ec1ad",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "load": 29.5,
+     "memory_mb": 25,
+     "run": 359.5,
+     "total": 402.4
+    },
+    "first": {
+     "load": 317.2,
+     "memory_mb": 39,
+     "run": 366.7,
+     "status": "ok",
+     "total": 797.2
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 62.3,
+     "memory_mb": 169,
+     "run": 940.6,
+     "total": 1042.9
+    },
+    "first": {
+     "load": 490.4,
+     "memory_mb": 217,
+     "run": 963.2,
+     "status": "ok",
+     "total": 1696.6
     },
     "same_output": true
    }
@@ -323,27 +574,27 @@
    "chez": {
     "best": {
      "memory_mb": 48,
-     "run": 87.4,
-     "total": 140.4
+     "run": 90.5,
+     "total": 148.7
     },
     "first": {
      "memory_mb": 48,
-     "run": 138.9,
+     "run": 91.1,
      "status": "ok",
-     "total": 202.7
+     "total": 146.8
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 143,
-     "run": 102.6,
-     "total": 127.0
+     "memory_mb": 144,
+     "run": 103.4,
+     "total": 125.9
     },
     "first": {
-     "memory_mb": 253,
-     "run": 1816.2,
+     "memory_mb": 252,
+     "run": 1107.2,
      "status": "ok",
-     "total": 1844.6
+     "total": 1134.1
     },
     "same_output": true
    }
@@ -355,34 +606,71 @@
   "record": {
    "chez": {
     "best": {
-     "load": 56.6,
+     "load": 56.0,
      "memory_mb": 48,
-     "run": 419.8,
-     "total": 533.8
+     "run": 457.9,
+     "total": 570.4
     },
     "first": {
-     "load": 75.9,
+     "load": 60.4,
      "memory_mb": 48,
-     "run": 543.3,
+     "run": 461.3,
      "status": "ok",
-     "total": 698.9
+     "total": 578.0
     }
    },
    "qs": {
     "best": {
-     "load": 44.3,
-     "memory_mb": 165,
-     "run": 2222.9,
-     "total": 2291.6
+     "load": 39.7,
+     "memory_mb": 157,
+     "run": 1704.7,
+     "total": 1775.9
     },
     "first": {
-     "load": 50.1,
+     "load": 54.8,
      "memory_mb": 165,
-     "run": 2685.6,
+     "run": 2416.6,
      "status": "ok",
-     "total": 2765.1
+     "total": 2496.1
     },
     "same_output": true
+   }
+  }
+ },
+ "markdown": {
+  "commit": "1083700a81c0bdb38f62f31fd711686007fe33e8",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 1118.2,
+     "memory_mb": 540,
+     "run": 3971.6,
+     "total": 5152.6
+    },
+    "first": {
+     "load": 28167.5,
+     "memory_mb": 1764,
+     "run": 4382.5,
+     "status": "ok",
+     "total": 37231.3
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 341.8,
+     "memory_mb": 150,
+     "run": 1154.2,
+     "total": 1648.0
+    },
+    "first": {
+     "load": 3032.3,
+     "memory_mb": 204,
+     "run": 1109.5,
+     "status": "ok",
+     "total": 4365.3
+    }
    }
   }
  },
@@ -392,32 +680,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 13.2,
-     "memory_mb": 28,
-     "run": 1572.9,
-     "total": 1628.2
+     "load": 12.3,
+     "memory_mb": 25,
+     "run": 1488.5,
+     "total": 1515.1
     },
     "first": {
      "load": 0.1,
-     "memory_mb": 106,
-     "run": 1837.3,
+     "memory_mb": 97,
+     "run": 1662.0,
      "status": "ok",
-     "total": 30351.3
+     "total": 26081.4
     }
    },
    "qs": {
     "best": {
-     "load": 104.3,
-     "memory_mb": 189,
-     "run": 1279.1,
-     "total": 1424.4
+     "load": 90.7,
+     "memory_mb": 182,
+     "run": 1209.3,
+     "total": 1340.2
     },
     "first": {
-     "load": 29088.2,
-     "memory_mb": 519,
-     "run": 1354.1,
+     "load": 30.6,
+     "memory_mb": 769,
+     "run": 1219.8,
      "status": "ok",
-     "total": 30753.7
+     "total": 25110.1
     },
     "same_output": true
    }
@@ -429,32 +717,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 42.7,
+     "load": 39.8,
      "memory_mb": 141,
-     "run": 3094.4,
-     "total": 3199.6
+     "run": 2701.9,
+     "total": 2806.0
     },
     "first": {
-     "load": 42.1,
-     "memory_mb": 141,
-     "run": 3085.2,
+     "load": 94.1,
+     "memory_mb": 142,
+     "run": 2788.6,
      "status": "ok",
-     "total": 3185.5
+     "total": 2943.9
     }
    },
    "qs": {
     "best": {
-     "load": 58.8,
-     "memory_mb": 318,
-     "run": 6841.6,
-     "total": 6935.4
+     "load": 48.2,
+     "memory_mb": 297,
+     "run": 3688.1,
+     "total": 3762.9
     },
     "first": {
-     "load": 100.3,
-     "memory_mb": 320,
-     "run": 7968.5,
+     "load": 95.9,
+     "memory_mb": 310,
+     "run": 7631.1,
      "status": "ok",
-     "total": 8096.0
+     "total": 7756.5
     },
     "same_output": true
    }
@@ -467,31 +755,31 @@
    "guile": {
     "best": {
      "load": 0.0,
-     "memory_mb": 130,
-     "run": 8819.7,
-     "total": 8856.2
+     "memory_mb": 134,
+     "run": 7431.1,
+     "total": 7448.4
     },
     "first": {
      "load": 0.0,
-     "memory_mb": 171,
-     "run": 23462.4,
+     "memory_mb": 154,
+     "run": 19850.0,
      "status": "ok",
-     "total": 23700.0
+     "total": 20046.8
     }
    },
    "qs": {
     "best": {
-     "load": 0.4,
-     "memory_mb": 332,
-     "run": 11363.1,
-     "total": 11415.1
+     "load": 0.3,
+     "memory_mb": 331,
+     "run": 8992.4,
+     "total": 9043.4
     },
     "first": {
-     "load": 24.6,
-     "memory_mb": 390,
-     "run": 42991.1,
+     "load": 20.8,
+     "memory_mb": 516,
+     "run": 34443.0,
      "status": "ok",
-     "total": 43445.7
+     "total": 34818.2
     },
     "same_output": true
    }
@@ -503,32 +791,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 2256.7,
+     "load": 2135.1,
      "memory_mb": 63,
-     "run": 184.0,
-     "total": 2521.4
+     "run": 198.6,
+     "total": 2390.0
     },
     "first": {
-     "load": 2862.6,
+     "load": 2674.2,
      "memory_mb": 63,
-     "run": 235.4,
+     "run": 279.0,
      "status": "ok",
-     "total": 3178.9
+     "total": 3277.4
     }
    },
    "qs": {
     "best": {
-     "load": 11771.3,
-     "memory_mb": 357,
-     "run": 855.7,
-     "total": 12659.6
+     "load": 8160.0,
+     "memory_mb": 342,
+     "run": 649.0,
+     "total": 8849.3
     },
     "first": {
-     "load": 12477.4,
-     "memory_mb": 355,
-     "run": 751.5,
+     "load": 10633.1,
+     "memory_mb": 399,
+     "run": 703.6,
      "status": "ok",
-     "total": 13339.1
+     "total": 11368.0
     },
     "same_output": true
    }
@@ -542,30 +830,30 @@
     "best": {
      "memory_mb": 217,
      "run": 62.7,
-     "total": 3732.3,
+     "total": 3617.3,
      "unit": 0.4
     },
     "first": {
      "memory_mb": 217,
-     "run": 93.9,
+     "run": 60.9,
      "status": "ok",
-     "total": 5797.8,
-     "unit": 0.5
+     "total": 3514.3,
+     "unit": 0.3
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 200,
-     "run": 957.6,
-     "total": 1353.5,
-     "unit": 7.6
+     "memory_mb": 209,
+     "run": 845.0,
+     "total": 1231.5,
+     "unit": 7.4
     },
     "first": {
-     "memory_mb": 1360,
-     "run": 1126.0,
+     "memory_mb": 1118,
+     "run": 858.1,
      "status": "ok",
-     "total": 64093.4,
-     "unit": 6.4
+     "total": 43570.6,
+     "unit": 6.8
     },
     "same_output": true
    }
@@ -577,32 +865,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 8.3,
+     "load": 8.1,
      "memory_mb": 44,
-     "run": 885.2,
-     "total": 906.3
+     "run": 780.1,
+     "total": 800.2
     },
     "first": {
      "load": 0.1,
-     "memory_mb": 99,
-     "run": 863.5,
+     "memory_mb": 89,
+     "run": 752.6,
      "status": "ok",
-     "total": 13691.1
+     "total": 13086.6
     }
    },
    "qs": {
     "best": {
-     "load": 53.6,
-     "memory_mb": 178,
-     "run": 592.9,
-     "total": 692.7
+     "load": 39.4,
+     "memory_mb": 170,
+     "run": 462.5,
+     "total": 542.5
     },
     "first": {
-     "load": 12896.8,
-     "memory_mb": 446,
-     "run": 641.3,
+     "load": 14.5,
+     "memory_mb": 441,
+     "run": 585.6,
      "status": "ok",
-     "total": 18267.1
+     "total": 11367.5
     },
     "same_output": true
    }
@@ -614,33 +902,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 3656.0,
-     "memory_mb": 569,
-     "run": 572.5,
-     "total": 4284.2
+     "load": 1710.9,
+     "memory_mb": 635,
+     "run": 440.2,
+     "total": 2229.7
     },
     "first": {
-     "load": 226721.3,
-     "memory_mb": 1554,
-     "run": 21478.2,
+     "load": 166446.5,
+     "memory_mb": 1737,
+     "run": 20240.8,
      "status": "ok",
-     "total": 248317.4
+     "total": 191589.6
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 541.2,
-     "memory_mb": 182,
-     "run": 163.9,
-     "total": 871.8
+     "load": 566.2,
+     "memory_mb": 184,
+     "run": 162.8,
+     "total": 882.0
     },
     "first": {
-     "load": 43438.7,
-     "memory_mb": 437,
-     "run": 162.3,
+     "load": 40677.9,
+     "memory_mb": 440,
+     "run": 110.4,
      "status": "ok",
-     "total": 43829.5
+     "total": 41099.0
     }
    }
   }
@@ -651,33 +939,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 3477.3,
-     "memory_mb": 570,
-     "run": 453.2,
-     "total": 4032.0
+     "load": 1857.7,
+     "memory_mb": 592,
+     "run": 394.5,
+     "total": 2298.8
     },
     "first": {
-     "load": 104660.5,
-     "memory_mb": 1832,
-     "run": 115473.8,
+     "load": 86971.8,
+     "memory_mb": 1922,
+     "run": 86684.7,
      "status": "ok",
-     "total": 220268.0
+     "total": 178377.6
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 608.5,
-     "memory_mb": 164,
-     "run": 125.0,
-     "total": 898.9
+     "load": 685.8,
+     "memory_mb": 166,
+     "run": 147.7,
+     "total": 981.7
     },
     "first": {
-     "load": 6693.9,
-     "memory_mb": 325,
-     "run": 2689.8,
+     "load": 6761.9,
+     "memory_mb": 313,
+     "run": 2337.1,
      "status": "ok",
-     "total": 9605.5
+     "total": 9308.1
     }
    }
   }
@@ -688,33 +976,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 4286.3,
-     "memory_mb": 2441,
-     "run": 11152.5,
-     "total": 15621.5
+     "load": 1623.8,
+     "memory_mb": 2636,
+     "run": 8600.0,
+     "total": 10272.4
     },
     "first": {
-     "load": 37263.9,
-     "memory_mb": 2819,
-     "run": 19542.1,
+     "load": 29193.3,
+     "memory_mb": 2945,
+     "run": 15034.1,
      "status": "ok",
-     "total": 56951.5
+     "total": 48710.5
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 661.5,
-     "memory_mb": 4349,
-     "run": 4080.3,
-     "total": 5033.1
+     "load": 505.2,
+     "memory_mb": 4350,
+     "run": 2917.6,
+     "total": 3619.8
     },
     "first": {
-     "load": 11913.6,
+     "load": 9286.0,
      "memory_mb": 4405,
-     "run": 3640.9,
+     "run": 2889.4,
      "status": "ok",
-     "total": 16102.5
+     "total": 12636.2
     }
    }
   }
@@ -725,33 +1013,33 @@
   "record": {
    "qs": {
     "best": {
-     "load": 955.6,
-     "memory_mb": 255,
-     "run": 1808.4,
-     "total": 2818.3
+     "load": 365.4,
+     "memory_mb": 253,
+     "run": 2394.5,
+     "total": 2815.3
     },
     "first": {
-     "load": 19898.9,
-     "memory_mb": 724,
-     "run": 1894.9,
+     "load": 14289.7,
+     "memory_mb": 859,
+     "run": 2377.5,
      "status": "ok",
-     "total": 28230.6
+     "total": 21294.6
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 115.4,
-     "memory_mb": 96,
-     "run": 330.9,
-     "total": 612.3
+     "load": 110.7,
+     "memory_mb": 97,
+     "run": 484.1,
+     "total": 735.3
     },
     "first": {
-     "load": 6524.3,
-     "memory_mb": 183,
-     "run": 335.1,
+     "load": 6490.3,
+     "memory_mb": 184,
+     "run": 478.8,
      "status": "ok",
-     "total": 7487.4
+     "total": 9773.9
     }
    }
   }
@@ -762,32 +1050,107 @@
   "record": {
    "qs": {
     "best": {
-     "load": 2331.8,
-     "memory_mb": 479,
-     "total": 11913.2
+     "load": 847.8,
+     "memory_mb": 465,
+     "run": 5321.3,
+     "total": 6310.9
     },
-    "error": "ontract\n  promised: answer?\n  produced: #<procedure>\n  in: the range of\n      (-> answer?)\n  contract from: \n      /quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n  blaming: /quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt\n   (assuming the contract is correct)\n  at: /quasischeme/build/external/racket-pkgs/single/racklog/racklog/racklog.rkt:432:2\n/rw/work/racklog/tests/holland.rkt:46:1: test failure in (%which () (%country (quote amsterdam)))\n  expected: #f\n       got: #<procedure>\n1 test passed",
     "first": {
-     "load": 14911.2,
-     "memory_mb": 775,
-     "status": "exit 1",
-     "total": 31775.0
+     "load": 6683.4,
+     "memory_mb": 911,
+     "run": 10482.1,
+     "status": "ok",
+     "total": 21994.9
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 287.3,
+     "memory_mb": 160,
+     "run": 3206.2,
+     "total": 3638.8
+    },
+    "first": {
+     "load": 2247.6,
+     "memory_mb": 174,
+     "run": 3288.0,
+     "status": "ok",
+     "total": 5728.3
+    }
+   }
+  }
+ },
+ "redex": {
+  "commit": "2a68aa08326830d8f4ff8949b097c69c33288f44",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 3394.7,
+     "memory_mb": 830,
+     "run": 9705.7,
+     "total": 13386.4
+    },
+    "first": {
+     "load": 260905.4,
+     "memory_mb": 1956,
+     "run": 66919.4,
+     "status": "ok",
+     "total": 332730.8
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 1089.5,
+     "memory_mb": 268,
+     "run": 6328.2,
+     "total": 7716.4
+    },
+    "first": {
+     "load": 51231.4,
+     "memory_mb": 447,
+     "run": 6152.9,
+     "status": "ok",
+     "total": 57726.2
+    }
+   }
+  }
+ },
+ "rhombus": {
+  "commit": "73ff7379b00802262705852a78af3c1d7f203eda",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 1208.0,
+     "memory_mb": 1096,
+     "run": 13895.7,
+     "total": 15211.5
+    },
+    "first": {
+     "load": 765394.9,
+     "memory_mb": 2476,
+     "run": 122169.1,
+     "status": "ok",
+     "total": 892286.5
     },
     "same_output": false
    },
    "racket": {
     "best": {
-     "load": 353.6,
-     "memory_mb": 160,
-     "run": 2749.1,
-     "total": 3337.2
+     "load": 758.1,
+     "memory_mb": 291,
+     "run": 7445.1,
+     "total": 8475.9
     },
     "first": {
-     "load": 2091.1,
-     "memory_mb": 175,
-     "run": 2691.9,
+     "load": 117640.8,
+     "memory_mb": 496,
+     "run": 31773.7,
      "status": "ok",
-     "total": 4977.9
+     "total": 149622.7
     }
    }
   }
@@ -799,25 +1162,99 @@
    "guile": {
     "best": {
      "memory_mb": 25,
-     "total": 87.6
+     "total": 98.7
     },
     "first": {
-     "memory_mb": 66,
+     "memory_mb": 73,
      "status": "ok",
-     "total": 4341.9
+     "total": 4112.0
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 152,
-     "total": 198.5
+     "memory_mb": 155,
+     "total": 204.1
     },
     "first": {
-     "memory_mb": 262,
+     "memory_mb": 283,
      "status": "ok",
-     "total": 7240.6
+     "total": 6932.0
     },
     "same_output": true
+   }
+  }
+ },
+ "rosette": {
+  "commit": "373c8c35e4a7667f38fce10cf0b74ae17de07f1d",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 1422.5,
+     "memory_mb": 541,
+     "run": 1353.0,
+     "total": 2823.8
+    },
+    "first": {
+     "load": 52757.8,
+     "memory_mb": 1258,
+     "run": 32780.8,
+     "status": "ok",
+     "total": 89955.4
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 399.6,
+     "memory_mb": 182,
+     "run": 684.8,
+     "total": 1238.6
+    },
+    "first": {
+     "load": 5776.9,
+     "memory_mb": 252,
+     "run": 1394.2,
+     "status": "ok",
+     "total": 7360.4
+    }
+   }
+  }
+ },
+ "schelog": {
+  "commit": "6b7bbee7ddc0ed8019852d047be53bc080d78f1d",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 322.7,
+     "memory_mb": 188,
+     "run": 3990.3,
+     "total": 4404.7
+    },
+    "first": {
+     "load": 2297.1,
+     "memory_mb": 526,
+     "run": 4080.9,
+     "status": "ok",
+     "total": 11772.5
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 377.0,
+     "memory_mb": 91,
+     "run": 1949.8,
+     "total": 2495.9
+    },
+    "first": {
+     "load": 586.7,
+     "memory_mb": 92,
+     "run": 1992.9,
+     "status": "ok",
+     "total": 2802.7
+    }
    }
   }
  },
@@ -827,24 +1264,24 @@
   "record": {
    "guile": {
     "best": {
-     "memory_mb": 80,
-     "total": 55683.1
+     "memory_mb": 79,
+     "total": 43770.1
     },
     "first": {
-     "memory_mb": 146,
+     "memory_mb": 140,
      "status": "ok",
-     "total": 166132.2
+     "total": 178457.7
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 265,
-     "total": 35130.2
+     "memory_mb": 242,
+     "total": 24727.9
     },
     "first": {
-     "memory_mb": 700,
+     "memory_mb": 718,
      "status": "ok",
-     "total": 227494.7
+     "total": 215404.1
     },
     "same_output": true
    }
@@ -856,28 +1293,28 @@
   "record": {
    "chez": {
     "best": {
-     "memory_mb": 168,
-     "run": 2025.0,
-     "total": 4400.2
+     "memory_mb": 169,
+     "run": 1854.0,
+     "total": 4073.6
     },
     "first": {
      "memory_mb": 168,
-     "run": 3839.0,
+     "run": 3575.0,
      "status": "ok",
-     "total": 7206.5
+     "total": 6340.9
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 186,
-     "run": 2058.0,
-     "total": 2371.4
+     "memory_mb": 178,
+     "run": 1913.0,
+     "total": 2205.9
     },
     "first": {
-     "memory_mb": 998,
-     "run": 2350.0,
+     "memory_mb": 838,
+     "run": 1946.0,
      "status": "ok",
-     "total": 47299.4
+     "total": 33268.5
     },
     "same_output": false
    }
@@ -890,29 +1327,103 @@
    "chez": {
     "best": {
      "memory_mb": 54,
-     "run": 413.1,
-     "total": 614.1
+     "run": 384.0,
+     "total": 514.1
     },
     "first": {
-     "memory_mb": 53,
-     "run": 358.9,
+     "memory_mb": 54,
+     "run": 453.3,
      "status": "ok",
-     "total": 505.9
+     "total": 940.0
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 165,
-     "run": 521.9,
-     "total": 606.0
+     "memory_mb": 162,
+     "run": 493.2,
+     "total": 572.3
     },
     "first": {
-     "memory_mb": 292,
-     "run": 506.8,
+     "memory_mb": 291,
+     "run": 542.5,
      "status": "ok",
-     "total": 2042.9
+     "total": 1578.3
     },
     "same_output": true
+   }
+  }
+ },
+ "scmutils": {
+  "commit": "1a1c8f42197cd3204b09df60603a409bbddb8bf7",
+  "own": "chez",
+  "record": {
+   "chez": {
+    "best": {
+     "load": 6663.0,
+     "memory_mb": 519,
+     "run": 3937.0,
+     "total": 10658.3
+    },
+    "first": {
+     "load": 6837.0,
+     "memory_mb": 519,
+     "run": 3973.0,
+     "status": "ok",
+     "total": 10868.4
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 226.0,
+     "memory_mb": 294,
+     "run": 24775.0,
+     "total": 25042.9
+    },
+    "first": {
+     "load": 28788.0,
+     "memory_mb": 1771,
+     "run": 26811.0,
+     "status": "ok",
+     "total": 55656.2
+    },
+    "same_output": true
+   }
+  }
+ },
+ "scribble": {
+  "commit": "7088fe2703323ac2abaf8540807c27a070bf4dec",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 5849.8,
+     "memory_mb": 1085,
+     "run": 4767.5,
+     "total": 11703.1
+    },
+    "first": {
+     "load": 443293.3,
+     "memory_mb": 2751,
+     "run": 5873.8,
+     "status": "ok",
+     "total": 562374.7
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 2536.1,
+     "memory_mb": 281,
+     "run": 1349.6,
+     "total": 4502.8
+    },
+    "first": {
+     "load": 41854.6,
+     "memory_mb": 429,
+     "run": 1260.7,
+     "status": "ok",
+     "total": 51112.7
+    }
    }
   }
  },
@@ -923,26 +1434,25 @@
    "chez": {
     "best": {
      "memory_mb": 137,
-     "total": 1405.2
+     "total": 1224.3
     },
     "first": {
      "memory_mb": 137,
      "status": "ok",
-     "total": 1966.6
+     "total": 1292.3
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 183,
-     "total": 486.2
+     "memory_mb": 185,
+     "total": 446.6
     },
-    "error": "src/sicp/chapter-3.ss:2828:1: assertion failed\nleft: (stream-ref (accelerated-sequence euler-transform pi-stream) 10)\n=> +nan.0\n\nright: +nan.0\n=> +nan.0\n\ntest result: FAIL. 1107 passed; 1 failed; 0 filtered out",
     "first": {
-     "memory_mb": 2857,
-     "status": "exit 1",
-     "total": 32503.6
+     "memory_mb": 2873,
+     "status": "ok",
+     "total": 24558.3
     },
-    "same_output": false
+    "same_output": true
    }
   }
  },
@@ -953,26 +1463,62 @@
    "guile": {
     "best": {
      "memory_mb": 31,
-     "total": 362.6
+     "total": 333.7
     },
     "first": {
-     "memory_mb": 78,
+     "memory_mb": 79,
      "status": "ok",
-     "total": 2751.8
+     "total": 2771.9
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 181,
-     "total": 467.5
+     "memory_mb": 183,
+     "total": 449.9
     },
-    "error": "unknown:0:0: assertion failed\nleft: (stream-ref (accelerated-sequence euler-transform pi-stream) 10)\n=> +nan.0\n\nright: +nan.0\n=> +nan.0\n\ntest result: FAIL. 1107 passed; 1 failed; 0 filtered out",
     "first": {
-     "memory_mb": 1065,
-     "status": "exit 1",
-     "total": 26241.0
+     "memory_mb": 979,
+     "status": "ok",
+     "total": 22931.8
     },
-    "same_output": false
+    "same_output": true
+   }
+  }
+ },
+ "swank": {
+  "commit": "40a76d316d7f513945f93ac101982d55c4eca95d",
+  "own": "guile",
+  "record": {
+   "guile": {
+    "best": {
+     "load": 25.0,
+     "memory_mb": 26,
+     "run": 473.9,
+     "total": 511.9
+    },
+    "first": {
+     "load": 0.0,
+     "memory_mb": 76,
+     "run": 424.9,
+     "status": "ok",
+     "total": 3589.7
+    }
+   },
+   "qs": {
+    "best": {
+     "load": 95.1,
+     "memory_mb": 175,
+     "run": 1969.7,
+     "total": 2107.6
+    },
+    "first": {
+     "load": 21.2,
+     "memory_mb": 827,
+     "run": 2011.6,
+     "status": "ok",
+     "total": 31131.3
+    },
+    "same_output": true
    }
   }
  },
@@ -981,26 +1527,34 @@
   "own": "racket",
   "record": {
    "qs": {
-    "error": "",
-    "first": {
-     "status": "time limit",
-     "total": 900000.0
+    "best": {
+     "load": 4872.7,
+     "memory_mb": 1372,
+     "run": 7881.5,
+     "total": 13049.5
     },
-    "same_output": false
+    "first": {
+     "load": 1186276.4,
+     "memory_mb": 4006,
+     "run": 8207.8,
+     "status": "ok",
+     "total": 1198858.2
+    },
+    "same_output": true
    },
    "racket": {
     "best": {
-     "load": 1619.2,
-     "memory_mb": 347,
-     "run": 5382.8,
-     "total": 7785.8
+     "load": 1616.6,
+     "memory_mb": 359,
+     "run": 6768.3,
+     "total": 8537.1
     },
     "first": {
-     "load": 281507.8,
-     "memory_mb": 637,
-     "run": 5027.7,
+     "load": 261371.0,
+     "memory_mb": 707,
+     "run": 6994.5,
      "status": "ok",
-     "total": 286723.7
+     "total": 268551.2
     }
    }
   }
@@ -1011,33 +1565,70 @@
   "record": {
    "qs": {
     "best": {
-     "load": 1838.8,
-     "memory_mb": 394,
-     "run": 3239.4,
-     "total": 5143.4
+     "load": 786.7,
+     "memory_mb": 416,
+     "run": 3119.6,
+     "total": 3975.8
     },
     "first": {
-     "load": 4598.1,
-     "memory_mb": 760,
-     "run": 14197.9,
+     "load": 2946.7,
+     "memory_mb": 633,
+     "run": 10422.3,
      "status": "ok",
-     "total": 19620.8
+     "total": 17939.9
     },
     "same_output": true
    },
    "racket": {
     "best": {
-     "load": 253.1,
-     "memory_mb": 135,
-     "run": 1289.0,
-     "total": 1728.6
+     "load": 234.7,
+     "memory_mb": 136,
+     "run": 1503.0,
+     "total": 1904.8
     },
     "first": {
-     "load": 1737.1,
+     "load": 1862.7,
      "memory_mb": 170,
-     "run": 1151.9,
+     "run": 1637.2,
      "status": "ok",
-     "total": 3132.1
+     "total": 3746.8
+    }
+   }
+  }
+ },
+ "typed-racket": {
+  "commit": "56ede2b18213b769d6fb84c8e6a0174ae3810c4e",
+  "own": "racket",
+  "record": {
+   "qs": {
+    "best": {
+     "load": 540.4,
+     "memory_mb": 1226,
+     "run": 17888.6,
+     "total": 18492.6
+    },
+    "first": {
+     "load": 1104.9,
+     "memory_mb": 1895,
+     "run": 163495.0,
+     "status": "ok",
+     "total": 169693.3
+    },
+    "same_output": true
+   },
+   "racket": {
+    "best": {
+     "load": 471.5,
+     "memory_mb": 476,
+     "run": 36568.2,
+     "total": 37523.3
+    },
+    "first": {
+     "load": 354.1,
+     "memory_mb": 466,
+     "run": 33099.5,
+     "status": "ok",
+     "total": 33671.9
     }
    }
   }

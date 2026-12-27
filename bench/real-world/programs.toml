@@ -585,6 +585,7 @@ changed = 2026
 kind = "programming language"
 about = "Rhombus, a language with a conventional syntax on Racket's macros: its tests of classes, lists and maps, 3,900 lines"
 also = [["sorawee/pretty-expressive", "8cdb90b6a86d30715de309e4fbc86ac72b5f0715", "pretty"]]
+note = "yes, but for how it prints a map"
 prepare = """
 mkdir roots; ln -s ../pretty/pretty-expressive-lib roots/pretty-expressive
 # the language as its modules, not flattened into one, which compiles it four times
