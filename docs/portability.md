@@ -164,6 +164,11 @@ is searched with `assv`: the reader's own of `#` syntax wasn't.
 
 **ABCL**
 
+The table's figures are from before tail calls were counted there (QSM-3.2), and
+most suites have grown since. The continuation suite, which now runs its cases
+twice, hadn't finished after 40 minutes, for the most part compiling. Taking ABCL
+further is QSM-3.13, for later.
+
 - A fixnum past 255 or below 0 isn't `eq` to itself, so `eq?` on numbers says no
   (as R7RS allows); `equal?` asks `eql`.
 - `sqrt` ignores the sign of a negative number's zero imaginary part.
