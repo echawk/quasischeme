@@ -729,6 +729,7 @@ against Chez's:
 |---|---|---|---|
 | cpletrec | src/cpletrec.lisp | done | |
 | cp0: inlining | cp0, `inline-small-labels` | partly | a call is judged by the lambda's size before (60 conses), not by the size it *becomes* (Chez's score): tried and left out, as it fires in 5 of 57 benchmarks and helps none for sure (notes/QSM-0.36.md) |
+| cp0: a procedure that a call returns, inlined | INLINE-RETURNED, src/cp0.lisp (QSM-0.56) | done | `(let ((add2 (adder 2))) (add2 x))`, by walking the form again |
 | cp0: a procedure passed to a loop called directly in it | src/cpspecialize.lisp (QSM-0.32) | done | copies for constant arguments; matrix's `coef-*` reach their calls through a record of closures, still unknown |
 | cp0: folding, copy and constant propagation, dead code | cp0 | done | more primitives folded (strings, characters) |
 | cp0: `or`/`and` in tests, `(car (cons a b))`, `call-with-values` | cp0 | done | |

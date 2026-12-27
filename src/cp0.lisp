@@ -332,6 +332,7 @@ terminate)."
 (defvar *inline-stack* '())		; lambdas being inlined or walked
 (defvar *inline-depth* 0)		; inlined calls being optimized
 (defvar *effort*)			; inlines left for this form
+(defvar *returned-lambdas* nil)		; whether the form binds a lambda a call gave (CP-BIND)
 (defvar *cp-counter* 0)
 (defvar *imported-procedures*)		; a library's location -> CPB (src/cplibrary.lisp)
 
@@ -597,6 +598,13 @@ were all inlined, for one."
 	(t (loop for x on e
 		 thereis (or (occurs-in-p v (car x)) (and (atom (cdr x)) (eq (cdr x) v)))))))
 
+(defun called-in-p (v e)
+  "Whether E, a list of forms or a form, has a call of the variable V."
+  (cond ((atom e) nil)
+	((quote-p e) nil)
+	((eq (car e) v) t)
+	(t (loop for x on e thereis (and (consp x) (consp (car x)) (called-in-p v (car x)))))))
+
 (defun copyable-p (x)
   "Whether X, an optimized expression, can replace a variable bound to it:
 a constant, a primitive, or an unassigned variable whose reference can't
@@ -625,6 +633,16 @@ raise an error."
 				    (and (eq (cpb-kind b) :lambda) (pure-p a)
 					 (not (occurs-in-p (cpb-name b) body))))
 			   collect (cons (cpb-name b) a))))
+	;; a variable whose source isn't a lambda but whose value now is, as
+	;; (let ((add2 (adder 2))) ...): another walk can inline its calls
+	(unless *returned-lambdas*
+	  (loop for (name . a) in kept
+		when (and (cp-lambda-p a) (<= (tree-size a) *inline-size-limit*)
+			  (let ((b (find name cpbs :key #'cpb-name)))
+			    (and b (null (cpb-kind b))))
+			  (not (assigned-p (nth (position name names) vars)))
+			  (called-in-p name body))
+		  do (setq *returned-lambdas* t)))
 	(cond ((and (null kept) (null body)) nil)
 	      ((null kept) (make-sequence-form body))
 	      (t (list* (list (sym "lambda") (mapcar #'car kept) (or (make-sequence-form body) (cp-void)))
@@ -909,28 +927,43 @@ refers to whose inits are pure.  Second value true if anything changed."
 	     (unless changed (return))))
   form)
 
+(defun cp-analyzed (form)
+  "FORM, its variables analyzed anew."
+  ;; the notes of imported procedures' variables go with *VI*
+  (clrhash *vi*) (clrhash *imported-procedures*)
+  (analyze form)
+  form)
+
+(defun cp-again (new &optional (form new))
+  "NEW, made from cp0's output, optimized again; FORM if that can't be."
+  (let ((result
+	  (catch 'cp-bail
+	    (cp-analyzed new)
+	    (unless (unique-binders-p) (cp-bail "names not unique"))
+	    (let ((*env* (make-hash-table :test 'eq))
+		  (*effort* *inline-effort*)
+		  (*inline-stack* '()))
+	      (list :ok (cp-analyzed (without-dead-bindings (or (cp new :value) (cp-void)))))))))
+    (if (and (consp result) (eq (car result) :ok))
+	(cadr result)
+	(cp-analyzed form))))
+
+(defun inline-returned (form)
+  "FORM, cp0's output, optimized again while it binds a procedure that a
+call returned and calls it (CP-BIND); twice at most, for one that returns
+such a one.  (The first walk knows a variable's procedure only if the
+source binds it to a lambda.)"
+  (loop repeat 2 while *returned-lambdas*
+	do (setq *returned-lambdas* nil
+		 form (cp-again form)))
+  (setq *returned-lambdas* nil)
+  form)
+
 (defun cp-specialized (form)
   "FORM, cp0's output, with procedures copied for the procedures passed to
 them (src/cpspecialize.lisp), and optimized again if any was."
-  (flet ((analyzed (form)
-	   ;; the notes of imported procedures' variables go with *VI*
-	   (clrhash *vi*) (clrhash *imported-procedures*)
-	   (analyze form)
-	   form))
-    (multiple-value-bind (new changed) (cpspecialize (analyzed form))
-      (if (not changed)
-	  form
-	  (let ((result
-		  (catch 'cp-bail
-		    (analyzed new)
-		    (unless (unique-binders-p) (cp-bail "names not unique"))
-		    (let ((*env* (make-hash-table :test 'eq))
-			  (*effort* *inline-effort*)
-			  (*inline-stack* '()))
-		      (list :ok (analyzed (without-dead-bindings (or (cp new :value) (cp-void)))))))))
-	    (if (and (consp result) (eq (car result) :ok))
-		(cadr result)
-		(analyzed form)))))))
+  (multiple-value-bind (new changed) (cpspecialize (cp-analyzed form))
+    (if changed (cp-again new form) form)))
 
 (defun optimize-core (form)
   "FORM, a core form ready for the translator (after OPEN-PRIMITIVES),
@@ -958,9 +991,10 @@ pass doesn't know."
 			       (form (expose-records form))
 			       (*effort* *inline-effort*)
 			       (*inline-stack* '())
+			       (*returned-lambdas* nil)
 			       (out (without-dead-bindings (or (cp form :value) (cp-void)))))
 			  (when (and (>= level 2) (specialize-p))
-			    (setq out (cp-specialized out)))
+			    (setq out (inline-returned (cp-specialized (inline-returned out)))))
 			  (note-library-inlines out)
 			  (when (and (>= level 2) (modcons-p))
 			    (setq out (cpmodcons out)))

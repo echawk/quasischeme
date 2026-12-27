@@ -719,6 +719,7 @@ counts in `docs/harness/baseline.md`.
 | QSM-0.53 | Compact strings | A long string of ASCII takes one byte a character on SBCL, in every mode, and stays the same object when another character is stored in it; no program is slower for it. | tests/run-library-tests.lisp; difftest `compact-strings`; `string`, `bv2string` |
 | QSM-0.54 | Guardians with many objects, and while others collect | A search costs what the heap costs, not that times the objects guarded; it doesn't sleep while other threads collect; after a collection the program asked for, a guardian always looks. | tests/run-sbcl-tests.lisp |
 | QSM-0.55 | Reading, characters, strings and flonums in Guile mode; symbols' names | A program takes at most three times as long in Guile mode as in R7RS mode, where some took twenty: plain data is read from the port's buffer, flonums stay unboxed in what a file exports. | tests/guile-read, tests/guile-units/kinds.scm; r7rs-benchmarks in Guile mode |
+| QSM-0.56 | Procedures that calls return, inlined | `(let ((add2 (adder 2))) (add2 x))` has no call in it: cp0 walks a form again when it binds a procedure that a call returned. | tests/run-optimizer-tests.lisp; `transducers` in Racket mode |
 
 **Gate 0 demo:** a clean clone of `main` with `scripts/check.sh --full`
 passes on SBCL, matching `baseline.md`. `scripts/check.sh --quick --lisp

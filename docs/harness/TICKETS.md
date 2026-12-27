@@ -88,6 +88,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-0.53 | Compact strings | QSM-0.44 | done | `string` takes 0.23 of its time in R7RS and Guile mode, `bv2string` 0.76 and 0.86, Racket mode's `string-grow` 0.32 |
 | QSM-0.54 | Guardians with many objects, and while others collect | QSM-0.51 | done | A search with 4000 objects takes 0.25 s, from 15; CI's hang |
 | QSM-0.55 | Reading, characters, strings and flonums in Guile mode; symbols' names | QSM-0.53, QSM-0.50 | done | `sum1` takes 0.08 of its time in Guile mode, `read1` 0.09, `fibfp` 0.26, `mbrotZ` 0.26, `cat` 0.44, `puzzle` 0.58; `browse` 0.7 in R7RS mode |
+| QSM-0.56 | Procedures that calls return, inlined | QSM-0.55 | done | `transducers` takes 0.81 of its time in Racket mode, 0.67 as an R7RS program; the 57 r7rs-benchmarks compile as before |
 | GATE-0 | Milestone 0 gate | QSM-0.1–QSM-0.31 | todo | Needs the human's push for CI evidence |
 
 ## Milestone 1 — Size and start-up (Track S)
@@ -138,6 +139,7 @@ Track N (6) and Track Z (7). Milestone 8 comes last.
 | QSM-3.10 | Remaining host-specific pieces | QSM-3.1 | todo | |
 | QSM-3.11 | Try four more Lisps | QSM-3.1 | done | Miser, Miricl and emacs-cl run it: docs/portability.md. Evergreen: QSM-3.12 |
 | QSM-3.12 | Try Evergreen | QSM-3.11 | done | Runs, with its own `loop` mended: docs/portability.md. The human's yes to its three crates, 2026-12-24 |
+| QSM-3.13 | ABCL: the suites again, and what fails | QSM-3.8, QSM-3.2 | todo | The human's, for later (2026-12-27: not worth more time now). It loads again since QSM-3.2, and 3,000,000 tail calls finish in an 8 MB stack; the suites were last run in full before QSM-3.2 (docs/portability.md); the continuation suite was stopped after 40 minutes with no result |
 | GATE-3 | Milestone 3 gate | QSM-3.1–QSM-3.10 | todo | From this gate on, full suites on ECL and CCL |
 
 ## Milestone 4 — Guile and libguile (Track G)

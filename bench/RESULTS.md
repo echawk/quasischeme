@@ -415,7 +415,8 @@ running. The two pairs of runs alone give 0.86 and 0.79. On the 27th: the
 better of two runs, one after the other, of Racket too; Guile's own times are
 the earlier ones. One of the 110 takes longer than on the 26th, `transducers` by
 45%: Racket mode no longer names a lambda twice, and by the second name cp0 had
-come to inline one more procedure there.
+come to inline one more procedure there. (QSM-0.56, later that day, inlines it by
+design: 0.50 ms a sample, from 0.62.)
 
 Guile mode, since the 26th (QSM-0.55), seconds:
 

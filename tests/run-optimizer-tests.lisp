@@ -846,7 +846,17 @@ expressions are made twice (T: some)."
 			(guard (e (#t 'no)) (assq 'a '(1 2))) (guard (e (#t 'no)) (assoc 'a '((b . c) d)))
 			(guard (e (#t 'no)) (assv 3 '((b . c) . d))))"
 		 "(((a . b) (a . b) (a . b) (a #\\b 2.5 \"s\" (c))) (#f (2.5 . 1) (2.5 . 1) (2.5 \"s\" (c))) (#f #f (\"s\" . 1) (\"s\" (c))) (#f #f ((c)) ((c))) (#f #f #f #f) no no no)"
-		 nil nil)))
+		 nil nil)
+		;; a procedure a call returns, its own calls inlined (CP-AGAIN)
+		("(define (f n) (let* ((adder (lambda (k) (lambda (x) (+ x k)))) (add2 (adder 2))) (list (add2 n) (add2 (add2 n)))))
+		  (list (f 1) (f 10) (guard (e (#t 'no)) (f 'a)))"
+		 "((3 5) (12 14) no)" nil "add2")
+		("(define (f n) (let* ((c (lambda (a) (lambda (b) (lambda (x) (list a b x))))) (c1 (c 1)) (c12 (c1 2))) (list (c12 n) (c12 4) ((c1 3) n))))
+		  (f 7)"
+		 "((1 2 7) (1 2 4) (1 3 7))" nil "c12")
+		("(define (f n) (let* ((counter (lambda (i) (lambda () (set! i (+ i 1)) i))) (c (counter n)) (d (counter n))) (list (c) (c) (d) (c))))
+		  (list (f 1) (f 10))"
+		 "((2 3 2 4) (11 12 11 13))" nil nil)))
   (destructuring-bind (program expected with without) test
     (let ((value (quasischeme-api:write-to-string (r7rs:eval (format nil "(import (scheme base)) ~A" program))))
 	  (code (string-downcase (prin1-to-string (r7rs:translate (format nil "(let () ~A)" program))))))
