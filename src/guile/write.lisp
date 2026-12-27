@@ -45,7 +45,8 @@ INITIAL): letters, marks, numbers, punctuation and symbols."
 	      (not (identifier-char-p c t))))
 	(loop for i from 1 below len
 	      for c = (char name i)
-	      thereis (or (not (identifier-char-p c nil)) (find c "\";#"))))))
+	      thereis (and (not (find c "'`,"))
+			   (or (not (identifier-char-p c nil)) (find c "\";#")))))))
 
 (defun write-r7rs-symbol (name stream)
   (write-char #\| stream)

@@ -448,7 +448,7 @@ or not: read without the reader's general syntax; else NIL."
 		,(if in-place
 		     `(progn (loop for i from start below end
 				   do (setf (qs::string-char s i) (,mapper (char s i))))
-			     *unspecified*)
+			     s)
 		     `(or (qs::map-ascii-case s start end ,(eq mapper 'simple-upcase))
 			  (let ((result (coerce (copy-seq s) 'qs::wide-string)))
 			    (loop for i from start below end
@@ -628,14 +628,39 @@ or not: read without the reader's general syntax; else NIL."
 
 (defvar *read-only-strings* (trivial-garbage:make-weak-hash-table :weakness :key :test 'eq :synchronized t))
 
-(defvar *last-mutated-string* nil
-  "The string a mutator last changed, if it is mutable, marked mutated,
-and shares characters with no other string: its next change needs none
-of the weak tables' lookups (each takes a lock).  Forgotten whenever a
-string is made read-only or shared (READ-ONLY-STRING, SUBSTRING/SHARED).")
+;;; A string is plain if it is mutable, marked mutated, and shares characters
+;;; with no other: changing it again needs none of the weak tables' lookups
+;;; (each takes a lock).  It's a flag in the string's header that SBCL uses
+;;; for no string, set by a mutator, and cleared when the string is made
+;;; read-only or shared (READ-ONLY-STRING, SUBSTRING/SHARED).  Elsewhere the
+;;; last one a mutator changed is kept.
+
+#+sbcl (defconstant +plain-string-flag+ (ash #x08 sb-vm:array-flags-data-position))
+#-sbcl (defvar *last-mutated-string* nil)
+
+(declaim (inline plain-string-p))
+(defun plain-string-p (s)
+  #+sbcl (if (typep s '(simple-array character (*)))
+	     (logtest +plain-string-flag+ (sb-kernel:get-header-data s))
+	     (let ((data (qs::string-storage s)))
+	       (and (typep data 'simple-base-string)
+		    (logtest +plain-string-flag+ (sb-kernel:get-header-data data)))))
+  #-sbcl (eq s *last-mutated-string*))
+
+(defun mark-plain-string (s)
+  #+sbcl (let ((data (qs::string-storage s)))
+	   (when (typep data '(or (simple-array character (*)) simple-base-string))
+	     (sb-kernel:logior-array-flags data #x08)))
+  #-sbcl (setq *last-mutated-string* s))
+
+(defun unmark-plain-string (s)
+  #+sbcl (let ((data (qs::string-storage s)))
+	   (when (and (typep data '(or (simple-array character (*)) simple-base-string)) (plain-string-p s))
+	     (sb-kernel:reset-header-bits data +plain-string-flag+)))
+  #-sbcl (when (eq s *last-mutated-string*) (setq *last-mutated-string* nil)))
 
 (defun read-only-string (s)
-  (setq *last-mutated-string* nil)
+  (when (stringp s) (unmark-plain-string s))
   (setf (gethash s *read-only-strings*) t)
   s)
 
@@ -724,17 +749,20 @@ bytevector mutators read-only bytevectors."
 			      (when (stringp s)
 				(string-changed s)
 				(unless (or (gethash s *shared-substrings*) (gethash s *string-sharers*))
-				  (setq *last-mutated-string* s)))))
+				  (mark-plain-string s)))))
 		       (if (string= name "string-set!")
 			   ;; per character: no argument list
 			   (lambda (s k c)
-			     (if (eq s *last-mutated-string*)
-				 (funcall f s k c)
+			     (if (plain-string-p s)
+				 (if (and (typep s '(simple-array character (*))) (typep k 'fixnum)
+					  (< -1 k (length s)) (characterp c))
+				     (progn (setf (schar s k) c) *unspecified*)
+				     (funcall f s k c))
 				 (progn (check-mutable-string s)
 					(multiple-value-prog1 (funcall f s k c) (after s)))))
 			   (lambda (&rest args)
 			     (let ((s (nth position args)))
-			       (if (eq s *last-mutated-string*)
+			       (if (plain-string-p s)
 				   (apply f args)
 				   (progn (check-mutable-string s)
 					  (multiple-value-prog1 (apply f args) (after s))))))))))))
@@ -764,7 +792,7 @@ bytevector mutators read-only bytevectors."
     (if (and (= start 0) (= end (length s)))
 	s
 	(let ((sub (qs::copy-string s start end)))
-	  (setq *last-mutated-string* nil)
+	  (unmark-plain-string s)
 	  (setf (gethash sub *shared-substrings*) (cons s start))
 	  (push (trivial-garbage:make-weak-pointer sub) (gethash s *string-sharers*))
 	  sub))))
