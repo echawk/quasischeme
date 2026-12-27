@@ -67,19 +67,35 @@ objects, so an address won't do.")
   (or (qs:scheme-eqv-p a b)
       (and (typep a 'single-float) (typep b 'single-float) (sb-ext:float-nan-p a) (sb-ext:float-nan-p b))))
 
+(defun racket-always (a b)
+  "equal-always? (handlers.lisp)."
+  (or (eq a b) (equal-always* a b)))
+
+(defun racket-always-hash (x)
+  (typecase x
+    ((or fixnum symbol character) (eq-hash x))
+    (t (full-equal-hash x t))))
+
 (sb-ext:define-hash-table-test racket-equal racket-equal-hash)
+(sb-ext:define-hash-table-test racket-always racket-always-hash)
 (sb-ext:define-hash-table-test racket-eqv eqv-hash)
 
 (declaim (inline kind-test kind-hash same-key-p))
 (defun kind-test (kind)
-  (ecase kind (:eq #'eq) (:eqv #'racket-eqv) (:equal #'racket-equal)))
+  (ecase kind (:eq #'eq) (:eqv #'racket-eqv) (:equal #'racket-equal) (:always #'racket-always)))
 
 (defun kind-hash (kind)
-  (ecase kind (:eq #'eq-hash) (:eqv #'eqv-hash) (:equal #'racket-equal-hash)))
+  (ecase kind (:eq #'eq-hash) (:eqv #'eqv-hash) (:equal #'racket-equal-hash) (:always #'racket-always-hash)))
 
 (defun kind-hash-of (kind key)
   "KEY's hash in a table of KIND."
-  (ecase kind (:eq (eq-hash key)) (:eqv (eqv-hash key)) (:equal (values (racket-equal-hash key)))))
+  (ecase kind
+    (:eq (eq-hash key)) (:eqv (eqv-hash key)) (:equal (values (racket-equal-hash key)))
+    (:always (values (racket-always-hash key)))))
+
+(defun kind-suffix (kind)
+  "What follows \"hash\" in the names of KIND's operations."
+  (ecase kind (:eq "eq") (:eqv "eqv") (:equal "") (:always "alw")))
 
 (defun same-key-p (test a b)
   "Whether keys A and B are the same by TEST, a KIND-TEST."
@@ -98,7 +114,7 @@ objects, so an address won't do.")
   ;; a weak table is SBCL's synchronized one (its GC culls it); another
   ;; is locked by WITH-RHASH-LOCK, which costs a tenth of SBCL's lock
   (%make-rhash kind
-	       (make-hash-table :test (ecase kind (:eq 'eq) (:eqv 'racket-eqv) (:equal 'racket-equal))
+	       (make-hash-table :test (ecase kind (:eq 'eq) (:eqv 'racket-eqv) (:equal 'racket-equal) (:always 'racket-always))
 				:weakness (and weak :key) :synchronized (and weak t))
 	       weak))
 
@@ -140,7 +156,7 @@ objects, so an address won't do.")
   h)
 
 (defmethod print-object ((x rhash) stream)
-  (format stream "#<hash~A>" (ecase (rhash-kind x) (:eq "eq") (:eqv "eqv") (:equal ""))))
+  (format stream "#<hash~A>" (kind-suffix (rhash-kind x))))
 
 ;;; ------------------------------------------------------------------
 ;;; Immutable tables: a hash array mapped trie
@@ -156,7 +172,7 @@ objects, so an address won't do.")
   (snapshot nil))
 
 (defmethod print-object ((x ihash) stream)
-  (format stream "#hash~A(~{~A~^ ~})" (ecase (ihash-kind x) (:eq "eq") (:eqv "eqv") (:equal ""))
+  (format stream "#hash~A(~{~A~^ ~})" (kind-suffix (ihash-kind x))
 	  (map 'list (lambda (e) (format nil "(~S . ~S)" (car e) (cdr e))) (ihash-entries x))))
 
 (deftype trie-shift () '(integer 0 65))	; 5 bits of a hash to a level
@@ -354,15 +370,15 @@ each its key's, which the leaf has, mixed with its value's by VALUE-HASH."
 
 (defun hash-table-hash (h value-hash &optional key-hash)
   "Hash table H's equal hash, which the order of its entries doesn't
-change; a value's is by VALUE-HASH, and a key's, if H is an equal? table,
-by KEY-HASH."
+change; a value's is by VALUE-HASH, and a key's, if H is an equal? or
+equal-always? table, by KEY-HASH."
   (declare (type function value-hash))
   (mix 13 (if (and (ihash-p h) (null key-hash))
 	      (trie-hash (ihash-root h) value-hash)
 	      (let ((sum 0) (kind (hash-kind h)))
 		(declare (type hash-code sum))
 		(loop for (k . v) across (entries h)
-		      for hash = (if (and key-hash (eq kind :equal)) (funcall key-hash k) (kind-hash-of kind k))
+		      for hash = (if (and key-hash (member kind '(:equal :always))) (funcall key-hash k) (kind-hash-of kind k))
 		      do (setq sum (logand (+ sum (mix hash (funcall value-hash v))) most-positive-fixnum)))
 		sum))))
 
@@ -639,18 +655,19 @@ properties."
 (defnative "eqv-hash-code" (x) (:leaf t) (eqv-hash x))
 (defnative "eq-hash-code" (x) (:leaf t) (eq-hash x))
 
-;;; equal-always? tables are equal? ones here (equal-always? differs only
-;;; for mutable values, which equal? on our values compares by identity
-;;; already where it matters most); ephemeron tables are weak ones.
-(defnative "make-hashalw" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :equal assocs))
-(defnative "make-weak-hashalw" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :equal assocs t))
-(defnative "make-immutable-hashalw" (&optional (assocs '())) (:leaf t) (ihash-from-assocs :equal assocs))
-(defnative "hashalw" (&rest kvs) (:leaf t) (ihash-from-pairs :equal kvs))
-(defnative "hash-equal-always?" (h) (:leaf t) (declare (ignore h)) qs:false)
+;;; equal-always? tables, a kind of their own; ephemeron tables are weak
+;;; ones.
+(defnative "make-hashalw" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :always assocs))
+(defnative "make-weak-hashalw" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :always assocs t))
+(defnative "make-immutable-hashalw" (&optional (assocs '())) (:leaf t) (ihash-from-assocs :always assocs))
+(defnative "hashalw" (&rest kvs) (:rumble "hashalw" :leaf t) (ihash-from-pairs :always kvs))
+(defnative "hash-equal-always?" (h) (:leaf t)
+  (check-hash "hash-equal-always?" h)
+  (bool (eq (hash-kind h) :always)))
 (defnative "make-ephemeron-hash" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :equal assocs t))
 (defnative "make-ephemeron-hasheq" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :eq assocs t))
 (defnative "make-ephemeron-hasheqv" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :eqv assocs t))
-(defnative "make-ephemeron-hashalw" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :equal assocs t))
+(defnative "make-ephemeron-hashalw" (&optional (assocs '())) (:leaf t) (rhash-from-assocs :always assocs t))
 (defnative "hash-ephemeron?" (h) (:leaf t) (bool (hash-weak-p h)))
 (defnative "hash-keys-subset?" (a b) (:leaf t)
   (bool (loop for (k) across (entries a) always (nth-value 1 (lookup* b k)))))

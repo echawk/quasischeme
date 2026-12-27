@@ -43,12 +43,12 @@ strategy is linklet/no-constants (LINKLET-KEY).")
 
 (defvar *racket-signature* nil)
 
-(defparameter *expansion-revision* 3
+(defparameter *expansion-revision* 4
   "Raised when a native's change alters what expansion leaves in a .zo or
 a linklet's constants, or the .zo encoding changes (1: a prefab key
 names its parents' field counts, (v w 2); 2: a .zo keeps lambdas'
 names and locations; 3: a .zo keeps what a linklet was compiled knowing
-of its imports): the natives aren't in the signature otherwise.")
+of its imports; 4: #hashalw): the natives aren't in the signature otherwise.")
 
 (defun racket-signature ()
   "What compiled linklets depend on besides their source

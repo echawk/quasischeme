@@ -232,7 +232,7 @@
   ("make-hash-placeholder" (assocs) (make-hash-placeholder* :equal assocs))
   ("make-hasheq-placeholder" (assocs) (make-hash-placeholder* :eq assocs))
   ("make-hasheqv-placeholder" (assocs) (make-hash-placeholder* :eqv assocs))
-  ("make-hashalw-placeholder" (assocs) (make-hash-placeholder* :equal assocs))
+  ("make-hashalw-placeholder" (assocs) (make-hash-placeholder* :always assocs))
   ("hash-placeholder?" (x) (bool (hash-placeholder-p x)))
   ("make-reader-graph" (v) (resolve-placeholders v (make-hash-table :test 'eq))))
 

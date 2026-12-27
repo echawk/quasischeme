@@ -171,6 +171,11 @@ keeps nothing."
     (funcall (custom-write-procedure x) x (make-routport (rsym "nowhere")) qs:true)
     (reverse (car *print-collecting*))))
 
+(defun printed-hash-p (x o)
+  "Whether X is a hash table, or a chaperone of one, printed by its
+entries: a weak one's come and go."
+  (and (po-hash o) (hash-table-p* x) (not (hash-weak-p x))))
+
 (defun print-children (x o &optional walk)
   "The objects X's written form contains (if WALK: a prop:custom-write
 procedure is run to find them), and whether X can be marked at all."
@@ -179,7 +184,7 @@ procedure is run to find them), and whether X can be marked at all."
 	((simple-vector-p x) (values (coerce x 'list) t))
 	((stencil-p x) (values (coerce (stencil-items x) 'list) t))
 	((and (rbox-p x) (po-box o)) (values (list (box-ref* x)) t))
-	((and (or (ihash-p x) (rhash-p x)) (po-hash o))
+	((printed-hash-p x o)
 	 (values (loop for (k . v) across (entries x) collect k collect v) t))
 	((custom-write-procedure x) (values (and walk (custom-write-children x)) t))
 	((struct-instance-p x)
@@ -352,10 +357,10 @@ and without the trailing elements equal to the one before."
 	    ((and (rpath-p x) (eq mode :display)) (write-string (rpath-string x) stream))
 	    ((rpath-p x) (unreadable (format nil "#<path:~A>" (rpath-string x))))
 	    ((or (rinport-p x) (routport-p x)) (unreadable (port-desc x)))
-	    ((or (ihash-p x) (rhash-p x))
-	     (if (po-hash o)
+	    ((hash-table-p* x)
+	     (if (printed-hash-p x o)
 		 (progn
-		   (format stream "#hash~A(" (ecase (hash-kind x) (:eq "eq") (:eqv "eqv") (:equal "")))
+		   (format stream "#hash~A(" (kind-suffix (hash-kind x)))
 		   (loop for (k . v) across (entries x) for first = t then nil
 			 do (unless first (write-char #\Space stream))
 			    (write-char #\( stream) (p k) (write-string " . " stream) (p v) (write-char #\) stream))
@@ -472,8 +477,8 @@ a transparent struct or a mutable pair as the call that makes it,
 	  ((rbox-p x) (write-string "(box" stream) (p (box-ref* x)))
 	  ((mpair-p x)
 	   (write-string "(mcons" stream) (p (mpair-car x)) (p (mpair-cdr x)))
-	  ((or (ihash-p x) (rhash-p x))
-	   (write-string (case (hash-kind x) (:eq "(hasheq") (:eqv "(hasheqv") (t "(hash")) stream)
+	  ((hash-table-p* x)
+	   (format stream "(hash~A" (kind-suffix (hash-kind x)))
 	   (loop for (k . v) across (entries x) do (p k) (p v)))
 	  (t
 	   (format stream "(~A" (rname (struct-type-name (struct-of-type x))))
@@ -495,7 +500,7 @@ a transparent struct or a mutable pair as the call that makes it,
 	  (t
 	   (when (or (and (symbolp x) x (not (eq x qs:true)) (not (eq x qs:false)))
 		     (consp x) (null x) (simple-vector-p x) (rbox-p x) (rkeyword-p x)
-		     (ihash-p x) (and (rhash-p x) (po-hash o))
+		     (printed-hash-p x o)
 		     (and (struct-instance-p x) (po-struct o) (not (custom-write-procedure x))
 			  (struct-type-prefab-key (struct-of-type x))))
 	     (write-char #\' stream))
