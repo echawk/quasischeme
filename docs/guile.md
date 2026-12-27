@@ -400,6 +400,7 @@ All of it is in `src/guile/`, system `quasischeme/guile`:
 | compile.lisp | Tree-IL to Quasischeme's core Scheme, and a pre-expander standing in for libguile's `expand.c` until psyntax is loaded |
 | boot.lisp | the module system's C half (`module-variable` and friends over boot-9's module records), `primitive-eval`, `primitive-load`, the root module's bindings, errors, the REPL |
 | ports.lisp | Guile's ports: binary and textual at once, any encoding, Guile's custom ports, and the C halves of `(ice-9 ports)`, `(ice-9 binary-ports)`, `(ice-9 custom-ports)`, `(rnrs io ports)`, rdelim and rw |
+| read.lisp | `read` for plain data (ASCII; lists, vectors, strings, numbers, symbols, characters) that is in a port's buffer: at anything else it consumes nothing and ice-9/read.scm reads |
 | write.lisp | `write` and `display` as libguile's print.c writes, following the print options |
 | goops.lisp | GOOPS's C half: `class-of` for every object, classes for records and libguile's types, primitive generics |
 | arrays.lisp | Guile's arrays: shared views of a root vector, typed (SRFI 4 vectors are tagged bytevectors) |
