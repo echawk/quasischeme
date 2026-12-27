@@ -195,6 +195,8 @@ Error: not a pair 5" 70 p5.scm --r3rs
 exe_check "--compile chez" '(a b c --help) 3' 5 pc.ss --chez
 if $PS --guile -c '(+ 1 2)' >/dev/null 2>&1; then
   check "guile: arithmetic" "$(cat ../../tests/guile-numbers/arithmetic.out)" $PS --guile ../../tests/guile-numbers/arithmetic.scm
+  check "guile: read" "$(cat ../../tests/guile-read/read.out)" $PS --guile ../../tests/guile-read/read.scm
+  check "guile: strings" "$(cat ../../tests/guile-read/strings.out)" $PS --guile ../../tests/guile-read/strings.scm
   exe_check "--compile guile" '(a b c --help)' 6 pg.scm --guile
   mkdir -p "$relocated/src/guile/modules/relocation" || exit 1
   printf '%s\n' '(define-module (relocation fixture) #:export (relocation-value))' \
@@ -389,6 +391,7 @@ check "guile: loaded after a file that changed" "63" env QUASISCHEME_GUILE_CACHE
 units=../../tests/guile-units
 for i in cold cached; do
   check "guile: a file compiled as one, $i" "$(cat $units/main.out)" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile -L $units $units/main.scm
+  check "guile: flonums, complex numbers and tests, $i" "$(cat $units/kinds.out)" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile $units/kinds.scm
   check "guile: definitions that change, $i" "123" env QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache $PS --guile $units/redef.scm
 done
 check "guile: form by form" "$(cat $units/main.out)" env QUASISCHEME_GUILE_UNITS=0 QUASISCHEME_GUILE_CACHE_DIRECTORY=$tmp/ucache0 $PS --guile -L $units $units/main.scm

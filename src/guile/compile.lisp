@@ -255,8 +255,10 @@ are made read-only, as Guile's compiler makes them.")
     "+" "-" "*" "<" ">" "<=" ">=" "=" "vector-ref" "vector-set!" "vector-length"
     "string-ref" "string-length" "length" "memq" "memv" "member" "assq" "assv" "assoc"
     "caar" "cadr" "cdar" "cddr" "caddr" "cdddr" "cadddr" "set-car!" "set-cdr!" "reverse"
-    "list?" "boolean?" "char=?" "quotient" "remainder" "modulo" "map" "for-each"
-    "call-with-prompt" "abort-to-prompt" "dynamic-wind")
+    "list?" "boolean?" "char=?" "real-part" "imag-part" "magnitude" "floor" "ceiling"
+    "round" "truncate" "even?" "odd?" "exact?" "real?" "rational?" "exact-integer?"
+    "char->integer" "char-upcase" "char-downcase" "make-vector" "quotient" "remainder" "modulo" "map" "for-each"
+    "eof-object?" "call-with-prompt" "abort-to-prompt" "dynamic-wind")
   "Guile primitives that are Quasischeme's host procedures of the same
 name and behaviour: a primcall of one compiles to a call of the host's.")
 
@@ -317,7 +319,7 @@ references to these."
   '(("+" 0 nil) ("*" 0 nil) ("-" 1 2) ("<" 2 2) (">" 2 2) ("<=" 2 2) (">=" 2 2) ("=" 2 2)
     ("car" 1 1) ("cdr" 1 1) ("cadr" 1 1) ("cddr" 1 1) ("caar" 1 1) ("cdar" 1 1) ("caddr" 1 1)
     ("cdddr" 1 1) ("cadddr" 1 1) ("pair?" 1 1) ("vector?" 1 1) ("string?" 1 1)
-    ("procedure?" 1 1) ("symbol?" 1 1) ("char?" 1 1) ("number?" 1 1) ("integer?" 1 1) ("zero?" 1 1)
+    ("procedure?" 1 1) ("symbol?" 1 1) ("char?" 1 1) ("eof-object?" 1 1) ("number?" 1 1) ("integer?" 1 1) ("zero?" 1 1)
     ("null?" 1 1) ("not" 1 1) ("vector-length" 1 1) ("string-length" 1 1)
     ("cons" 2 2) ("eq?" 2 2) ("eqv?" 2 2) ("equal?" 2 2)
     ("make-struct/simple" 1 nil) ("make-struct/no-tail" 1 nil)
@@ -328,13 +330,20 @@ references to these."
     ("/" 2 2) ("exact->inexact" 1 1) ("sqrt" 1 1) ("abs" 1 1) ("1+" 1 1) ("1-" 1 1)
     ("sin" 1 1) ("cos" 1 1) ("tan" 1 1) ("atan" 1 1)
     ("positive?" 1 1) ("negative?" 1 1)
+    ("make-rectangular" 2 2) ("real-part" 1 1) ("imag-part" 1 1) ("magnitude" 1 1)
+    ("floor" 1 1) ("ceiling" 1 1) ("round" 1 1) ("truncate" 1 1) ("even?" 1 1) ("odd?" 1 1)
+    ("exact?" 1 1) ("real?" 1 1) ("rational?" 1 1) ("exact-integer?" 1 1)
+    ("char->integer" 1 1) ("char-upcase" 1 1) ("char-downcase" 1 1)
+    ("make-vector" 1 2) ("vector" 0 nil)
     ;; the host's, which the continuation transformation sees: an escape
     ;; (call/cc (lambda (k) ...)) of a K only called isn't a capture
     ("call-with-current-continuation" 1 1) ("call/cc" 1 1))
   "Root primitives a call of which is made a primcall, with their numbers of
 arguments allowed: the others stay calls of the variable.  Not boolean?,
-which the host's has #f for #nil.  All are in Guile's
-*interesting-primitive-names*, which its pass resolves.")
+which the host's has #f for #nil.  Most are in Guile's
+*interesting-primitive-names*, which its pass resolves; the rest (the parts
+of complex numbers, floor and the like, characters' codes) are the host's
+own procedure in the root module too, or MAKE-RECTANGULAR.")
 
 (defun existing-module (name public)
   "The module named NAME, or its public interface if PUBLIC, if it exists:
@@ -465,6 +474,7 @@ its read-only check)."
 					   ("tan" . "%guile-tan") ("atan" . "%guile-atan")
 					   ("positive?" . "%guile-positive?") ("negative?" . "%guile-negative?")
 					   ("null?" . "%guile-null?") ("not" . "%guile-not")
+					   ("make-rectangular" . "%guile-make-rectangular")
 					   ("symbol?" . "%guile-symbol?")
 					   ;; fixnums in line, else the root's (flonums, errors)
 					   ("quotient" . "%guile-quotient") ("remainder" . "%guile-remainder")
@@ -501,7 +511,7 @@ its read-only check)."
 apart as eqv? does if EQV."
   (and (eq (node-type node) :const)
        (let ((list (node-field node 1)))
-	 (and (consp list) (proper-list-p* list) (<= (length list) *constant-member-limit*)
+	 (and (consp list) (proper-list-p* list)
 	      (or (not eqv)
 		  (every (lambda (x) (or (symbolp x) (typep x 'fixnum) (characterp x)
 					 (eq x qs:false) (eq x qs:true)))
@@ -509,7 +519,11 @@ apart as eqv? does if EQV."
 
 (defun compile-constant-member (key list)
   ;; (memv k '(a b)), as Guile's peval makes it: a test of each element,
-  ;; whose value is the list's own tail
+  ;; whose value is the list's own tail; of a longer list (a case of
+  ;; letters), the host's memq, open-coded: no #nil is at its end
+  (when (> (length list) *constant-member-limit*)
+    (return-from compile-constant-member
+      (list (core "memq") (compile-tree-il key) (quoted list))))
   (let ((v (fresh-lexical)))
     (list (list (core "lambda") (list v)
 		(labels ((tests (tail)
@@ -601,9 +615,7 @@ apart as eqv? does if EQV."
 	    (cons (core "begin") (nreverse forms))))
     (:lambda (let ((*unassigned* '()))	; a lambda's body runs later
 	       (with-lambda-meta (node-field x 1) (name-lambda (node-field x 1) (compile-lambda (node-field x 2))))))
-    (:let (let ((vals (mapcar #'compile-tree-il (node-field x 3)))
-		(vars (mapcar #'bind-lexical (node-field x 2))))
-	    (cons (list (core "lambda") vars (compile-tree-il (node-field x 4))) vals)))
+    (:let (compile-let x nil))
     (:fix (compile-letrec (node-field x 2) (node-field x 3) (node-field x 4)))
     (:let-values
      (list (core "call-with-values")
@@ -710,13 +722,68 @@ them) assigns."
 	  ;; the LABELS case (all lambdas) as psyntax makes it, with #f
 	  (mapcar (constantly (quoted (if all-lambdas qs:false qs:unassigned))) vars))))
 
+(defvar *boolean-lexicals* '()
+  "The gensyms of the variables bound to what can't be #nil, where that's
+known (COMPILE-LET).")
+
 (defun compile-test (x)
   "Test X of a conditional.  Emacs Lisp's nil, #nil, is false to Guile's
 if, though it isn't #f: a test that might be #nil goes through
 %guile-true, which makes it #f.  The calls of predicates (name?) and
-comparisons can't return it."
-  (let ((core (compile-tree-il x)))
-    (if (boolean-node-p x) core (list (core "%guile-true") core))))
+comparisons can't return it.  Of a conditional or a let in the test (an
+and, an or) only what it ends in does, so that the optimizer sees through
+it."
+  (case (node-type x)
+    (:conditional
+     (list (core "if") (compile-test (node-field x 1)) (compile-test (node-field x 2))
+	   (compile-test (node-field x 3))))
+    (:let (compile-let x t))
+    (t (let ((core (compile-tree-il x)))
+	 (if (boolean-node-p x) core (list (core "%guile-true") core))))))
+
+(defun lexical-ref-p (x gensym)
+  (and (eq (node-type x) :lexical-ref) (eq (node-field x 2) gensym)))
+
+(defun mentions-lexical-p (x gensym)
+  "Whether GENSYM is anywhere in Tree-IL X."
+  (let ((seen (make-hash-table :test 'eq)))
+    (labels ((walk (x)
+	       (cond ((eq x gensym) t)
+		     ((consp x)
+		      (loop for rest on x
+			    thereis (and (not (gethash rest seen))
+					 (progn (setf (gethash rest seen) t)
+						(or (walk (car rest))
+						    (and (cdr rest) (atom (cdr rest)) (walk (cdr rest))))))))
+		     ((and (node-type x) (not (gethash x seen)))
+		      (setf (gethash x seen) t)
+		      (loop for i from 1 below (if (grecord-p x) (grecord-field-count x) (length (gstruct-slots x)))
+			    thereis (walk (node-field x i)))))))
+      (walk x))))
+
+(defun compile-let (x test)
+  "Tree-IL let X; as a test (COMPILE-TEST), if TEST.  An or's, (let ((v A))
+(if v v B)), says of V that it can't be #nil where A can't, or in a test
+where V, #f for #nil, isn't used in B."
+  (let* ((gensyms (node-field x 2)) (inits (node-field x 3)) (body (node-field x 4))
+	 (v (and gensyms (null (cdr gensyms)) (eq (node-type body) :conditional) (car gensyms)))
+	 (or-p (and v (lexical-ref-p (node-field body 1) v) (lexical-ref-p (node-field body 2) v)))
+	 (boolean (and or-p (or (boolean-node-p (car inits))
+				(and test (not (mentions-lexical-p (node-field body 3) v))))))
+	 (vals (mapcar (if (and boolean test) #'compile-test #'compile-tree-il) inits))
+	 (vars (mapcar #'bind-lexical gensyms))
+	 (compile (if test #'compile-test #'compile-tree-il)))
+    (cons (list (core "lambda") vars
+		(if boolean
+		    ;; (in B, V might have been assigned)
+		    (list (core "if")
+			  (let ((*boolean-lexicals* (cons v *boolean-lexicals*)))
+			    (compile-test (node-field body 1)))
+			  (let ((*boolean-lexicals* (cons v *boolean-lexicals*)))
+			    (funcall compile (node-field body 2)))
+			  (funcall compile (node-field body 3)))
+		    (funcall compile body)))
+	  vals)))
 
 (defun boolean-node-p (x)
   (flet ((predicate-name-p (name)
@@ -727,11 +794,18 @@ comparisons can't return it."
     (case (node-type x)
       (:const (not (eq (node-field x 1) *elisp-nil*)))
       ((:lambda :void) t)
+      (:lexical-ref (and (member (node-field x 2) *boolean-lexicals*) t))
       (:primcall (predicate-name-p (node-field x 1)))
       (:call (let ((f (node-field x 1)))
 	       (case (node-type f)
 		 (:primitive-ref (predicate-name-p (node-field f 1)))
-		 ((:toplevel-ref :module-ref) (predicate-name-p (node-field f 2))))))
+		 ((:toplevel-ref :module-ref)
+		  (or (predicate-name-p (node-field f 2))
+		      ;; a pair or #f
+		      (and (member (node-field f 2) '("memq" "memv")
+				   :test (lambda (name s) (and (symbolp name) (string= (qs:scheme-symbol-name name) s))))
+			   (resolved-primitive f (node-field x 2))
+			   t))))))
       (:conditional (and (boolean-node-p (node-field x 2)) (boolean-node-p (node-field x 3))))
       (t nil))))
 
@@ -1065,7 +1139,8 @@ passing safe procedures in MASK's positions calls frameless
 	((stringp (cdr site))
 	 (let ((w (resolve-site-for-guard (car site))))
 	   (when w (setf (gvariable-asked w) t))
-	   (and w (member (gvariable-value w) (fast-list-procedures (cdr site)) :test #'eq))))
+	   (and w (not (gvariable-restless-p w))
+		(member (gvariable-value w) (fast-list-procedures (cdr site)) :test #'eq))))
 	(t (destructuring-bind (s kind mask nargs) site
 	     (declare (ignore kind))
 	     (site-parametric-p s mask nargs)))))
@@ -1174,6 +1249,7 @@ for-each's (FAST-LIST-PROCEDURES) of a procedure that can't capture."
     (setq x (gvariable-value v)))
   (let ((epoch *procedure-epoch*))
     (cond
+      ((gvariable-restless-p v) nil)
       ((and (eq x (gvariable-safe-for v)) (gvariable-safe-alone v))
        (setf (gvariable-safe-epoch v) epoch)
        (gvariable-safe v))
@@ -1229,7 +1305,8 @@ always, for the call the check precedes."
   (let ((x (gvariable-value v))
 	(epoch *procedure-epoch*))
     (multiple-value-bind (f mask nargs)
-	(cond ((member v *safety-in-progress* :test #'eq) (values nil 0 -1)) ; a cycle, as there
+	(cond ((gvariable-restless-p v) (values nil -1 -1))
+	      ((member v *safety-in-progress* :test #'eq) (values nil 0 -1)) ; a cycle, as there
 	      ((gvariable-safe-p v) (values (gvariable-safe-f v) 0 (gvariable-safe-nargs v)))
 	      (t (let ((entry (and (functionp x) (gethash x *parametric-procedures*))))
 		   (if (and entry
@@ -1315,7 +1392,7 @@ is taken as downward (procedures that pass it to each other).")
 downward, as are the parameters it passes it to."
   (let* ((v (resolve-site-for-guard site))
 	 (x (and v (progn (setf (gvariable-asked v) t) (gvariable-value v)))))
-    (and (functionp x)
+    (and (functionp x) (not (gvariable-restless-p v))
 	 (let ((entry (gethash x qsx::*downward-functions*)))
 	   (and entry (nth i (car entry))
 		(cond ((and (eq (gvariable-downward-for v) x)
@@ -1444,7 +1521,7 @@ is (%guile-set! 'site value) or defines the same variable
   (qsx::register-inert-primitives
    '("%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-sub2"
      "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-positive?" "%guile-negative?"
-     "%guile-sin" "%guile-cos" "%guile-tan" "%guile-atan"
+     "%guile-sin" "%guile-cos" "%guile-tan" "%guile-atan" "%guile-make-rectangular"
      "%guile-null?" "%guile-not" "%guile-true" "%guile-symbol?"))
   ;; what they do is the standard ones', but for a wrong type's error
   (loop for (name standard) in '(("%guile-<" "<") ("%guile->" ">") ("%guile-<=" "<=") ("%guile->=" ">=")
@@ -1452,6 +1529,7 @@ is (%guile-set! 'site value) or defines the same variable
 				 ("%guile-remainder" "remainder") ("%guile-modulo" "modulo")
 				 ("%guile-/" "/") ("%guile-inexact" "exact->inexact") ("%guile-sqrt" "sqrt")
 				 ("%guile-sin" "sin") ("%guile-cos" "cos") ("%guile-tan" "tan") ("%guile-atan" "atan")
+				 ("%guile-make-rectangular" "make-rectangular")
 				 ("%guile-abs" "abs") ("%guile-positive?" "positive?") ("%guile-negative?" "negative?")
 				 ("%guile-bv-length" "bytevector-length") ("%guile-bv-u8-ref" "bytevector-u8-ref")
 				 ("%guile-bv-u8-set!" "bytevector-u8-set!"))
@@ -1540,6 +1618,7 @@ is (%guile-set! 'site value) or defines the same variable
   (qsx:defhost "%guile-cos" (x) (funcall (root-value "cos") x))
   (qsx:defhost "%guile-tan" (x) (funcall (root-value "tan") x))
   (qsx:defhost "%guile-atan" (x) (funcall (root-value "atan") x))
+  (qsx:defhost "%guile-make-rectangular" (x y) (funcall (root-value "make-rectangular") x y))
   (qsx:defhost "%guile-positive?" (x) (funcall (root-value "positive?") x))
   (qsx:defhost "%guile-negative?" (x) (funcall (root-value "negative?") x))
   (qsx:defhost "%guile-quotient" (n d) (funcall (root-value "quotient") n d))
@@ -1622,7 +1701,7 @@ is (%guile-set! 'site value) or defines the same variable
    '("%guile-append2" "%guile-nil:memq" "%guile-nil:memv" "%guile-nil:assq" "%guile-nil:assv"
      "%guile-nil:length" "%guile-nil:list?" "%guile-nil:reverse" "%guile-nil:last-pair"
      "%guile-nil:append"
-     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-sin" "%guile-cos" "%guile-tan" "%guile-atan" "%guile-positive?" "%guile-negative?" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
+     "%guile-ref" "%guile-struct-ref" "%guile-struct-set!" "%guile-struct-vtable" "%guile-make-struct/simple" "%guile-make-struct/no-tail" "%guile-safe-f" "%guile-parametric-p" "%guile-parametric-f" "%guile-note-parametric" "%guile-holds-p" "%guile-holds-map-p" "%guile-holds-for-each-p" "%guile-map1" "%guile-for-each1" "%guile-safe-ref-p" "%guile-downward-p" "%guile-note-guarded" "%guile-sub2" "%guile-<" "%guile->" "%guile-<=" "%guile->=" "%guile-=" "%guile-/" "%guile-inexact" "%guile-sqrt" "%guile-abs" "%guile-sin" "%guile-cos" "%guile-tan" "%guile-atan" "%guile-make-rectangular" "%guile-positive?" "%guile-negative?" "%guile-null?" "%guile-symbol?" "%guile-not" "%guile-true" "%guile-set!" "%guile-define!" "%guile-unsupported" "%guile-arity-error"
      "%guile-bv-length" "%guile-bv-u8-ref" "%guile-bv-u8-set!"
      "%guile-quotient" "%guile-remainder" "%guile-modulo"
      "%guile-with-meta" "%guile-inline"
@@ -1720,6 +1799,8 @@ and name are those of its code.  CELL says that they've been noted."
 		(logbitp i (gvariable-downward v)))
 	   (load-time-value qs:true t)
 	   :call)))
+    ("%guile-make-rectangular" (x y)
+     (if (and (typep x 'double-float) (typep y 'double-float)) (complex x y) :call))
     ("%guile-sub2" (x y)
      (cond ((and (typep x 'fixnum) (typep y 'fixnum)) (- x y))
 	   ((and (typep x 'double-float) (typep y 'double-float)) (- x y))
