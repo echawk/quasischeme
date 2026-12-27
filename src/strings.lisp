@@ -25,10 +25,12 @@
 	(fast-strings
 	  (let ((new (make-string n)) (at 0))
 	    (declare (type (mod #.array-dimension-limit) at))
-	    (dolist (s strings new)
+	    ;; (no result form: S is NIL in it, which ABCL checks too)
+	    (dolist (s strings)
 	      (declare (type wide-string s))
 	      (copy-chars new at s 0 (length s))
-	      (incf at (length s)))))
+	      (incf at (length s)))
+	    new))
 	(join-parts n (loop for s in strings collect s collect 0 collect (length (the string s)))))))
 
 (declaim (inline append-2-strings append-3-strings))

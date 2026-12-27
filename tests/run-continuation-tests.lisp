@@ -184,14 +184,43 @@
 				  (loop for i to 120 collect (format nil "v~D" i)))
 			  "(3 2 (2 2 1) 121)"))))
 
-(let ((pass 0))
-  (dolist (tc *tests*)
-    (let ((got (handler-case (r7rs:write-to-string (r7rs:eval (car tc)))
-		 (error (e) (format nil "ERROR: ~A" (remove #\Newline (princ-to-string e)))))))
-      (cond ((string= got (cdr tc))
-	     (incf pass)
-	     (when *verbose* (format t "ok   ~A~%" (car tc))))
-	    (t (format t "FAIL ~A~%  expected ~A~%  got      ~A~%" (car tc) (cdr tc) got)))))
+;;; Loops of tail calls: of procedures not known where they're called,
+;;; which a Lisp without proper tail calls would keep a frame for each of
+;;; (src/continuations.lisp), and recursion as deep through such calls.
+(setq *tests*
+      (append *tests*
+	      '(("(begin (define tail-v (vector #f #f)) (vector-set! tail-v 0 (lambda (n) (if (= n 0) 'even ((vector-ref tail-v 1) (- n 1))))) (vector-set! tail-v 1 (lambda (n) (if (= n 0) 'odd ((vector-ref tail-v 0) (- n 1))))) ((vector-ref tail-v 0) 100001))" . "odd")
+		("(begin (define (tail-even? n) (if (= n 0) #t (tail-odd? (- n 1)))) (define (tail-odd? n) (if (= n 0) #f (tail-even? (- n 1)))) (tail-even? 100000))" . "#t")
+		("(let () (define (e n) (if (= n 0) 'e (o (- n 1)))) (define (o n) (if (= n 0) 'o (e (- n 1)))) (list (e 100000) (o 100001) (map e '(1 2))))" . "(e e (o e))")
+		("(let () (define (len l k) (if (null? l) (k 0) (len (cdr l) (lambda (n) (k (+ n 1)))))) (len (vector->list (make-vector 100000 'x)) (lambda (n) n)))" . "100000")
+		("(let () (define (f n) (if (= n 0) 'done (call-with-values (lambda () (values n 1)) (lambda (a b) (f (- a b)))))) (f 100000))" . "done")
+		("(let () (define (f n . more) (if (= n 0) more (apply f (- n 1) more))) (f 100000 1 2))" . "(1 2)")
+		("(let* ((log '()) (note (lambda (x) (set! log (cons x log)))) (r (dynamic-wind (lambda () (note 'in)) (lambda () ((vector-ref tail-v 0) 100000)) (lambda () (note 'out))))) (list r (reverse log)))" . "(even (in out))")
+		("(let ((p (make-parameter 1))) (parameterize ((p 2)) (let ((r ((vector-ref tail-v 0) 100000))) (list r (p)))))" . "(even 2)")
+		("(guard (e (#t (list 'caught e))) (let ((f (vector #f))) (vector-set! f 0 (lambda (n) (if (= n 0) (raise 'boom) ((vector-ref f 0) (- n 1))))) ((vector-ref f 0) 100000)))" . "(caught boom)")
+		("(map (lambda (x) ((vector-ref tail-v 0) (+ 50000 x))) '(1 2 3))" . "(odd even odd)")
+		("(call-with-values (lambda () (let ((f (vector #f))) (vector-set! f 0 (lambda (n) (if (= n 0) (values 1 2 3) ((vector-ref f 0) (- n 1))))) ((vector-ref f 0) 50000))) list)" . "(1 2 3)")
+		("(let ((f (vector #f))) (vector-set! f 0 (lambda (n) (if (= n 0) 0 (+ 1 ((vector-ref f 0) (- n 1)))))) ((vector-ref f 0) 5000))" . "5000")
+		("(member 2 '(1 2 3) (lambda (a b) (eq? 'even ((vector-ref tail-v 0) (if (= a b) 2000 2001)))))" . "(2 3)"))))
+
+(let ((pass 0) (stretched '()))
+  (flet ((run (tests)
+	   (dolist (tc tests)
+	     (let ((got (handler-case (r7rs:write-to-string (r7rs:eval (car tc)))
+			  (error (e) (format nil "ERROR: ~A" (remove #\Newline (princ-to-string e)))))))
+	       (cond ((string= got (cdr tc))
+		      (incf pass)
+		      (when *verbose* (format t "ok   ~A~%" (car tc))))
+		     (t (format t "FAIL ~A~%  expected ~A~%  got      ~A~%" (car tc) (cdr tc) got)))))))
+    (run *tests*)
+    ;; the same, on any Lisp, with the stack emptied at every third call
+    ;; that a loop could go round by
+    (qsx::tail-calls-counted-p)
+    (let ((stretch qsx::*tail-call-stretch*))
+      (unwind-protect
+	   (progn (setq qsx::*tail-call-stretch* 3)
+		  (run (setq stretched *tests*)))
+	(setq qsx::*tail-call-stretch* stretch))))
   ;; A procedure's code for resuming its frames is compiled when one is
   ;; first resumed, and once (*LAZY-RESUMPTION*, src/continuations.lisp):
   ;; in a closure, one that calls a procedure around it, and one that binds
@@ -205,7 +234,8 @@
 	     (if (equal expected got)
 		 (incf pass)
 		 (format t "FAIL ~A~%  expected ~A~%  got      ~A~%" what expected got))))
-      (let ((original #'qsx::force-machine) (lazy qsx::*lazy-resumption*))
+      (let ((original #'qsx::force-machine) (lazy qsx::*lazy-resumption*)
+	    (qsx::*tail-call-stretch* nil)) ; emptying the stack resumes frames too
 	(setf (symbol-function 'qsx::force-machine)
 	      (lambda (m) (incf count) (funcall original m)))
 	(unwind-protect
@@ -267,4 +297,4 @@
 	       (r7rs:eval "(import (late lib))")
 	       (check "a library's" "((9 4 1) (1 4))" (run "(list (late-f 3) (map late-g '(1 2)))")))
 	  (setq qsx::*lazy-procedures* lazy))))
-    (format t "~&Continuations: ~D of ~D tests passed.~%" pass (+ checks (length *tests*)))))
+    (format t "~&Continuations: ~D of ~D tests passed.~%" pass (+ checks (length *tests*) (length stretched)))))

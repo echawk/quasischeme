@@ -92,7 +92,7 @@
 (defprim "hashtable?" (x) (bool (hashtable-p x)))
 
 (defun custom-hash (h key)
-  (let ((v (funcall (hashtable-hash h) key)))
+  (let ((v (qs::with-stack-kept (funcall (hashtable-hash h) key))))
     (unless (and (integerp v) (>= v 0))
       (qs:scheme-error "hashtable: hash function returned ~S" v))
     v))
@@ -101,7 +101,7 @@
   (let ((equiv (hashtable-equiv h)))
     (find-if (lambda (cell)
 	       (multiple-value-bind (k alive) (cell-key cell)
-		 (and alive (truthy (funcall equiv k key)))))
+		 (and alive (truthy (qs::with-stack-kept (funcall equiv k key))))))
 	     (gethash (custom-hash h key) (hashtable-table h)))))
 
 (declaim (inline table-key))
@@ -132,7 +132,7 @@
 	(setf (gethash code (hashtable-table h))
 	      (remove-if (lambda (cell)
 			   (multiple-value-bind (k alive) (cell-key cell)
-			     (or (not alive) (truthy (funcall equiv k key)))))
+			     (or (not alive) (truthy (qs::with-stack-kept (funcall equiv k key))))))
 			 (gethash code (hashtable-table h)))))
       (remhash (table-key h key) (hashtable-table h))))
 

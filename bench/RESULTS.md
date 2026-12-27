@@ -303,7 +303,7 @@ bglstone: 15 programs, geometric mean 1.28x, median 1.26x, 6 at most 1x, 2 over 
 [Hawk](https://github.com/djwatson/hawk) (commit 3e98803, November 2026) is
 a tracing JIT: it interprets a program, and compiles the loops and
 recursions it finds hot for the types it sees in them. Its times include
-that compiling. The same x86-64 machine as above, 2026-12-26, two programs
+that compiling. The same x86-64 machine as above, 2026-12-27, two programs
 at a time, each program on the three in turn, the better of two runs
 (r7rs-benchmarks) or the fastest within half a second (the others). It was
 built with clang 18, without `preserve_none`, which its interpreter would
@@ -311,13 +311,15 @@ use from clang 19 on.
 
 | r7rs-benchmarks, 57 programs | Hawk vs Chez Scheme | Quasischeme vs Chez Scheme | Quasischeme vs Hawk | faster than Hawk | faster than Chez |
 |---|---:|---:|---:|---:|---:|
+| 2026-12-27 | 0.60× | 0.68× | 1.12× | 15 | 35 |
 | 2026-12-26 | 0.59× | 0.67× | 1.13× | 17 | 36 |
 | 2026-12-24, evening | 0.59× | 0.75× | 1.27× | 13 | |
 | 2026-12-24, morning | 0.57× | 0.90× | 1.58× | | |
 
 Since the 24th: QSM-0.43 (vectors of flonums), 0.49 (slow calls found by
 profiling), 0.52 (memory kept between collections) and 0.53 (strings of a
-byte a character).
+byte a character). Since the 26th: 0.55, which looks a symbol's name up in
+place (`browse`, 1.85× Hawk's time from 2.38); the rest is as it was.
 
 The other two suites were last timed on 2026-12-24:
 
@@ -339,80 +341,102 @@ rounds on all three:
 
 | benchmark | Hawk | Chez Scheme | Quasischeme | vs Hawk | vs Chez Scheme |
 |---|---:|---:|---:|---:|---:|
-| browse | 0.93 | 1.31 | 2.22 | 2.38× | 1.69× |
 | triangl | 0.71 | 2.10 | 1.52 | 2.15× | 0.73× |
-| cat | 0.95 | 1.83 | 1.89 | 2.00× | 1.04× |
-| ack | 1.72 | 2.28 | 3.43 | 2.00× | 1.50× |
-| read1 | 0.68 | 0.72 | 1.36 | 1.98× | 1.88× |
-| sum1 | 0.27 | 1.00 | 0.51 | 1.86× | 0.51× |
-| puzzle | 0.87 | 2.19 | 1.54 | 1.78× | 0.70× |
-| paraffins | 1.69 | 5.77 | 2.85 | 1.69× | 0.49× |
-| ray | 0.59 | 2.11 | 0.96 | 1.64× | 0.45× |
-| scheme | 2.08 | 2.25 | 3.41 | 1.64× | 1.51× |
-| nboyer | 1.30 | 2.20 | 1.99 | 1.53× | 0.91× |
-| equal | 0.48 | 0.67 | 0.72 | 1.49× | 1.08× |
-| mperm | 3.85 | 10.65 | 5.69 | 1.48× | 0.53× |
-| earley | 1.61 | 4.03 | 2.38 | 1.48× | 0.59× |
-| wc | 1.08 | 1.43 | 1.57 | 1.46× | 1.09× |
-| conform | 1.60 | 2.13 | 2.26 | 1.41× | 1.06× |
-| takl | 2.07 | 4.46 | 2.88 | 1.39× | 0.65× |
-| simplex | 1.09 | 2.47 | 1.50 | 1.38× | 0.61× |
-| nqueens | 4.59 | 5.64 | 6.22 | 1.35× | 1.10× |
-| cpstak | 4.70 | 3.80 | 6.35 | 1.35× | 1.67× |
-| fft | 0.16 | 2.56 | 0.21 | 1.34× | 0.08× |
-| maze | 0.55 | 0.82 | 0.73 | 1.33× | 0.89× |
-| deriv | 1.41 | 1.02 | 1.86 | 1.32× | 1.82× |
-| pnpoly | 1.33 | 4.29 | 1.75 | 1.31× | 0.41× |
-| string | 0.26 | 3.26 | 0.33 | 1.30× | 0.10× |
-| sboyer | 0.72 | 0.93 | 0.93 | 1.30× | 0.99× |
-| compiler | 2.27 | 2.30 | 2.93 | 1.29× | 1.27× |
-| quicksort | 2.88 | 4.05 | 3.69 | 1.28× | 0.91× |
-| lattice | 2.41 | 2.87 | 2.92 | 1.21× | 1.02× |
-| array1 | 2.31 | 6.41 | 2.76 | 1.19× | 0.43× |
-| dynamic | 2.26 | 2.59 | 2.69 | 1.19× | 1.04× |
-| diviter | 1.73 | 1.87 | 2.00 | 1.16× | 1.07× |
-| tak | 1.79 | 1.49 | 1.94 | 1.09× | 1.30× |
-| peval | 1.91 | 2.01 | 2.07 | 1.08× | 1.03× |
-| pi | 0.19 | 0.47 | 0.20 | 1.08× | 0.43× |
-| destruc | 1.75 | 2.23 | 1.88 | 1.07× | 0.84× |
-| tail | 0.66 | 2.39 | 0.70 | 1.06× | 0.29× |
-| graphs | 2.26 | 2.35 | 2.39 | 1.06× | 1.02× |
-| nucleic | 1.03 | 2.10 | 1.09 | 1.06× | 0.52× |
-| mbrot | 0.79 | 5.45 | 0.82 | 1.04× | 0.15× |
-| sum | 1.22 | 2.50 | 1.21 | 1.00× | 0.48× |
-| matrix | 1.37 | 1.30 | 1.36 | 0.99× | 1.05× |
-| mazefun | 1.81 | 2.13 | 1.80 | 0.99× | 0.84× |
-| sumfp | 0.79 | 3.66 | 0.78 | 0.99× | 0.21× |
-| gcbench | 0.97 | 1.10 | 0.95 | 0.98× | 0.86× |
-| bv2string | 0.52 | 0.99 | 0.50 | 0.96× | 0.50× |
-| parsing | 1.82 | 2.70 | 1.69 | 0.93× | 0.63× |
-| fib | 3.68 | 3.19 | 3.37 | 0.92× | 1.06× |
-| divrec | 2.49 | 2.39 | 2.26 | 0.91× | 0.95× |
-| ntakl | 2.08 | 4.45 | 1.84 | 0.89× | 0.41× |
-| primes | 0.81 | 0.90 | 0.71 | 0.88× | 0.79× |
-| chudnovsky | 0.13 | 0.21 | 0.10 | 0.82× | 0.49× |
-| slatex | 4.37 | 2.29 | 2.57 | 0.59× | 1.12× |
-| fibfp | 1.18 | 2.45 | 0.62 | 0.53× | 0.26× |
-| mbrotZ | 4.46 | 4.34 | 1.83 | 0.41× | 0.42× |
-| fibc | 0.62 | 0.49 | 0.15 | 0.25× | 0.31× |
-| ctak | 1.09 | 0.62 | 0.12 | 0.11× | 0.19× |
+| read1 | 0.68 | 0.72 | 1.38 | 2.03× | 1.92× |
+| ack | 1.76 | 2.31 | 3.43 | 1.95× | 1.49× |
+| sum1 | 0.27 | 1.01 | 0.52 | 1.92× | 0.52× |
+| cat | 0.94 | 1.83 | 1.80 | 1.92× | 0.98× |
+| browse | 0.92 | 1.19 | 1.69 | 1.85× | 1.42× |
+| puzzle | 0.87 | 2.19 | 1.53 | 1.75× | 0.70× |
+| ray | 0.56 | 1.99 | 0.93 | 1.64× | 0.47× |
+| scheme | 2.08 | 2.20 | 3.37 | 1.62× | 1.53× |
+| nboyer | 1.31 | 2.11 | 2.04 | 1.56× | 0.97× |
+| equal | 0.47 | 0.63 | 0.71 | 1.51× | 1.12× |
+| string | 0.21 | 3.06 | 0.31 | 1.48× | 0.10× |
+| paraffins | 1.81 | 5.73 | 2.67 | 1.48× | 0.47× |
+| cpstak | 4.06 | 3.25 | 5.99 | 1.48× | 1.85× |
+| deriv | 1.24 | 0.95 | 1.77 | 1.43× | 1.86× |
+| wc | 1.08 | 1.45 | 1.52 | 1.41× | 1.05× |
+| takl | 2.08 | 4.46 | 2.88 | 1.38× | 0.65× |
+| mperm | 3.84 | 10.19 | 5.30 | 1.38× | 0.52× |
+| simplex | 1.06 | 2.37 | 1.46 | 1.37× | 0.62× |
+| conform | 1.61 | 2.08 | 2.20 | 1.36× | 1.05× |
+| nqueens | 4.57 | 5.57 | 6.16 | 1.35× | 1.11× |
+| pnpoly | 1.30 | 4.25 | 1.75 | 1.34× | 0.41× |
+| maze | 0.55 | 0.81 | 0.74 | 1.34× | 0.91× |
+| fft | 0.16 | 2.04 | 0.21 | 1.29× | 0.10× |
+| compiler | 2.25 | 2.22 | 2.88 | 1.28× | 1.30× |
+| quicksort | 2.87 | 4.05 | 3.65 | 1.27× | 0.90× |
+| earley | 1.77 | 3.88 | 2.18 | 1.23× | 0.56× |
+| lattice | 2.41 | 2.85 | 2.92 | 1.21× | 1.02× |
+| sboyer | 0.73 | 0.94 | 0.88 | 1.21× | 0.94× |
+| dynamic | 2.20 | 2.30 | 2.56 | 1.16× | 1.11× |
+| diviter | 1.71 | 1.80 | 1.96 | 1.15× | 1.09× |
+| graphs | 2.00 | 2.03 | 2.20 | 1.10× | 1.08× |
+| gcbench | 0.85 | 0.86 | 0.93 | 1.10× | 1.08× |
+| array1 | 2.20 | 8.05 | 2.39 | 1.09× | 0.30× |
+| peval | 1.89 | 1.92 | 2.05 | 1.08× | 1.07× |
+| tak | 1.80 | 1.50 | 1.94 | 1.08× | 1.29× |
+| nucleic | 0.96 | 1.89 | 1.03 | 1.07× | 0.55× |
+| destruc | 1.75 | 2.20 | 1.83 | 1.05× | 0.83× |
+| pi | 0.19 | 0.47 | 0.19 | 1.03× | 0.41× |
+| mbrot | 0.80 | 5.02 | 0.82 | 1.02× | 0.16× |
+| matrix | 1.30 | 1.20 | 1.32 | 1.02× | 1.11× |
+| tail | 0.66 | 2.35 | 0.66 | 1.00× | 0.28× |
+| sum | 1.22 | 2.52 | 1.21 | 0.99× | 0.48× |
+| sumfp | 0.79 | 3.43 | 0.78 | 0.99× | 0.23× |
+| mazefun | 1.79 | 2.12 | 1.74 | 0.98× | 0.82× |
+| bv2string | 0.52 | 1.01 | 0.49 | 0.94× | 0.48× |
+| fib | 3.65 | 3.18 | 3.38 | 0.92× | 1.06× |
+| parsing | 1.81 | 2.69 | 1.66 | 0.92× | 0.62× |
+| divrec | 2.44 | 2.10 | 2.18 | 0.89× | 1.04× |
+| ntakl | 2.07 | 4.45 | 1.85 | 0.89× | 0.41× |
+| primes | 0.78 | 0.83 | 0.68 | 0.86× | 0.81× |
+| chudnovsky | 0.13 | 0.21 | 0.10 | 0.79× | 0.48× |
+| slatex | 4.07 | 2.18 | 2.56 | 0.63× | 1.18× |
+| fibfp | 1.09 | 2.33 | 0.61 | 0.56× | 0.26× |
+| mbrotZ | 4.02 | 4.13 | 1.83 | 0.46× | 0.44× |
+| fibc | 0.59 | 0.45 | 0.15 | 0.26× | 0.34× |
+| ctak | 0.97 | 0.60 | 0.12 | 0.12× | 0.20× |
 
 ### The other modes
 
-| | programs | 12-24, morning | 12-24, evening | 2026-12-26 | faster than its own system |
-|---|---:|---:|---:|---:|---:|
-| `--racket` vs Racket CS 9.3 (bench/workloads.py) | 110 | 0.96× | 0.90× | 0.83× | 64 |
-| `--guile` vs Guile 3.0.9 (r7rs-benchmarks, `guild compile -O3`) | 56 | 0.60× | 0.53× | 0.38× | 48 |
+| | programs | 12-24, morning | 12-24, evening | 2026-12-26 | 2026-12-27 | faster than its own system |
+|---|---:|---:|---:|---:|---:|---:|
+| `--racket` vs Racket CS 9.3 (bench/workloads.py) | 110 | 0.96× | 0.90× | 0.83× | 0.81× | 67 |
+| `--guile` vs Guile 3.0.9 (r7rs-benchmarks, `guild compile -O3`) | 56 | 0.60× | 0.53× | 0.38× | 0.29× | 52 |
 
 On the 26th each system's time is the better of two runs, hours apart (Guile
 mode's of two in a row, and Guile's of one that day and one on the 24th).
 That matters for the systems that are compared with: from the morning to
 the evening Racket took 9% longer on average, and up to 76% longer on
 programs that allocate a lot (`gcbench`, `graphs`), with nothing else
-running. The two pairs of runs alone give 0.86 and 0.79.
+running. The two pairs of runs alone give 0.86 and 0.79. On the 27th: the
+better of two runs, one after the other, of Racket too; Guile's own times are
+the earlier ones. One of the 110 takes longer than on the 26th, `transducers` by
+45%: Racket mode no longer names a lambda twice, and by the second name cp0 had
+come to inline one more procedure there.
 
-Furthest behind: in Racket mode `scheme-c2` 2.3×, `dderiv` 2.2×, `scheme-i`
-2.1×, `nfa` 2.0×; in Guile mode `string` 2.5×, `compiler` 2.4×, `pi` 2.3×.
+Guile mode, since the 26th (QSM-0.55), seconds:
+
+| benchmark | before | after | Guile |
+|---|---:|---:|---:|
+| read1 | 11.1 | 1.0 | 10.6 |
+| sum1 | 9.8 | 0.8 | 8.4 |
+| dynamic | 11.2 | 4.7 | 9.3 |
+| cat | 9.3 | 4.1 | 43.6 |
+| mbrotZ | 6.7 | 1.7 | 24.7 |
+| slatex | 11.3 | 7.4 | 12.2 |
+| compiler | 8.6 | 6.0 | 3.5 |
+| wc | 4.8 | 2.7 | 18.0 |
+| fibfp | 2.4 | 0.7 | 13.0 |
+| parsing | 4.0 | 2.3 | 5.5 |
+| puzzle | 3.2 | 2.0 | 7.6 |
+| mbrot | 1.9 | 0.7 | 1.9 |
+| maze | 1.6 | 1.0 | 2.4 |
+
+Furthest behind: in Racket mode `scheme-c2` 2.4×, `scheme-i` and `dderiv`
+2.2×, `nfa` 2.0×; in Guile mode `string` and `pi` 2.2×, `compiler` 1.7×.
 `equal` crashes in Guile.
 
 ## History
