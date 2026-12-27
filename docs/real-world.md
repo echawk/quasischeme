@@ -24,59 +24,60 @@ fetches the packages of Racket's main distribution.
 
 ## Results
 
-2026-12-26, one x86-64 machine (4 cores), Chez Scheme 10.4.1, Guile 3.0.11,
+2026-12-27, one x86-64 machine (4 cores), Chez Scheme 10.4.1, Guile 3.0.11,
 Racket CS 9.3, SBCL 2.6.10. A program's own system and quasischeme run in
 turn; the first run has an empty cache of its own, the others are the best
 of three, or of two for the longest. "Run" is the program's work apart from start-up and loading.
 Below 1 is faster here than on its own system.
-The builds are from before compact strings (QSM-0.53), but for DSSL2's.
+The Racket programs' build, but for DSSL2's, is from before compact strings
+(QSM-0.53).
 
 | program | own system | works | run, ms (own / here) | ratio | load, ms (own / here) | first run, s (own / here) |
 |---|---|---|---:|---:|---:|---:|
-| minlog | chez | yes | 199 / 649 | 3.27 | 2,135 / 8,160 | 3.3 / 11.4 |
-| nanopass | chez | yes | 63 / 845 | 13.48 |  /  | 3.5 / 43.6 |
-| schism | chez | yes | 384 / 493 | 1.28 |  /  | 0.9 / 1.6 |
-| chez-chess | chez | yes | 2,275 / 4,676 | 2.06 | 57 / 64 | 2.4 / 4.8 |
-| little-prover | chez | yes | 458 / 1,705 | 3.72 | 56 / 40 | 0.6 / 2.5 |
-| leantap | chez | yes | 90 / 103 | 1.14 |  /  | 0.1 / 1.1 |
-| minikanren | chez | yes | 2,702 / 3,688 | 1.37 | 40 / 48 | 2.9 / 7.8 |
-| minikanren-guile | guile | yes | 7,431 / 8,992 | 1.21 | 0 / 0 | 20.0 / 34.8 |
-| guile-json | guile | yes | 3,365 / 304 | 0.09 | 0 / 0 | 5.8 / 12.7 |
-| nyacc | guile | yes | 780 / 462 | 0.59 | 8 / 39 | 13.1 / 11.4 |
+| minlog | chez | yes | 175 / 231 | 1.32 | 2,027 / 1,715 | 3.5 / 15.5 |
+| nanopass | chez | yes | 60 / 790 | 13.22 |  /  | 4.0 / 43.7 |
+| schism | chez | yes | 357 / 462 | 1.29 |  /  | 1.5 / 1.6 |
+| chez-chess | chez | yes | 1,990 / 3,582 | 1.80 | 58 / 61 | 2.4 / 4.1 |
+| little-prover | chez | yes | 394 / 1,634 | 4.15 | 51 / 32 | 0.5 / 2.6 |
+| leantap | chez | yes | 101 / 92 | 0.91 |  /  | 0.2 / 1.1 |
+| minikanren | chez | yes | 2,831 / 3,337 | 1.18 | 39 / 41 | 3.2 / 7.4 |
+| minikanren-guile | guile | yes | 6,726 / 8,088 | 1.20 | 0 / 0 | 17.2 / 29.1 |
+| guile-json | guile | yes | 3,280 / 231 | 0.07 | 0 / 0 | 7.0 / 9.8 |
+| nyacc | guile | yes | 842 / 430 | 0.51 | 9 / 36 | 12.5 / 9.9 |
 | racket-nes | racket | yes | 484 / 2,394 | 4.95 | 111 / 365 | 9.8 / 21.3 |
 | racket-chess | racket | yes | 2,918 / 8,600 | 2.95 | 505 / 1,624 | 12.6 / 48.7 |
 | pie | racket | yes | 163 / 440 | 2.70 | 566 / 1,711 | 41.1 / 191.6 |
 | racket-cas | racket | yes | 148 / 394 | 2.67 | 686 / 1,858 | 9.3 / 178.4 |
 | datalog | racket | yes | 172 / 477 | 2.78 | 341 / 1,262 | 5.8 / 57.6 |
 | tex2page | racket | yes | 1,503 / 3,120 | 2.08 | 235 / 787 | 3.7 / 17.9 |
-| ribbit | guile | yes | 99 / 204 | 2.07 |  /  | 4.1 / 6.9 |
+| ribbit | guile | yes | 91 / 187 | 2.05 |  /  | 4.0 / 6.4 |
 | synth | racket | yes | 6,768 / 7,882 | 1.16 | 1,617 / 4,873 | 268.6 / 1,198.9 |
 | racklog | racket | yes | 3,206 / 5,321 | 1.66 | 287 / 848 | 5.7 / 22.0 |
-| sicp | chez | 1,107 of 1,108 tests | 1,224 / 447 | 0.36 |  /  | 1.3 / 24.6 |
-| sicp-guile | guile | 1,107 of 1,108 tests | 334 / 450 | 1.35 |  /  | 2.8 / 22.9 |
+| sicp | chez | 1,107 of 1,108 tests | 1,252 / 405 | 0.32 |  /  | 1.3 / 23.7 |
+| sicp-guile | guile | 1,107 of 1,108 tests | 315 / 408 | 1.30 |  /  | 2.2 / 18.8 |
 | rosette | racket | yes | 685 / 1,353 | 1.98 | 400 / 1,422 | 7.4 / 90.0 |
 | redex | racket | yes | 6,328 / 9,706 | 1.53 | 1,090 / 3,395 | 57.7 / 332.7 |
-| haunt | guile | yes | 797 / 754 | 0.95 | 75 / 101 | 4.4 / 12.5 |
-| schemacs | guile | yes | 43,770 / 24,728 | 0.56 |  /  | 178.5 / 215.4 |
-| barliman | chez | yes | 20,982 / 29,902 | 1.43 | 256 / 202 | 22.3 / 32.5 |
-| dataframe | chez | yes | 1,051 / 2,127 | 2.02 |  /  | 1.4 / 3.5 |
-| scmutils | chez | yes | 3,937 / 24,775 | 6.29 | 6,663 / 226 | 10.9 / 55.7 |
-| harlan | chez | yes | 1,714 / 8,222 | 4.80 |  /  | 10.6 / 159.4 |
-| guile-smc | guile | yes, in another order | 568 / 747 | 1.32 |  /  | 11.5 / 37.6 |
-| guile-png | guile | yes | 3,532 / 4,615 | 1.31 | 41 / 275 | 16.6 / 46.7 |
+| haunt | guile | yes | 762 / 743 | 0.98 | 71 / 82 | 4.3 / 11.9 |
+| schemacs | guile | yes | 41,140 / 23,106 | 0.56 |  /  | 172.7 / 231.5 |
+| barliman | chez | yes | 23,377 / 26,674 | 1.14 | 249 / 179 | 25.6 / 30.3 |
+| dataframe | chez | yes | 853 / 2,073 | 2.43 |  /  | 1.5 / 3.5 |
+| scmutils | chez | yes | 3,862 / 21,472 | 5.56 | 7,242 / 222 | 11.5 / 52.5 |
+| harlan | chez | yes | 1,643 / 8,190 | 4.98 |  /  | 11.3 / 163.8 |
+| guile-smc | guile | yes, in another order | 557 / 725 | 1.30 |  /  | 11.2 / 32.5 |
+| guile-png | guile | yes | 3,037 / 3,729 | 1.23 | 40 / 235 | 15.4 / 37.9 |
 | markdown | racket | yes | 1,154 / 3,972 | 3.44 | 342 / 1,118 | 4.4 / 37.2 |
 | fmt | racket | yes | 1,906 / 12,704 | 6.66 | 292 / 1,091 | 5.5 / 46.3 |
-| scheme-to-c | chez | output differs | 1,854 / 1,913 | 1.03 |  /  | 6.3 / 33.3 |
-| mescc | guile | yes | 1,488 / 1,209 | 0.81 | 12 / 91 | 26.1 / 25.1 |
+| scheme-to-c | chez | output differs | 1,868 / 1,914 | 1.02 |  /  | 6.6 / 30.8 |
+| mescc | guile | yes | 1,386 / 1,102 | 0.79 | 14 / 81 | 23.9 / 24.6 |
 | schelog | racket | yes | 1,950 / 3,990 | 2.05 | 377 / 323 | 2.8 / 11.8 |
 | eopl3 | racket | yes | 43,337 / 42,824 | 0.99 |  /  | 49.2 / 294.9 |
 | scribble | racket | yes | 1,350 / 4,768 | 3.53 | 2,536 / 5,850 | 51.1 / 562.4 |
 | dssl2 | racket | yes | 385 / 1,040 | 2.70 | 493 / 36,991 | 68.5 / 495.0 |
-| guile-flac | guile | yes | 792 / 1,169 | 1.48 | 16 / 70 | 6.9 / 12.3 |
-| guilescript | guile | yes | 614 / 2,923 | 4.76 | 1 / 1 | 2.2 / 35.9 |
-| swank | guile | yes | 474 / 1,970 | 4.16 | 25 / 95 | 3.6 / 31.1 |
-| jscreme | guile | yes | 360 / 941 | 2.62 | 30 / 62 | 0.8 / 1.7 |
-| artanis | guile | yes | 10,125 / 12,854 | 1.27 | 82 / 1,849 | 42.8 / 76.7 |
+| guile-flac | guile | yes | 699 / 1,024 | 1.46 | 15 / 56 | 7.1 / 11.6 |
+| guilescript | guile | yes | 644 / 2,883 | 4.48 | 1 / 1 | 2.3 / 33.0 |
+| swank | guile | yes | 474 / 1,901 | 4.01 | 28 / 83 | 3.8 / 27.8 |
+| jscreme | guile | yes | 390 / 942 | 2.42 | 31 / 63 | 1.0 / 1.8 |
+| artanis | guile | yes | 13,182 / 15,593 | 1.18 | 92 / 2,036 | 45.2 / 83.1 |
 | typed-racket | racket | yes | 36,568 / 17,889 | 0.49 | 472 / 540 | 33.7 / 169.7 |
 | rhombus | racket | yes, but for how it prints a map | 7,445 / 13,896 | 1.87 | 758 / 1,208 | 149.6 / 892.3 |
 
@@ -87,10 +88,10 @@ compiled and kept (geometric means of the ratios):
 
 | own system | programs | run | faster here | whole process | first run |
 |---|---:|---:|---:|---:|---:|
-| Chez | 13 | 2.16 | 1 | 1.20 | 4.5 |
-| Guile | 15 | 1.19 | 5 | 1.25 | 2.6 |
+| Chez | 13 | 1.91 | 2 | 0.99 | 4.1 |
+| Guile | 15 | 1.13 | 5 | 1.19 | 2.4 |
 | Racket | 18 | 2.20 | 2 | 2.43 | 6.2 |
-| all | 46 | 1.79 | 8 | 1.60 | 4.3 |
+| all | 46 | 1.70 | 9 | 1.50 | 4.0 |
 
 What stands out:
 
@@ -105,6 +106,9 @@ What stands out:
 - **The first run** is dear everywhere (last column), most of all where a
   program brings many modules of Racket's libraries: 5 to 20 minutes for
   Synth, Scribble and Rhombus. Later runs find that code kept.
+- **The whole process**, loading included, takes as long as in Chez for Chez's
+  programs: they are loaded as source there each time, and from their kept
+  code here (Minlog, scmutils, SICP).
 
 ## Where the time goes, and what would help
 
@@ -121,7 +125,7 @@ changes have come of that so far:
   source every time, went from 56 s to 12.
 - The compiled code of a Chez program's files, its top-level forms and its
   `eval`s is kept and found again (QSM-6.9 and before), as Guile mode's
-  is. From the second run on, Minlog takes 8.8 s (Chez: 2.4), and
+  is. From the second run on, Minlog takes 2.0 s (Chez: 2.3), and
   Nanopass's tests 13 times Chez's time, from 22.
 - The image itself holds nothing left to compile: each script waited 1.4 s
   for that.
@@ -129,8 +133,8 @@ changes have come of that so far:
 What would help most now:
 
 1. **The first run.** Whatever is kept has to be compiled once, in full:
-   44 s for Nanopass's tests, 159 for Harlan, against
-   3.5 and 11 in Chez. A small module's time goes to
+   44 s for Nanopass's tests, 164 for Harlan, against
+   4.0 and 11 in Chez. A small module's time goes to
    SBCL's `compile-file`; less code for the same program would help most.
 2. **Ship Racket's libraries compiled.** Racket installs with its
    collections compiled. `sh utils/racket/compile.sh --typed` compiles them
@@ -150,7 +154,7 @@ What would help most now:
 5. **`equal?`, records and closures** in Chez's programs: the Little
    Prover's checker spends a quarter of its time in `equal?` on small
    lists; Barliman's search, 20 s of closures and association lists,
-   1.4 times Chez's time.
+   1.1 times Chez's time.
 6. **Guile's loops**: `while`, `do-ec` and parameters make a prompt, a
    closure or a call for each turn (Guile-FLAC takes 1.5 times Guile's
    time).
@@ -354,6 +358,10 @@ Each has a check in contrib/cli/test.sh.
   arguments (DSSL2).
 - **The value of an assignment** to a variable that a continuation may see was
   the variable's box, `(3)`, in Racket mode.
+- **A Chez file's procedures were compiled again on every run**, from
+  December 25: those compiled when first called were given no key to keep
+  their code by. Minlog takes 2.0 s, from 9.2 (Chez: 2.3), and scmutils and
+  Barliman a little less than before.
 
 And what isn't:
 

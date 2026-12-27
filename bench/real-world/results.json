@@ -5,28 +5,28 @@
   "record": {
    "guile": {
     "best": {
-     "load": 82.0,
+     "load": 91.8,
      "memory_mb": 312,
-     "total": 10124.7
+     "total": 13181.6
     },
     "first": {
-     "load": 0.0,
-     "memory_mb": 365,
+     "load": 0.1,
+     "memory_mb": 364,
      "status": "ok",
-     "total": 42798.0
+     "total": 45249.8
     }
    },
    "qs": {
     "best": {
-     "load": 1849.3,
-     "memory_mb": 494,
-     "total": 12854.5
+     "load": 2035.5,
+     "memory_mb": 509,
+     "total": 15593.3
     },
     "first": {
      "load": 18.3,
-     "memory_mb": 759,
+     "memory_mb": 739,
      "status": "ok",
-     "total": 76683.9
+     "total": 83131.1
     },
     "same_output": true
    }
@@ -38,32 +38,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 255.9,
-     "memory_mb": 151,
-     "run": 20982.0,
-     "total": 21302.7
+     "load": 248.8,
+     "memory_mb": 150,
+     "run": 23377.2,
+     "total": 23700.6
     },
     "first": {
-     "load": 501.6,
-     "memory_mb": 151,
-     "run": 21723.4,
+     "load": 434.3,
+     "memory_mb": 150,
+     "run": 24734.5,
      "status": "ok",
-     "total": 22288.7
+     "total": 25554.8
     }
    },
    "qs": {
     "best": {
-     "load": 202.3,
-     "memory_mb": 310,
-     "run": 29902.1,
-     "total": 30131.7
+     "load": 179.0,
+     "memory_mb": 322,
+     "run": 26674.3,
+     "total": 26885.4
     },
     "first": {
-     "load": 316.9,
-     "memory_mb": 337,
-     "run": 32121.2,
+     "load": 408.1,
+     "memory_mb": 310,
+     "run": 29686.9,
      "status": "ok",
-     "total": 32468.6
+     "total": 30341.4
     },
     "same_output": true
    }
@@ -75,32 +75,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 57.0,
-     "memory_mb": 48,
-     "run": 2274.8,
-     "total": 2387.4
+     "load": 58.0,
+     "memory_mb": 47,
+     "run": 1989.5,
+     "total": 2117.2
     },
     "first": {
-     "load": 58.7,
-     "memory_mb": 48,
-     "run": 2297.5,
+     "load": 139.3,
+     "memory_mb": 47,
+     "run": 2035.1,
      "status": "ok",
-     "total": 2412.6
+     "total": 2392.0
     }
    },
    "qs": {
     "best": {
-     "load": 63.7,
-     "memory_mb": 167,
-     "run": 4676.5,
-     "total": 4769.7
+     "load": 60.9,
+     "memory_mb": 161,
+     "run": 3581.5,
+     "total": 3669.4
     },
     "first": {
-     "load": 106.2,
-     "memory_mb": 166,
-     "run": 4647.1,
+     "load": 104.0,
+     "memory_mb": 170,
+     "run": 3944.1,
      "status": "ok",
-     "total": 4779.0
+     "total": 4079.8
     },
     "same_output": true
    }
@@ -113,27 +113,27 @@
    "chez": {
     "best": {
      "memory_mb": 60,
-     "run": 1051.0,
-     "total": 1192.5
+     "run": 853.0,
+     "total": 997.7
     },
     "first": {
      "memory_mb": 60,
-     "run": 1045.0,
+     "run": 905.0,
      "status": "ok",
-     "total": 1449.6
+     "total": 1506.9
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 193,
-     "run": 2127.0,
-     "total": 2200.7
+     "memory_mb": 195,
+     "run": 2073.0,
+     "total": 2145.2
     },
     "first": {
-     "memory_mb": 226,
-     "run": 2143.0,
+     "memory_mb": 236,
+     "run": 2086.0,
      "status": "ok",
-     "total": 3518.5
+     "total": 3540.4
     },
     "same_output": true
    }
@@ -289,32 +289,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 15.6,
+     "load": 15.3,
      "memory_mb": 25,
-     "run": 792.4,
-     "total": 821.2
+     "run": 699.3,
+     "total": 731.5
     },
     "first": {
-     "load": 0.0,
-     "memory_mb": 77,
-     "run": 706.4,
+     "load": 0.1,
+     "memory_mb": 68,
+     "run": 653.5,
      "status": "ok",
-     "total": 6886.0
+     "total": 7124.3
     }
    },
    "qs": {
     "best": {
-     "load": 70.4,
-     "memory_mb": 159,
-     "run": 1168.9,
-     "total": 1283.1
+     "load": 56.3,
+     "memory_mb": 164,
+     "run": 1023.7,
+     "total": 1124.1
     },
     "first": {
-     "load": 23.5,
-     "memory_mb": 492,
-     "run": 1172.6,
+     "load": 25.6,
+     "memory_mb": 678,
+     "run": 1193.8,
      "status": "ok",
-     "total": 12344.0
+     "total": 11586.0
     },
     "same_output": true
    }
@@ -327,31 +327,31 @@
    "guile": {
     "best": {
      "load": 0.0,
-     "memory_mb": 41,
-     "run": 3364.7,
-     "total": 3379.1
+     "memory_mb": 43,
+     "run": 3280.2,
+     "total": 3296.2
     },
     "first": {
      "load": 0.0,
-     "memory_mb": 72,
-     "run": 5225.1,
+     "memory_mb": 71,
+     "run": 5520.0,
      "status": "ok",
-     "total": 5795.3
+     "total": 6966.7
     }
    },
    "qs": {
     "best": {
      "load": 0.3,
-     "memory_mb": 174,
-     "run": 303.7,
-     "total": 364.3
+     "memory_mb": 182,
+     "run": 231.1,
+     "total": 277.9
     },
     "first": {
-     "load": 20.4,
-     "memory_mb": 552,
-     "run": 12402.2,
+     "load": 19.9,
+     "memory_mb": 574,
+     "run": 9008.1,
      "status": "ok",
-     "total": 12692.3
+     "total": 9794.9
     },
     "same_output": true
    }
@@ -363,32 +363,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 40.7,
-     "memory_mb": 35,
-     "run": 3531.8,
-     "total": 3585.9
+     "load": 40.2,
+     "memory_mb": 34,
+     "run": 3036.9,
+     "total": 3097.7
     },
     "first": {
-     "load": 0.1,
+     "load": 0.2,
      "memory_mb": 79,
-     "run": 3386.2,
+     "run": 2880.1,
      "status": "ok",
-     "total": 16619.4
+     "total": 15438.4
     }
    },
    "qs": {
     "best": {
-     "load": 274.6,
-     "memory_mb": 205,
-     "run": 4615.2,
-     "total": 4933.0
+     "load": 234.7,
+     "memory_mb": 206,
+     "run": 3729.4,
+     "total": 4031.5
     },
     "first": {
-     "load": 78.4,
-     "memory_mb": 879,
-     "run": 4676.4,
+     "load": 86.6,
+     "memory_mb": 911,
+     "run": 4040.3,
      "status": "ok",
-     "total": 46715.9
+     "total": 37869.1
     },
     "same_output": true
    }
@@ -401,23 +401,23 @@
    "guile": {
     "best": {
      "memory_mb": 46,
-     "total": 567.5
+     "total": 556.6
     },
     "first": {
      "memory_mb": 60,
      "status": "ok",
-     "total": 11525.4
+     "total": 11176.6
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 171,
-     "total": 747.0
+     "memory_mb": 173,
+     "total": 725.1
     },
     "first": {
-     "memory_mb": 594,
+     "memory_mb": 791,
      "status": "ok",
-     "total": 37576.9
+     "total": 32488.1
     },
     "same_output": false
    }
@@ -429,32 +429,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 0.7,
+     "load": 0.8,
      "memory_mb": 37,
-     "run": 614.0,
-     "total": 627.1
+     "run": 644.3,
+     "total": 659.8
     },
     "first": {
-     "load": 0.0,
+     "load": 0.1,
      "memory_mb": 56,
-     "run": 1842.4,
+     "run": 1808.1,
      "status": "ok",
-     "total": 2228.0
+     "total": 2336.6
     }
    },
    "qs": {
     "best": {
-     "load": 0.9,
-     "memory_mb": 180,
-     "run": 2923.0,
-     "total": 2963.4
+     "load": 1.0,
+     "memory_mb": 189,
+     "run": 2883.3,
+     "total": 2928.1
     },
     "first": {
-     "load": 16.8,
-     "memory_mb": 746,
-     "run": 35605.8,
+     "load": 17.0,
+     "memory_mb": 633,
+     "run": 32471.7,
      "status": "ok",
-     "total": 35888.4
+     "total": 32995.7
     },
     "same_output": true
    }
@@ -467,27 +467,27 @@
    "chez": {
     "best": {
      "memory_mb": 331,
-     "run": 1714.0,
-     "total": 10162.8
+     "run": 1643.0,
+     "total": 11033.4
     },
     "first": {
      "memory_mb": 332,
-     "run": 1777.0,
+     "run": 1715.0,
      "status": "ok",
-     "total": 10611.0
+     "total": 11289.6
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 338,
-     "run": 8222.0,
-     "total": 9424.7
+     "memory_mb": 343,
+     "run": 8190.0,
+     "total": 9352.4
     },
     "first": {
-     "memory_mb": 1664,
-     "run": 7727.0,
+     "memory_mb": 1853,
+     "run": 7725.0,
      "status": "ok",
-     "total": 159383.7
+     "total": 163823.6
     },
     "same_output": true
    }
@@ -499,32 +499,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 75.0,
-     "memory_mb": 49,
-     "run": 797.3,
-     "total": 971.8
+     "load": 70.7,
+     "memory_mb": 48,
+     "run": 761.5,
+     "total": 914.1
     },
     "first": {
-     "load": 163.5,
-     "memory_mb": 54,
-     "run": 684.7,
+     "load": 87.2,
+     "memory_mb": 55,
+     "run": 663.6,
      "status": "ok",
-     "total": 4398.7
+     "total": 4285.0
     }
    },
    "qs": {
     "best": {
-     "load": 101.0,
-     "memory_mb": 179,
-     "run": 754.1,
-     "total": 1229.5
+     "load": 82.2,
+     "memory_mb": 186,
+     "run": 742.8,
+     "total": 1191.1
     },
     "first": {
-     "load": 282.5,
-     "memory_mb": 546,
-     "run": 769.0,
+     "load": 260.8,
+     "memory_mb": 447,
+     "run": 709.4,
      "status": "ok",
-     "total": 12453.7
+     "total": 11933.3
     },
     "same_output": true
    }
@@ -536,32 +536,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 29.5,
+     "load": 31.2,
      "memory_mb": 25,
-     "run": 359.5,
-     "total": 402.4
+     "run": 389.7,
+     "total": 434.3
     },
     "first": {
-     "load": 317.2,
+     "load": 315.7,
      "memory_mb": 39,
-     "run": 366.7,
+     "run": 388.9,
      "status": "ok",
-     "total": 797.2
+     "total": 988.5
     }
    },
    "qs": {
     "best": {
-     "load": 62.3,
-     "memory_mb": 169,
-     "run": 940.6,
-     "total": 1042.9
+     "load": 63.1,
+     "memory_mb": 166,
+     "run": 942.4,
+     "total": 1071.7
     },
     "first": {
-     "load": 490.4,
-     "memory_mb": 217,
-     "run": 963.2,
+     "load": 531.7,
+     "memory_mb": 223,
+     "run": 967.5,
      "status": "ok",
-     "total": 1696.6
+     "total": 1775.4
     },
     "same_output": true
    }
@@ -573,28 +573,28 @@
   "record": {
    "chez": {
     "best": {
-     "memory_mb": 48,
-     "run": 90.5,
-     "total": 148.7
+     "memory_mb": 47,
+     "run": 101.3,
+     "total": 167.1
     },
     "first": {
-     "memory_mb": 48,
-     "run": 91.1,
+     "memory_mb": 47,
+     "run": 98.6,
      "status": "ok",
-     "total": 146.8
+     "total": 165.2
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 144,
-     "run": 103.4,
-     "total": 125.9
+     "memory_mb": 143,
+     "run": 91.8,
+     "total": 116.2
     },
     "first": {
-     "memory_mb": 252,
-     "run": 1107.2,
+     "memory_mb": 259,
+     "run": 1097.1,
      "status": "ok",
-     "total": 1134.1
+     "total": 1124.9
     },
     "same_output": true
    }
@@ -606,32 +606,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 56.0,
-     "memory_mb": 48,
-     "run": 457.9,
-     "total": 570.4
+     "load": 50.8,
+     "memory_mb": 47,
+     "run": 393.6,
+     "total": 505.4
     },
     "first": {
-     "load": 60.4,
-     "memory_mb": 48,
-     "run": 461.3,
+     "load": 58.1,
+     "memory_mb": 47,
+     "run": 396.9,
      "status": "ok",
-     "total": 578.0
+     "total": 522.4
     }
    },
    "qs": {
     "best": {
-     "load": 39.7,
-     "memory_mb": 157,
-     "run": 1704.7,
-     "total": 1775.9
+     "load": 31.5,
+     "memory_mb": 154,
+     "run": 1633.5,
+     "total": 1698.8
     },
     "first": {
-     "load": 54.8,
-     "memory_mb": 165,
-     "run": 2416.6,
+     "load": 54.7,
+     "memory_mb": 168,
+     "run": 2475.7,
      "status": "ok",
-     "total": 2496.1
+     "total": 2559.8
     },
     "same_output": true
    }
@@ -680,32 +680,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 12.3,
+     "load": 13.8,
      "memory_mb": 25,
-     "run": 1488.5,
-     "total": 1515.1
+     "run": 1386.2,
+     "total": 1413.6
     },
     "first": {
      "load": 0.1,
      "memory_mb": 97,
-     "run": 1662.0,
+     "run": 1333.2,
      "status": "ok",
-     "total": 26081.4
+     "total": 23859.8
     }
    },
    "qs": {
     "best": {
-     "load": 90.7,
-     "memory_mb": 182,
-     "run": 1209.3,
-     "total": 1340.2
+     "load": 80.9,
+     "memory_mb": 185,
+     "run": 1101.5,
+     "total": 1226.6
     },
     "first": {
-     "load": 30.6,
-     "memory_mb": 769,
-     "run": 1219.8,
+     "load": 33.3,
+     "memory_mb": 551,
+     "run": 1243.3,
      "status": "ok",
-     "total": 25110.1
+     "total": 24594.1
     },
     "same_output": true
    }
@@ -717,32 +717,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 39.8,
+     "load": 39.3,
      "memory_mb": 141,
-     "run": 2701.9,
-     "total": 2806.0
+     "run": 2831.3,
+     "total": 2939.1
     },
     "first": {
-     "load": 94.1,
-     "memory_mb": 142,
-     "run": 2788.6,
+     "load": 93.0,
+     "memory_mb": 141,
+     "run": 3000.7,
      "status": "ok",
-     "total": 2943.9
+     "total": 3167.6
     }
    },
    "qs": {
     "best": {
-     "load": 48.2,
-     "memory_mb": 297,
-     "run": 3688.1,
-     "total": 3762.9
+     "load": 40.7,
+     "memory_mb": 287,
+     "run": 3336.7,
+     "total": 3414.4
     },
     "first": {
-     "load": 95.9,
-     "memory_mb": 310,
-     "run": 7631.1,
+     "load": 107.6,
+     "memory_mb": 329,
+     "run": 7210.1,
      "status": "ok",
-     "total": 7756.5
+     "total": 7350.1
     },
     "same_output": true
    }
@@ -755,31 +755,31 @@
    "guile": {
     "best": {
      "load": 0.0,
-     "memory_mb": 134,
-     "run": 7431.1,
-     "total": 7448.4
+     "memory_mb": 130,
+     "run": 6725.5,
+     "total": 6744.6
     },
     "first": {
      "load": 0.0,
-     "memory_mb": 154,
-     "run": 19850.0,
+     "memory_mb": 181,
+     "run": 17110.4,
      "status": "ok",
-     "total": 20046.8
+     "total": 17218.8
     }
    },
    "qs": {
     "best": {
      "load": 0.3,
-     "memory_mb": 331,
-     "run": 8992.4,
-     "total": 9043.4
+     "memory_mb": 296,
+     "run": 8088.1,
+     "total": 8145.4
     },
     "first": {
-     "load": 20.8,
-     "memory_mb": 516,
-     "run": 34443.0,
+     "load": 20.7,
+     "memory_mb": 418,
+     "run": 28721.9,
      "status": "ok",
-     "total": 34818.2
+     "total": 29057.0
     },
     "same_output": true
    }
@@ -791,32 +791,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 2135.1,
-     "memory_mb": 63,
-     "run": 198.6,
-     "total": 2390.0
+     "load": 2027.3,
+     "memory_mb": 62,
+     "run": 175.0,
+     "total": 2269.7
     },
     "first": {
-     "load": 2674.2,
-     "memory_mb": 63,
-     "run": 279.0,
+     "load": 2954.0,
+     "memory_mb": 62,
+     "run": 291.2,
      "status": "ok",
-     "total": 3277.4
+     "total": 3535.2
     }
    },
    "qs": {
     "best": {
-     "load": 8160.0,
-     "memory_mb": 342,
-     "run": 649.0,
-     "total": 8849.3
+     "load": 1715.0,
+     "memory_mb": 227,
+     "run": 231.2,
+     "total": 1989.9
     },
     "first": {
-     "load": 10633.1,
-     "memory_mb": 399,
-     "run": 703.6,
+     "load": 11990.0,
+     "memory_mb": 463,
+     "run": 677.3,
      "status": "ok",
-     "total": 11368.0
+     "total": 15547.1
     },
     "same_output": true
    }
@@ -829,31 +829,31 @@
    "chez": {
     "best": {
      "memory_mb": 217,
-     "run": 62.7,
-     "total": 3617.3,
+     "run": 59.8,
+     "total": 3755.7,
      "unit": 0.4
     },
     "first": {
      "memory_mb": 217,
-     "run": 60.9,
+     "run": 67.3,
      "status": "ok",
-     "total": 3514.3,
-     "unit": 0.3
+     "total": 4025.9,
+     "unit": 0.5
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 209,
-     "run": 845.0,
-     "total": 1231.5,
-     "unit": 7.4
+     "memory_mb": 208,
+     "run": 790.5,
+     "total": 1163.9,
+     "unit": 3.2
     },
     "first": {
-     "memory_mb": 1118,
-     "run": 858.1,
+     "memory_mb": 1334,
+     "run": 874.4,
      "status": "ok",
-     "total": 43570.6,
-     "unit": 6.8
+     "total": 43730.5,
+     "unit": 8.3
     },
     "same_output": true
    }
@@ -865,32 +865,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 8.1,
+     "load": 9.2,
      "memory_mb": 44,
-     "run": 780.1,
-     "total": 800.2
+     "run": 841.8,
+     "total": 865.5
     },
     "first": {
-     "load": 0.1,
-     "memory_mb": 89,
-     "run": 752.6,
+     "load": 0.0,
+     "memory_mb": 90,
+     "run": 820.4,
      "status": "ok",
-     "total": 13086.6
+     "total": 12482.2
     }
    },
    "qs": {
     "best": {
-     "load": 39.4,
-     "memory_mb": 170,
-     "run": 462.5,
-     "total": 542.5
+     "load": 35.6,
+     "memory_mb": 176,
+     "run": 430.3,
+     "total": 511.8
     },
     "first": {
-     "load": 14.5,
-     "memory_mb": 441,
-     "run": 585.6,
+     "load": 14.8,
+     "memory_mb": 424,
+     "run": 463.4,
      "status": "ok",
-     "total": 11367.5
+     "total": 9911.5
     },
     "same_output": true
    }
@@ -1162,23 +1162,23 @@
    "guile": {
     "best": {
      "memory_mb": 25,
-     "total": 98.7
+     "total": 91.2
     },
     "first": {
-     "memory_mb": 73,
+     "memory_mb": 66,
      "status": "ok",
-     "total": 4112.0
+     "total": 4016.2
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 155,
-     "total": 204.1
+     "memory_mb": 159,
+     "total": 187.2
     },
     "first": {
-     "memory_mb": 283,
+     "memory_mb": 251,
      "status": "ok",
-     "total": 6932.0
+     "total": 6415.2
     },
     "same_output": true
    }
@@ -1265,23 +1265,23 @@
    "guile": {
     "best": {
      "memory_mb": 79,
-     "total": 43770.1
+     "total": 41139.5
     },
     "first": {
-     "memory_mb": 140,
+     "memory_mb": 144,
      "status": "ok",
-     "total": 178457.7
+     "total": 172727.6
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 242,
-     "total": 24727.9
+     "memory_mb": 313,
+     "total": 23106.5
     },
     "first": {
-     "memory_mb": 718,
+     "memory_mb": 1274,
      "status": "ok",
-     "total": 215404.1
+     "total": 231543.4
     },
     "same_output": true
    }
@@ -1294,27 +1294,27 @@
    "chez": {
     "best": {
      "memory_mb": 169,
-     "run": 1854.0,
-     "total": 4073.6
+     "run": 1868.0,
+     "total": 4052.0
     },
     "first": {
      "memory_mb": 168,
-     "run": 3575.0,
+     "run": 3952.0,
      "status": "ok",
-     "total": 6340.9
+     "total": 6642.3
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 178,
-     "run": 1913.0,
-     "total": 2205.9
+     "memory_mb": 180,
+     "run": 1914.0,
+     "total": 2193.5
     },
     "first": {
-     "memory_mb": 838,
-     "run": 1946.0,
+     "memory_mb": 720,
+     "run": 1958.0,
      "status": "ok",
-     "total": 33268.5
+     "total": 30845.4
     },
     "same_output": false
    }
@@ -1326,28 +1326,28 @@
   "record": {
    "chez": {
     "best": {
-     "memory_mb": 54,
-     "run": 384.0,
-     "total": 514.1
+     "memory_mb": 53,
+     "run": 357.1,
+     "total": 517.2
     },
     "first": {
      "memory_mb": 54,
-     "run": 453.3,
+     "run": 410.8,
      "status": "ok",
-     "total": 940.0
+     "total": 1545.8
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 162,
-     "run": 493.2,
-     "total": 572.3
+     "memory_mb": 157,
+     "run": 461.8,
+     "total": 525.7
     },
     "first": {
-     "memory_mb": 291,
-     "run": 542.5,
+     "memory_mb": 292,
+     "run": 508.9,
      "status": "ok",
-     "total": 1578.3
+     "total": 1619.5
     },
     "same_output": true
    }
@@ -1359,32 +1359,32 @@
   "record": {
    "chez": {
     "best": {
-     "load": 6663.0,
-     "memory_mb": 519,
-     "run": 3937.0,
-     "total": 10658.3
+     "load": 7242.0,
+     "memory_mb": 518,
+     "run": 3862.0,
+     "total": 11182.1
     },
     "first": {
-     "load": 6837.0,
-     "memory_mb": 519,
-     "run": 3973.0,
+     "load": 7440.0,
+     "memory_mb": 518,
+     "run": 3918.0,
      "status": "ok",
-     "total": 10868.4
+     "total": 11485.8
     }
    },
    "qs": {
     "best": {
-     "load": 226.0,
-     "memory_mb": 294,
-     "run": 24775.0,
-     "total": 25042.9
+     "load": 222.0,
+     "memory_mb": 300,
+     "run": 21472.0,
+     "total": 21974.7
     },
     "first": {
-     "load": 28788.0,
-     "memory_mb": 1771,
-     "run": 26811.0,
+     "load": 28753.0,
+     "memory_mb": 1861,
+     "run": 23720.0,
      "status": "ok",
-     "total": 55656.2
+     "total": 52533.5
     },
     "same_output": true
    }
@@ -1433,24 +1433,24 @@
   "record": {
    "chez": {
     "best": {
-     "memory_mb": 137,
-     "total": 1224.3
+     "memory_mb": 136,
+     "total": 1251.5
     },
     "first": {
      "memory_mb": 137,
      "status": "ok",
-     "total": 1292.3
+     "total": 1313.2
     }
    },
    "qs": {
     "best": {
      "memory_mb": 185,
-     "total": 446.6
+     "total": 405.0
     },
     "first": {
-     "memory_mb": 2873,
+     "memory_mb": 3181,
      "status": "ok",
-     "total": 24558.3
+     "total": 23729.3
     },
     "same_output": true
    }
@@ -1463,23 +1463,23 @@
    "guile": {
     "best": {
      "memory_mb": 31,
-     "total": 333.7
+     "total": 315.0
     },
     "first": {
-     "memory_mb": 79,
+     "memory_mb": 78,
      "status": "ok",
-     "total": 2771.9
+     "total": 2249.8
     }
    },
    "qs": {
     "best": {
-     "memory_mb": 183,
-     "total": 449.9
+     "memory_mb": 187,
+     "total": 408.0
     },
     "first": {
-     "memory_mb": 979,
+     "memory_mb": 1100,
      "status": "ok",
-     "total": 22931.8
+     "total": 18762.6
     },
     "same_output": true
    }
@@ -1491,32 +1491,32 @@
   "record": {
    "guile": {
     "best": {
-     "load": 25.0,
-     "memory_mb": 26,
-     "run": 473.9,
-     "total": 511.9
+     "load": 28.0,
+     "memory_mb": 25,
+     "run": 474.1,
+     "total": 519.8
     },
     "first": {
      "load": 0.0,
-     "memory_mb": 76,
-     "run": 424.9,
+     "memory_mb": 78,
+     "run": 392.1,
      "status": "ok",
-     "total": 3589.7
+     "total": 3834.0
     }
    },
    "qs": {
     "best": {
-     "load": 95.1,
-     "memory_mb": 175,
-     "run": 1969.7,
-     "total": 2107.6
+     "load": 83.0,
+     "memory_mb": 177,
+     "run": 1901.2,
+     "total": 2031.8
     },
     "first": {
-     "load": 21.2,
-     "memory_mb": 827,
-     "run": 2011.6,
+     "load": 20.3,
+     "memory_mb": 872,
+     "run": 2053.3,
      "status": "ok",
-     "total": 31131.3
+     "total": 27780.5
     },
     "same_output": true
    }
