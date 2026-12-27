@@ -1,6 +1,6 @@
 # QSM-3.2 — Tail calls on every host
 
-- **Status:** review
+- **Status:** done
 - **Branch:** `ticket/QSM-3.2-tail-calls`
 - **Builder:** Claude
 - **Date:** 2026-12-27
@@ -53,4 +53,9 @@ has a configuration, `counted-tail-calls`.
 
 ABCL didn't load any more: a `dolist` with a declared variable and a result form
 (`append-any-strings`, since QSM-0.53), where the variable is NIL. ABCL checks the
-declaration there, and may.
+declaration there, and may. Its loops of three million tail calls (direct,
+through `apply`, in continuation-passing style, under `dynamic-wind`) finish in an
+8 MB stack; its suites were not all run again.
+
+**Cost.** Eight small programs take as long with the counting as without on ECL
+and on ABCL, within what they differ from run to run.
